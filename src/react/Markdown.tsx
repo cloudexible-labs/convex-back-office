@@ -1,7 +1,8 @@
-import { createContext, memo, useContext, useId } from "react";
+import { createContext, memo, useContext, useId, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { goesTooDeep, stopIfTooDeep } from "./nesting.js";
 
 const InLink = createContext(false);
 
@@ -67,15 +68,31 @@ function ImageLink({ src, alt }: { src?: unknown; alt?: string }) {
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   // Keeps the footnotes of one comment apart from the next one's.
   const id = useId();
+  const content = useMemo(() => format(text, `${id}-`), [text, id]);
+  if (content) return <div className="bo-markdown">{content}</div>;
   return (
-    <div className="bo-markdown">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkBreaks]}
-        remarkRehypeOptions={{ clobberPrefix: `${id}-` }}
-        components={components}
-      >
-        {text}
-      </ReactMarkdown>
-    </div>
+    <>
+      <p className="bo-warning">
+        Too much in this text is inside of something else to show it with its
+        formatting, so this is the plain text.
+      </p>
+      <pre className="bo-plain-text">{text}</pre>
+    </>
   );
 });
+
+/** Null when it is too deeply nested. */
+function format(text: string, clobberPrefix: string) {
+  if (goesTooDeep(text)) return null;
+  try {
+    // Called and not rendered, so that what it can't handle ends up here.
+    return ReactMarkdown({
+      children: text,
+      remarkPlugins: [stopIfTooDeep, remarkGfm, remarkBreaks],
+      remarkRehypeOptions: { clobberPrefix },
+      components,
+    });
+  } catch {
+    return null;
+  }
+}

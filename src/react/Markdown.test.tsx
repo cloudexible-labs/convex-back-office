@@ -48,3 +48,39 @@ test("keeps line breaks, tables and task lists", () => {
   expect(render("| a |\n| - |\n| b |")).toContain("<td>b</td>");
   expect(render("- [x] sent")).toContain('aria-label="Done"');
 });
+
+test("a few levels are fine, and thousands are shown as plain text", () => {
+  const nested = `${"> ".repeat(20)}- - - **bold _and [more](https://b.co)_**`;
+  expect(render(nested).match(/<blockquote/g)).toHaveLength(20);
+  const parts: [string, string][] = [
+    [">", ""],
+    ["- ", ""],
+    ["1. ", ""],
+    ["*", "*"],
+    ["*a _b ", "c_ d*"],
+    ["![", "](x)"],
+    ["www.a_", ""],
+    ["a*b_", ""],
+    ["[", ""],
+  ];
+  for (const [open, close] of parts) {
+    const text = `${open.repeat(20_000)}hi${close.repeat(20_000)}`;
+    expect(render(text)).toContain("so this is the plain text");
+  }
+  // This shows only once it is read.
+  const footnotes = "[^a]: ".repeat(5000);
+  expect(render(footnotes)).toContain("so this is the plain text");
+}, 20_000);
+
+test("ordinary text with many marks keeps its formatting", () => {
+  const texts = [
+    `${"*".repeat(200)}\n\n`,
+    "a_long_name ".repeat(2000),
+    "[a](https://b.co) **c** _d_ `e` ~~f~~\n".repeat(1000),
+    `|a|b|\n|-|-|\n${"| **c** | [d](https://e.co) |\n".repeat(1000)}`,
+    "char *a;\n".repeat(200),
+  ];
+  for (const text of texts) {
+    expect(render(text)).not.toContain("so this is the plain text");
+  }
+}, 20_000);
