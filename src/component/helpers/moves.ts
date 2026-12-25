@@ -19,6 +19,9 @@ export async function moveTask(
   const rank = await rankAfter(ctx, to, afterTaskId, task._id);
   await ctx.db.patch("tasks", task._id, { status: to, rank });
   if (to === task.status) return;
+  if (task.nextStep) {
+    await ctx.db.patch("tasks", task._id, { nextStep: undefined });
+  }
   await addEvent(ctx, by, task._id, { type: "moved", from: task.status, to });
   // A task only waits for an approval while it is in Needs you.
   const request = await openRequest(ctx, task._id);

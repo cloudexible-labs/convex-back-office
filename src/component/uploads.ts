@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { LIMITS, vActor, vFileType } from "../shared.js";
-import { internal } from "./_generated/api.js";
-import { internalMutation, mutation } from "./_generated/server.js";
+import { api, internal } from "./_generated/api.js";
+import { action, internalMutation, mutation } from "./_generated/server.js";
 import { readCounter, setCounter } from "./helpers/counters.js";
 import { fail } from "./helpers/errors.js";
 import { requireUpload, validFileName } from "./helpers/files.js";
@@ -86,6 +86,29 @@ export const finish = mutation({
       content: { storageId: stored._id, fileName, type, contentType, size },
     });
     return { type, size };
+  },
+});
+
+/**
+ * All of the above for text that isn't in a file yet, such as what an agent
+ * wrote. Returns the id of the upload, ready to be used.
+ */
+export const fromText = action({
+  args: { actor: vActor, fileName: v.string(), text: v.string() },
+  returns: v.string(),
+  handler: async (ctx, { actor, fileName, text }): Promise<string> => {
+    const { uploadId, contentType } = await ctx.runMutation(api.uploads.start, {
+      actor,
+    });
+    const blob = new Blob([text], { type: contentType });
+    const storageId = await ctx.storage.store(blob);
+    await ctx.runMutation(api.uploads.finish, {
+      actor,
+      uploadId,
+      storageId,
+      fileName,
+    });
+    return uploadId;
   },
 });
 

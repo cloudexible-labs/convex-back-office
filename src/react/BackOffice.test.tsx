@@ -91,6 +91,7 @@ const task: Task = {
   awaitsApproval: false,
   description: "Twelve of them.",
   awaitingApproval: null,
+  changedAt: 0,
   createdBy: person,
 };
 const board: BoardColumn[] = STATUSES.map((status) => ({

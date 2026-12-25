@@ -54,6 +54,10 @@ export const LIMITS = {
   filesPerComment: 10,
   /** What happens after an approval, in characters. */
   nextStep: 500,
+  /** AI apps and keys of one person. */
+  connections: 20,
+  /** The most tasks in each part of what `agents.todo` returns. */
+  agentTasks: 20,
 } as const;
 
 /** The signed-in person, as the app describes them. */
@@ -144,6 +148,33 @@ export const vWeekday = v.union(
   v.literal("sun"),
 );
 export type Weekday = Infer<typeof vWeekday>;
+
+/** An AI app that works as someone, or a key they made for one. */
+export const vConnection = v.object({
+  id: v.string(),
+  kind: v.union(v.literal("sign_in"), v.literal("key")),
+  /** What the app calls itself, or what the person called the key. */
+  name: v.string(),
+  person: vPerson,
+  createdAt: v.number(),
+  /** To the minute, or null while it hasn't been used. */
+  lastUsedAt: v.nullable(v.number()),
+});
+export type Connection = Infer<typeof vConnection>;
+
+/** An AI app that asks to be connected. */
+export const vConnectionRequest = v.object({
+  /** What it calls itself, which nobody has checked. */
+  clientName: v.nullable(v.string()),
+  /** Where the person goes afterwards. This is what tells who is asking. */
+  redirectUri: v.string(),
+  status: v.union(
+    v.literal("pending"),
+    v.literal("approved"),
+    v.literal("denied"),
+  ),
+});
+export type ConnectionRequest = Infer<typeof vConnectionRequest>;
 
 const ruleFields = {
   /** 2 with the unit "week" is every other week. */
@@ -281,8 +312,45 @@ export const vTask = v.object({
   createdBy: vPerson,
   /** The file whose latest version is waiting to be approved, or null. */
   awaitingApproval: v.nullable(vFile),
+  /** When anything about it changed last, comments included. */
+  changedAt: v.number(),
 });
 export type Task = Infer<typeof vTask>;
+
+/** What changed on a task since an agent saw it. The last thing, if several. */
+export const vNews = v.object({
+  by: vPerson,
+  at: v.number(),
+  /** A `change` in the timeline, or an edited comment, which isn't in there. */
+  change: v.string(),
+  /** Of the comment that was written or edited. */
+  commentId: v.nullable(v.string()),
+});
+export type News = Infer<typeof vNews>;
+
+/** What there is to do when someone tells their agent to go through it all. */
+export const vTodo = v.object({
+  tasks: v.array(
+    v.object({
+      task: vTaskCard,
+      why: v.union(
+        /** Open, and its start time has come. */
+        v.object({ type: v.literal("ready") }),
+        /** Approved, with something left to do. */
+        v.object({ type: v.literal("approved"), nextStep: v.string() }),
+        /** In Needs you, and someone reacted. */
+        v.object({ type: v.literal("news"), news: vNews }),
+      ),
+    }),
+  ),
+  /** Being worked on, by the person or an agent. */
+  inProgress: v.array(vTaskCard),
+  /** In Needs you, with nothing new for the agent. */
+  waiting: v.array(vTaskCard),
+  /** True when there is more than fits. */
+  hasMore: v.boolean(),
+});
+export type Todo = Infer<typeof vTodo>;
 
 /** Ended is for good. */
 export const vScheduleStatus = v.union(

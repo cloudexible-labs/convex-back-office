@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import mcp from "@convex-dev/mcp/test";
 import type { TestConvex } from "convex-test";
 import {
   componentsGeneric,
@@ -18,6 +19,7 @@ export function register<
   Schema extends SchemaDefinition<GenericSchema, boolean>,
 >(t: TestConvex<Schema>, name: string = "backOffice") {
   t.registerComponent(name, schema, modules);
+  mcp.register(t, `${name}/mcp`);
   return componentsGeneric()[name] as unknown as ComponentApi;
 }
 export default { register, schema, modules };

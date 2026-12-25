@@ -3,9 +3,11 @@ import {
   isTimeZone,
   nextOccurrence,
   occurrencesBetween,
+  parseMoment,
   ruleProblem,
   toInstant,
   toLocal,
+  toZoned,
 } from "./recurrence.js";
 import type { Rule, Weekday } from "./shared.js";
 
@@ -314,4 +316,41 @@ test("a rule that makes no sense says why, and has no occurrences", () => {
     expect(nextOccurrence(rule, "UTC", 0)).toBeNull();
   }
   expect(ruleProblem(every(1, "day", { endDate: "2027-01-04" }))).toBeNull();
+});
+
+test("a moment is written with its offset, and read back the same", () => {
+  const moment = Date.UTC(2027, 0, 4, 8, 30);
+  for (const [zone, text] of [
+    ["UTC", "2027-01-04T08:30+00:00"],
+    ["Europe/Paris", "2027-01-04T09:30+01:00"],
+    ["America/St_Johns", "2027-01-04T05:00-03:30"],
+    ["Asia/Kathmandu", "2027-01-04T14:15+05:45"],
+  ]) {
+    expect(toZoned(moment, zone)).toBe(text);
+    // Whatever the time zone it is read in.
+    expect(parseMoment(text, "Asia/Tokyo")).toBe(moment);
+  }
+  expect(toZoned(Date.UTC(2027, 6, 4, 8), "Europe/Paris")).toBe(
+    "2027-07-04T10:00+02:00",
+  );
+});
+
+test("a time without an offset is on a clock in the time zone", () => {
+  const paris = (text: string) => parseMoment(text, "Europe/Paris");
+  const nine = Date.UTC(2027, 0, 4, 8);
+  expect(paris("2027-01-04T09:00")).toBe(nine);
+  expect(paris(" 2027-01-04 09:00:00 ")).toBe(nine);
+  expect(paris("2027-01-04T08:00:00.000Z")).toBe(nine);
+  expect(paris("2027-01-04")).toBe(Date.UTC(2027, 0, 3, 23));
+  for (const text of [
+    "tomorrow",
+    "",
+    "2027-02-30",
+    "2027-01-04T25:00",
+    "2027-01-04T09:00+99:99",
+    "2027-01-04T9:00",
+    "1767513600000",
+  ]) {
+    expect(paris(text)).toBeNull();
+  }
 });

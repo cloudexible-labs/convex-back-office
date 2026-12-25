@@ -1,11 +1,28 @@
 import { v } from "convex/values";
-import { LIMITS, vActor } from "../shared.js";
+import { LIMITS, vActor, vPerson } from "../shared.js";
 import type { Doc } from "./_generated/dataModel.js";
-import { mutation, type QueryCtx } from "./_generated/server.js";
+import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
 import { filesOf, insertFile, takeUpload } from "./helpers/files.js";
-import { requireActor } from "./helpers/staff.js";
+import { lastChange } from "./helpers/news.js";
+import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
 import { addEvent, checkLength, requireTask } from "./helpers/tasks.js";
+
+/** The text of the comment with this id, or null. */
+export const get = query({
+  args: { userId: v.string(), commentId: v.string() },
+  returns: v.nullable(
+    v.object({ taskId: v.string(), body: v.string(), by: vPerson }),
+  ),
+  handler: async (ctx, args) => {
+    await requireStaff(ctx, args.userId);
+    const id = ctx.db.normalizeId("comments", args.commentId);
+    const comment = id && (await ctx.db.get("comments", id));
+    if (!comment) return null;
+    const by = await peopleLoader(ctx)(comment.authorId);
+    return { taskId: comment.taskId, body: comment.body, by };
+  },
+});
 
 /** Files added with it are on the task too, and make the text optional. */
 export const add = mutation({
@@ -55,9 +72,11 @@ export const edit = mutation({
     const files = await filesOf(ctx, comment._id);
     checkBody(args.body, files.length > 0);
     if (args.body !== comment.body) {
+      // So that it is edited after everything else here, for `newsSince`.
+      await lastChange(ctx, comment.taskId);
       await ctx.db.patch("comments", comment._id, {
         body: args.body,
-        editedAt: Date.now(),
+        edited: { at: Date.now(), via: args.actor.via },
       });
     }
     return null;

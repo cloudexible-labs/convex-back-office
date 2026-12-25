@@ -23,6 +23,148 @@ import type { FunctionReference } from "convex/server";
  */
 export type ComponentApi<Name extends string | undefined = string | undefined> =
   {
+    agents: {
+      markRead: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          taskId: string;
+          upTo: number;
+        },
+        null,
+        Name
+      >;
+      start: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          taskId: string;
+        },
+        null,
+        Name
+      >;
+      todo: FunctionReference<
+        "query",
+        "internal",
+        { now: number; userId: string },
+        {
+          hasMore: boolean;
+          inProgress: Array<{
+            archivedAt: number | null;
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            awaitsApproval: boolean;
+            createdAt: number;
+            id: string;
+            labels: Array<string>;
+            number: number;
+            scheduleId: string | null;
+            startAt: number;
+            status: "open" | "in_progress" | "needs_you" | "done";
+            title: string;
+          }>;
+          tasks: Array<{
+            task: {
+              archivedAt: number | null;
+              assignee: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              } | null;
+              awaitsApproval: boolean;
+              createdAt: number;
+              id: string;
+              labels: Array<string>;
+              number: number;
+              scheduleId: string | null;
+              startAt: number;
+              status: "open" | "in_progress" | "needs_you" | "done";
+              title: string;
+            };
+            why:
+              | { type: "ready" }
+              | { nextStep: string; type: "approved" }
+              | {
+                  news: {
+                    at: number;
+                    by: {
+                      id: string;
+                      image: string | null;
+                      name: string;
+                      removed: boolean;
+                    };
+                    change: string;
+                    commentId: string | null;
+                  };
+                  type: "news";
+                };
+          }>;
+          waiting: Array<{
+            archivedAt: number | null;
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            awaitsApproval: boolean;
+            createdAt: number;
+            id: string;
+            labels: Array<string>;
+            number: number;
+            scheduleId: string | null;
+            startAt: number;
+            status: "open" | "in_progress" | "needs_you" | "done";
+            title: string;
+          }>;
+        },
+        Name
+      >;
+      unread: FunctionReference<
+        "query",
+        "internal",
+        { taskId: string; userId: string },
+        {
+          at: number;
+          by: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+          change: string;
+          commentId: string | null;
+        } | null,
+        Name
+      >;
+    };
     approvals: {
       approve: FunctionReference<
         "mutation",
@@ -173,6 +315,22 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         null,
         Name
       >;
+      get: FunctionReference<
+        "query",
+        "internal",
+        { commentId: string; userId: string },
+        {
+          body: string;
+          by: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+          taskId: string;
+        } | null,
+        Name
+      >;
       remove: FunctionReference<
         "mutation",
         "internal",
@@ -191,6 +349,59 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           commentId: string;
         },
         null,
+        Name
+      >;
+    };
+    connections: {
+      list: FunctionReference<
+        "query",
+        "internal",
+        { everyone?: boolean; userId: string },
+        Array<{
+          createdAt: number;
+          id: string;
+          kind: "sign_in" | "key";
+          lastUsedAt: number | null;
+          name: string;
+          person: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+        }>,
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          connectionId: string;
+          staffId?: string;
+        },
+        null,
+        Name
+      >;
+      request: FunctionReference<
+        "query",
+        "internal",
+        { requestId: string; userId: string },
+        {
+          clientName: string | null;
+          redirectUri: string;
+          status: "pending" | "approved" | "denied";
+        } | null,
         Name
       >;
     };
@@ -440,6 +651,46 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         null,
         Name
       >;
+      version: FunctionReference<
+        "query",
+        "internal",
+        { fileId: string; number: number; userId: string },
+        {
+          approval: {
+            approvedAt: number | null;
+            approvedBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            id: string;
+            nextStep: string | null;
+            requestedAt: number;
+            requestedBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            };
+            via: "app" | "mcp";
+          } | null;
+          createdAt: number;
+          createdBy: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+          fileName: string;
+          id: string;
+          number: number;
+          size: number;
+          type: "html" | "markdown" | "text" | "image" | "other";
+          via: "app" | "mcp";
+        } | null,
+        Name
+      >;
       versions: FunctionReference<
         "query",
         "internal",
@@ -497,6 +748,239 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         },
         Name
       >;
+    };
+    mcp: {
+      clients: {
+        get: FunctionReference<
+          "query",
+          "internal",
+          { clientId: string },
+          null | {
+            clientId: string;
+            clientName?: string;
+            clientUri?: string;
+            logoUri?: string;
+            redirectUris: Array<string>;
+          },
+          Name
+        >;
+        register: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            clientId: string;
+            clientName?: string;
+            clientUri?: string;
+            logoUri?: string;
+            redirectUris: Array<string>;
+          },
+          { ok: true } | { ok: false; retryAfterMs: number },
+          Name
+        >;
+        upsertMetadataDocument: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            clientId: string;
+            clientName?: string;
+            clientUri?: string;
+            logoUri?: string;
+            redirectUris: Array<string>;
+          },
+          null,
+          Name
+        >;
+      };
+      grants: {
+        createApiKey: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            hash: string;
+            name: string;
+            resource: string;
+            scopes: Array<string>;
+            userId: string;
+          },
+          string,
+          Name
+        >;
+        list: FunctionReference<
+          "query",
+          "internal",
+          { userId: string },
+          Array<{
+            _creationTime: number;
+            _id: string;
+            clientId?: string;
+            kind: "oauth" | "apiKey";
+            lastUsedAt?: number;
+            name: string;
+            resource: string;
+            scopes: Array<string>;
+            userId: string;
+          }>,
+          Name
+        >;
+        revoke: FunctionReference<
+          "mutation",
+          "internal",
+          { grantId: string; userId: string },
+          boolean,
+          Name
+        >;
+      };
+      oauth: {
+        createAuthRequest: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            clientId: string;
+            codeChallenge: string;
+            redirectUri: string;
+            requestId: string;
+            resource: string;
+            scopes: Array<string>;
+            state?: string;
+            ttlMs: number;
+          },
+          { ok: true } | { ok: false; retryAfterMs: number },
+          Name
+        >;
+        createDeviceRequest: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            clientId: string;
+            clientName?: string;
+            deviceCodeHash: string;
+            intervalMs: number;
+            requestId: string;
+            resource: string;
+            scopes: Array<string>;
+            ttlMs: number;
+            userCode: string;
+          },
+          { ok: true } | { ok: false; retryAfterMs: number },
+          Name
+        >;
+        decideAuthRequest: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            approved: boolean;
+            codeHash?: string;
+            codeTtlMs: number;
+            confirmedUserCode?: string;
+            requestId: string;
+            userId: string;
+          },
+          | null
+          | { kind: "redirect"; redirectUri: string; state?: string }
+          | { confirmed: boolean; kind: "device" },
+          Name
+        >;
+        exchangeCode: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            accessHash: string;
+            accessTtlMs: number;
+            clientId: string;
+            codeHash: string;
+            redirectUri: string;
+            refreshHash: string;
+            refreshTtlMs: number;
+            resource?: string;
+            verifierChallenge: string;
+          },
+          { ok: true; scopes: Array<string> } | { error: string; ok: false },
+          Name
+        >;
+        findByUserCode: FunctionReference<
+          "mutation",
+          "internal",
+          { limitKey: string; userCode: string },
+          | { ok: true; requestId: string | null }
+          | { ok: false; retryAfterMs: number },
+          Name
+        >;
+        getAuthRequest: FunctionReference<
+          "query",
+          "internal",
+          { requestId: string },
+          {
+            clientId: string;
+            clientName?: string;
+            clientUri?: string;
+            kind: "redirect" | "device";
+            logoUri?: string;
+            redirectUri?: string;
+            scopes: Array<string>;
+            status: "pending" | "approved" | "denied";
+            userCode?: string;
+          } | null,
+          Name
+        >;
+        pollDevice: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            accessHash: string;
+            accessTtlMs: number;
+            clientId: string;
+            deviceCodeHash: string;
+          },
+          { ok: true; scopes: Array<string> } | { error: string; ok: false },
+          Name
+        >;
+        refresh: FunctionReference<
+          "mutation",
+          "internal",
+          {
+            accessHash: string;
+            accessTtlMs: number;
+            clientId: string;
+            newRefreshHash: string;
+            refreshHash: string;
+            refreshTtlMs: number;
+            resource?: string;
+          },
+          { ok: true; scopes: Array<string> } | { error: string; ok: false },
+          Name
+        >;
+        revokeToken: FunctionReference<
+          "mutation",
+          "internal",
+          { clientId?: string; hash: string },
+          null,
+          Name
+        >;
+      };
+      tokens: {
+        touch: FunctionReference<
+          "mutation",
+          "internal",
+          { grantId: string },
+          null,
+          Name
+        >;
+        verify: FunctionReference<
+          "query",
+          "internal",
+          { hash: string; now: number },
+          null | {
+            clientId?: string;
+            grantId: string;
+            kind: "access" | "apiKey";
+            resource: string;
+            scopes: Array<string>;
+            stale: boolean;
+            userId: string;
+          },
+          Name
+        >;
+      };
     };
     schedules: {
       create: FunctionReference<
@@ -1015,6 +1499,20 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         null,
         Name
       >;
+      self: FunctionReference<
+        "query",
+        "internal",
+        { userId: string },
+        {
+          email: string;
+          id: string;
+          image: string | null;
+          name: string | null;
+          role: "owner" | "member";
+          status: "invited" | "active";
+        },
+        Name
+      >;
       setRole: FunctionReference<
         "mutation",
         "internal",
@@ -1254,6 +1752,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             };
           } | null;
           awaitsApproval: boolean;
+          changedAt: number;
           createdAt: number;
           createdBy: {
             id: string;
@@ -1559,6 +2058,27 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           size: number;
           type: "html" | "markdown" | "text" | "image" | "other";
         },
+        Name
+      >;
+      fromText: FunctionReference<
+        "action",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          fileName: string;
+          text: string;
+        },
+        string,
         Name
       >;
       start: FunctionReference<

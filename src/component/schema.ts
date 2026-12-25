@@ -62,6 +62,8 @@ export default defineSchema({
     ),
     labels: v.array(v.string()),
     assigneeId: v.optional(v.id("staff")),
+    // In In progress, what an approval left to do that nobody has started on.
+    nextStep: v.optional(v.string()),
     createdBy: v.id("staff"),
     // Absent while the task is on the board.
     archivedAt: v.optional(v.number()),
@@ -71,6 +73,7 @@ export default defineSchema({
     // down. No open task has a rank, which leaves them in start order.
     .index("by_column", ["archivedAt", "status", "rank", "startAt"])
     .index("by_startAt", ["archivedAt", "startAt"])
+    .index("by_assignee", ["assigneeId", "archivedAt", "status", "startAt"])
     // In the order they were made, which the one after it doesn't give.
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_schedule", ["occurrence.scheduleId"])
@@ -107,8 +110,9 @@ export default defineSchema({
     authorId: v.id("staff"),
     via: vVia,
     body: v.string(),
-    editedAt: v.optional(v.number()),
-  }),
+    // The last time. An edit isn't in the timeline.
+    edited: v.optional(v.object({ at: v.number(), via: vVia })),
+  }).index("by_edited", ["taskId", "edited.at"]),
 
   // The library. What is in a file is in its versions.
   files: defineTable({
@@ -230,6 +234,18 @@ export default defineSchema({
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_taskId", ["taskId"])
     .index("by_source", ["taskId", "fromSchedule"]),
+
+  // How far someone's agents have followed a task, as moments in its timeline.
+  // See helpers/news.ts.
+  agentWork: defineTable({
+    taskId: v.id("tasks"),
+    staffId: v.id("staff"),
+    // What an agent has read up to.
+    read: v.number(),
+    // What it had read when it last did something, so what it worked with.
+    // Absent while it has only read.
+    worked: v.optional(v.number()),
+  }).index("by_taskId", ["taskId", "staffId"]),
 
   // One row per name.
   counters: defineTable({

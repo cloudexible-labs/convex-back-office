@@ -161,6 +161,34 @@ export function toLocal(instant: number, timeZone: string) {
   return { date, time: time.slice(0, 5) };
 }
 
+/** The date and time with how far it is from UTC: "2027-01-04T09:00+01:00". */
+export function toZoned(instant: number, timeZone: string) {
+  const { date, time } = toLocal(instant, timeZone);
+  const minutes = Math.round((wallClock(instant, timeZone) - instant) / 60_000);
+  const two = (n: number) => String(Math.trunc(n)).padStart(2, "0");
+  const ahead = Math.abs(minutes);
+  const sign = minutes < 0 ? "-" : "+";
+  return `${date}T${time}${sign}${two(ahead / 60)}:${two(ahead % 60)}`;
+}
+
+/**
+ * Reads "2027-01-04T09:00", which is on a clock in this time zone, a date
+ * alone, which is when that day starts, or a time with an offset, which means
+ * the same everywhere. Null for anything else.
+ */
+export function parseMoment(text: string, timeZone: string) {
+  const parts =
+    /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:\d\d)?)?$/.exec(
+      text.trim(),
+    );
+  if (!parts) return null;
+  const [, date, time = "00:00", offset] = parts;
+  if (!isDate(date) || !isTime(time)) return null;
+  if (!offset) return toInstant(date, time, timeZone);
+  const instant = Date.parse(`${date}T${time}${offset}`);
+  return isNaN(instant) ? null : instant;
+}
+
 /**
  * The moment a clock in this time zone shows a date and time. A time that comes
  * twice when the clocks go back means the first one. One that is skipped when

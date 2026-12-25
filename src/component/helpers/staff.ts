@@ -37,13 +37,32 @@ export async function requireActor(
   return staff;
 }
 
+/** Approvals, and who has access, are never up to someone's agent. */
+export function requirePerson(actor: Infer<typeof vActor>) {
+  if (actor.via !== "app") {
+    fail("app_only", "Only a person can do this, in the Back Office itself.");
+  }
+}
+
 export async function requireOwner(
   ctx: MutationCtx,
   actor: Infer<typeof vActor>,
 ) {
   const staff = await requireActor(ctx, actor);
-  if (staff.role !== "owner") {
-    fail("not_owner", "Only owners can do this.");
+  checkOwner(staff);
+  return staff;
+}
+
+export function checkOwner(staff: Doc<"staff">) {
+  if (staff.role !== "owner") fail("not_owner", "Only owners can do this.");
+}
+
+/** Someone on the staff list, or invited to it, by their id there. */
+export async function currentStaff(ctx: QueryCtx, staffId: string) {
+  const id = ctx.db.normalizeId("staff", staffId);
+  const staff = id && (await ctx.db.get("staff", id));
+  if (!staff || staff.status === "removed") {
+    fail("not_found", "That person isn't on the staff list.");
   }
   return staff;
 }

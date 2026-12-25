@@ -16,7 +16,7 @@ import {
   requireVersion,
 } from "./helpers/files.js";
 import { moveTask } from "./helpers/moves.js";
-import { requireActor } from "./helpers/staff.js";
+import { requireActor, requirePerson } from "./helpers/staff.js";
 import {
   addEvent,
   openRequest,
@@ -113,13 +113,8 @@ export const approve = mutation({
   args: { actor: vActor, approvalId: v.string(), versionId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
+    requirePerson(args.actor);
     const staff = await requireActor(ctx, args.actor);
-    if (args.actor.via !== "app") {
-      fail(
-        "app_only",
-        "Only a person can approve this, in the Back Office itself.",
-      );
-    }
     const approval = await find(ctx, args.approvalId);
     if (approval?.versionId !== args.versionId) {
       fail(
@@ -152,7 +147,10 @@ async function settle(
     ...(await requested(ctx, approval)),
   });
   const task = await requireTask(ctx, approval.taskId);
-  await moveTask(ctx, by, task, approval.nextStep ? "in_progress" : "done");
+  const { nextStep } = approval;
+  await moveTask(ctx, by, task, nextStep ? "in_progress" : "done");
+  // Until someone's agent starts on it, or the task is moved.
+  if (nextStep) await ctx.db.patch("tasks", task._id, { nextStep });
 }
 
 /** Null once it has ended without an approval. */

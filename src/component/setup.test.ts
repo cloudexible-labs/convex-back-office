@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import mcp from "@convex-dev/mcp/test";
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
 import { expect, test } from "vitest";
@@ -9,7 +10,9 @@ import schema from "./schema.js";
 export const modules = import.meta.glob("./**/*.*s");
 
 export function initConvexTest() {
-  return convexTest(schema, modules);
+  const t = convexTest(schema, modules);
+  mcp.register(t);
+  return t;
 }
 
 export type TestBackend = ReturnType<typeof initConvexTest>;

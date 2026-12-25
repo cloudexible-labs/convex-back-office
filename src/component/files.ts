@@ -169,6 +169,30 @@ export const versions = query({
   },
 });
 
+/** The version of a file with this number, or null. */
+export const version = query({
+  args: { userId: v.string(), fileId: v.string(), number: v.number() },
+  returns: v.nullable(vFileVersion),
+  handler: async (ctx, args) => {
+    await requireStaff(ctx, args.userId);
+    const file = await requireFile(ctx, args.fileId);
+    const found = await ctx.db
+      .query("versions")
+      .withIndex("by_fileId", (q) =>
+        q.eq("fileId", file._id).eq("number", args.number),
+      )
+      .unique();
+    return (
+      found &&
+      (await toVersion(
+        found,
+        await approvalsOf(ctx, file._id),
+        peopleLoader(ctx),
+      ))
+    );
+  },
+});
+
 /**
  * What is in a version. The bytes themselves and not an address for them,
  * because a Convex storage URL works for anyone who has it, until the file is

@@ -16,13 +16,16 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server.js";
+import { endConnections } from "./helpers/connections.js";
 import { fail } from "./helpers/errors.js";
 import {
   claimableInvitation,
+  currentStaff,
   isPromotion,
   normalizeEmail,
   profile,
   requireOwner,
+  requirePerson,
   requireStaff,
   staffByEmail,
   staffByUserId,
@@ -123,6 +126,7 @@ export const add = mutation({
   args: { actor: vActor, email: v.string(), role: vRole },
   returns: v.string(),
   handler: async (ctx, args) => {
+    requirePerson(args.actor);
     await requireOwner(ctx, args.actor);
     const email = validEmail(args.email);
     if (await staffByEmail(ctx, email, "active")) {
@@ -147,6 +151,7 @@ export const setRole = mutation({
   args: { actor: vActor, staffId: v.string(), role: vRole },
   returns: v.null(),
   handler: async (ctx, args) => {
+    requirePerson(args.actor);
     await requireOwner(ctx, args.actor);
     const staff = await currentStaff(ctx, args.staffId);
     if (staff.role === args.role) return null;
@@ -156,11 +161,15 @@ export const setRole = mutation({
   },
 });
 
-/** Takes away access at once, or withdraws an invitation. */
+/**
+ * Takes away access at once, also for the AI apps they connected, or withdraws
+ * an invitation.
+ */
 export const remove = mutation({
   args: { actor: vActor, staffId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
+    requirePerson(args.actor);
     await requireOwner(ctx, args.actor);
     const staff = await currentStaff(ctx, args.staffId);
     if (staff.status === "invited") {
@@ -174,8 +183,16 @@ export const remove = mutation({
     });
     const invitation = await staffByEmail(ctx, staff.email, "invited");
     if (invitation) await ctx.db.delete("staff", invitation._id);
+    if (staff.userId) await endConnections(ctx, staff.userId);
     return null;
   },
+});
+
+/** The reader's own entry in `list`. */
+export const self = query({
+  args: { userId: v.string() },
+  returns: vStaffMember,
+  handler: async (ctx, args) => toMember(await requireStaff(ctx, args.userId)),
 });
 
 /**
@@ -210,15 +227,6 @@ function withStatus(ctx: QueryCtx, status: "invited" | "active") {
   return ctx.db
     .query("staff")
     .withIndex("by_status", (q) => q.eq("status", status));
-}
-
-async function currentStaff(ctx: QueryCtx, staffId: string) {
-  const id = ctx.db.normalizeId("staff", staffId);
-  const staff = id && (await ctx.db.get("staff", id));
-  if (!staff || staff.status === "removed") {
-    fail("not_found", "That person isn't on the staff list.");
-  }
-  return staff;
 }
 
 async function protectLastOwner(ctx: MutationCtx, staff: Doc<"staff">) {

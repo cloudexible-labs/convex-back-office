@@ -66,7 +66,7 @@ async function describe(
       comment: comment && {
         id: comment._id,
         body: comment.body,
-        editedAt: comment.editedAt ?? null,
+        editedAt: comment.edited?.at ?? null,
         mine: comment.authorId === reader._id,
         files: await Promise.all(
           (await filesOf(ctx, comment._id)).map((file) =>

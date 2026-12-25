@@ -191,3 +191,21 @@ test("uploads that are used leave nothing to do later", async () => {
   expect(await scheduled()).toEqual([]);
   expect(await storedFiles(t)).toHaveLength(5);
 });
+
+test("text becomes an upload without being sent to an address", async () => {
+  const { t } = await withStaff("max");
+  const fromText = (userId: string, text: string) =>
+    t.action(api.uploads.fromText, {
+      actor: { userId, via: "mcp" },
+      fileName: "letter.md",
+      text,
+    });
+  const uploadId = await fromText("max", "Zo\u00eb");
+  const fileId = await t.mutation(api.files.add, { actor: max, uploadId });
+  expect(await t.query(api.files.get, { userId: "max", fileId })).toMatchObject(
+    { name: "letter.md", version: { type: "markdown", size: 4 } },
+  );
+  await expectError(fromText("max", ""), "invalid");
+  await expectError(fromText("nobody", "Hello"), "not_staff");
+  expect(await storedFiles(t)).toHaveLength(2);
+});

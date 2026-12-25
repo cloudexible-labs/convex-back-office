@@ -9,6 +9,7 @@ import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "../_generated/server.js";
 import { readCounter, setCounter } from "./counters.js";
 import { fail } from "./errors.js";
+import { lastChange, noteWork } from "./news.js";
 import { rankBetween } from "./rank.js";
 
 /** Who the timeline says did something, and how. */
@@ -121,6 +122,7 @@ export async function addEvent(
   taskId: Id<"tasks">,
   change: Doc<"events">["change"],
 ) {
+  await lastChange(ctx, taskId);
   await ctx.db.insert("events", {
     taskId,
     actorId: by.staffId,
@@ -128,6 +130,9 @@ export async function addEvent(
     fromSchedule: by.fromSchedule,
     change,
   });
+  if (by.via === "mcp" && !by.fromSchedule) {
+    await noteWork(ctx, by.staffId, taskId);
+  }
 }
 
 /** The request on a task that is waiting for an answer, or null. */

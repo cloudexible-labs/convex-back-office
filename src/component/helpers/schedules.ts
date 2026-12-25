@@ -2,6 +2,7 @@ import { nextOccurrence } from "../../recurrence.js";
 import { LIMITS, type ScheduleStatus } from "../../shared.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "../_generated/server.js";
+import { forgetAgentWork } from "./news.js";
 import { currentTimeZone } from "./settings.js";
 import {
   descriptionOf,
@@ -136,6 +137,7 @@ export async function deleteTask(ctx: MutationCtx, task: Doc<"tasks">) {
   for await (const event of events) await ctx.db.delete("events", event._id);
   const description = await descriptionRow(ctx, task._id);
   if (description) await ctx.db.delete("descriptions", description._id);
+  await forgetAgentWork(ctx, task._id);
   await ctx.db.delete("tasks", task._id);
 }
 

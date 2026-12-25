@@ -17,6 +17,7 @@ import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
 import { requireFile, toFile } from "./helpers/files.js";
 import { moveTask } from "./helpers/moves.js";
+import { lastChange } from "./helpers/news.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
 import {
   addEvent,
@@ -125,6 +126,7 @@ export const get = query({
           reader,
           person,
         )),
+      changedAt: await lastChange(ctx, task._id),
     };
   },
 });
