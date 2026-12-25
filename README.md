@@ -85,6 +85,8 @@ also read your users table. Back Office trusts what it returns:
   theirs. An invitation can't be claimed without it. Check what your sign-in
   provider sends: custom JWT providers pass claims on under the names they have
   in the token, such as `email_verified`.
+- `image` is the address of a picture. A `data:` URL is ignored, because every
+  card on the board carries it.
 
 **3. Show it.** Render `<BackOffice />` under your app's Convex provider, at
 every path that starts with `basePath`:
@@ -109,6 +111,10 @@ It has its own addresses, such as `/backoffice/tasks/12`, so the route has to be
 a catch-all: `/backoffice/*` in React Router, or
 `app/backoffice/[[...path]]/page.tsx` in Next.js, with `"use client"` at the
 top. To give it a whole domain, use `basePath="/"`.
+
+Under `ConvexProviderWithAuth`, or a provider made with it such as
+`ConvexProviderWithClerk`, it waits for your sign-in library before it calls
+anyone signed out.
 
 | Prop       |                                                                                                    |
 | ---------- | -------------------------------------------------------------------------------------------------- |
