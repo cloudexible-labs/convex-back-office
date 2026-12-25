@@ -120,6 +120,150 @@ export const saveKey = internalMutation({
   },
 });
 
+type Sample = {
+  title: string;
+  description?: string;
+  status: "open" | "in_progress" | "needs_you" | "done";
+  labels: string[];
+  assignee?: "olivia" | "max";
+  comments?: { by: "olivia" | "max"; via: "app" | "mcp"; body: string }[];
+};
+
+/** The last one ends up on top of its column. */
+const SAMPLES: Sample[] = [
+  {
+    title: "Write the welcome guide for new customers",
+    description: "Cover:\n\n- signing in\n- inviting a colleague\n- billing",
+    status: "done",
+    labels: ["docs"],
+    assignee: "olivia",
+  },
+  {
+    title: "Renew the domain name",
+    status: "done",
+    labels: ["admin"],
+    assignee: "olivia",
+  },
+  {
+    title: "Fix the broken link in the footer",
+    status: "done",
+    labels: ["website"],
+    assignee: "max",
+  },
+  {
+    title: "Update the photos on the about page",
+    status: "open",
+    labels: ["website", "marketing"],
+  },
+  {
+    title: "Ask five customers what made them sign up",
+    description:
+      "Short calls, fifteen minutes each. Write down their own words rather than a summary.",
+    status: "open",
+    labels: ["research"],
+  },
+  {
+    title:
+      "Collect every question customers asked this spring and turn the ten most common ones into help articles",
+    status: "open",
+    labels: ["docs", "support"],
+    assignee: "olivia",
+  },
+  {
+    title: "Tidy up old discount codes",
+    status: "open",
+    labels: ["billing", "admin"],
+  },
+  {
+    title: "Compare two translation services",
+    description: "We need French first, then Spanish.",
+    status: "open",
+    labels: ["research"],
+    assignee: "max",
+  },
+  {
+    title: "Reply to the three oldest support emails",
+    status: "in_progress",
+    labels: ["support"],
+    assignee: "max",
+  },
+  {
+    title: "Check why some receipts arrive late",
+    description: `Two customers wrote in about this last week. Both paid **after 10 pm**.
+
+## What we know
+
+1. The payment itself is instant
+2. The receipt arrives 4 to 6 hours later
+3. It only happens on some days
+
+| Customer | Paid | Receipt |
+| --- | --- | --- |
+| A | 22:14 | 03:02 |
+| B | 23:40 | 04:31 |
+
+## To do
+
+- [x] Find both payments
+- [ ] Compare them with the \`receipts\` log
+- [ ] Write back to both customers
+
+> Is there a way to get my receipt sooner? I need it for my expenses.
+
+Log line from the first one:
+
+\`\`\`
+22:14:07 payment ok, receipt queued (queue length 1840, worker "night" is paused until 03:00)
+\`\`\``,
+    status: "in_progress",
+    labels: ["billing", "support"],
+    assignee: "max",
+    comments: [
+      {
+        by: "olivia",
+        via: "app",
+        body: "Both of them are on the yearly plan, in case that matters.",
+      },
+      {
+        by: "max",
+        via: "mcp",
+        body: "The receipts wait in a queue that **stops between 22:00 and 03:00**. That matches both cases.\n\nI can either:\n\n- keep the queue running at night, or\n- send receipts right after the payment\n\nThe second one is a small change. See [how the queue works](https://example.com/queue).",
+      },
+      {
+        by: "olivia",
+        via: "app",
+        body: "Send them right after the payment, please.",
+      },
+    ],
+  },
+  {
+    title: "Draft the spring newsletter",
+    status: "needs_you",
+    labels: ["marketing"],
+    assignee: "olivia",
+    comments: [
+      {
+        by: "max",
+        via: "mcp",
+        body: "The draft is ready. Please check the part about prices.",
+      },
+    ],
+  },
+  {
+    title: "Choose a date for the summer sale",
+    status: "needs_you",
+    labels: ["marketing"],
+    assignee: "olivia",
+    comments: [
+      {
+        by: "max",
+        via: "mcp",
+        body: "The first two weeks of June are free. **Which one do you want?**",
+      },
+    ],
+  },
+];
+
 /** Fills an empty Back Office. Run `npm run seed`, which adds Olivia first. */
 export const seed = internalMutation({
   args: {},
@@ -133,6 +277,9 @@ export const seed = internalMutation({
       emailVerified: true,
     });
     await ctx.runMutation(staff.join, { user: user("olivia") });
+    const [{ id: oliviaId }] = await ctx.runQuery(staff.list, {
+      userId: "olivia",
+    });
     const olivia = { userId: "olivia", via: "app" as const };
     const board = await ctx.runQuery(tasks.board, { userId: "olivia" });
     if (board.some((column) => column.tasks.length > 0)) {
@@ -153,44 +300,26 @@ export const seed = internalMutation({
       });
     }
 
-    const samples = [
-      {
-        title: "Write the welcome guide for new customers",
-        description:
-          "Cover:\n\n- signing in\n- inviting a colleague\n- billing",
-        status: "done",
-        labels: ["docs"],
-      },
-      {
-        title: "Choose a date for the summer sale",
-        status: "needs_you",
-        labels: ["marketing"],
-      },
-      {
-        title: "Reply to the three oldest support emails",
-        status: "in_progress",
-        labels: ["support"],
-        assigneeId: maxId,
-      },
-      {
-        title: "Check why some receipts arrive late",
-        description: "Two customers wrote in about this last week.",
-        labels: ["support", "billing"],
-        assigneeId: maxId,
-      },
-      { title: "Update the photos on the about page", labels: ["marketing"] },
-    ] as const;
-    for (const { labels, ...sample } of samples) {
+    for (const { labels, assignee, comments: replies, ...task } of SAMPLES) {
       const { id } = await ctx.runMutation(tasks.create, {
         actor: olivia,
-        ...sample,
+        ...task,
+        status: "open",
         labels: [...labels],
+        assigneeId: assignee && { olivia: oliviaId, max: maxId }[assignee],
       });
-      if (sample.title.startsWith("Choose")) {
+      for (const { by, via, body } of replies ?? []) {
         await ctx.runMutation(comments.add, {
-          actor: { userId: "max", via: "mcp" },
+          actor: { userId: by, via },
           taskId: id,
-          body: "The first two weeks of June are free. **Which one do you want?**",
+          body,
+        });
+      }
+      if (task.status !== "open") {
+        await ctx.runMutation(tasks.move, {
+          actor: { userId: assignee ?? "olivia", via: "app" },
+          taskId: id,
+          status: task.status,
         });
       }
     }

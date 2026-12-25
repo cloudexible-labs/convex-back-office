@@ -11,6 +11,10 @@ npm run seed          # in a second terminal: sample staff and tasks
 npm run dev:frontend  # the app
 ```
 
-Its sign-in is pretend: `convex/demo.ts` lets anyone sign in as any of a few
-made-up people, including someone invited, someone with an unverified email and
-a stranger. Don't copy that part.
+Then open <http://localhost:5173/backoffice> and pick a person in the yellow
+bar.
+
+**The sign-in is for this demo only.** `convex/demo.ts` and `src/demoAuth.ts`
+let anyone be any of a few made-up people, without a password: an owner, a
+member, someone invited, someone whose email isn't verified and a stranger.
+Never copy those files into a real app, and never deploy this one.

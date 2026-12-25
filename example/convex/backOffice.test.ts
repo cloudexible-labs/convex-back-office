@@ -32,7 +32,7 @@ test("sample tasks are added once", async () => {
   const board = await t.query(components.backOffice.tasks.board, {
     userId: "olivia",
   });
-  expect(board.map((column) => column.tasks.length)).toEqual([2, 1, 1, 1]);
+  expect(board.map((column) => column.tasks.length)).toEqual([5, 2, 2, 3]);
 });
 
 test("the exported functions are what the interface expects", () => {
