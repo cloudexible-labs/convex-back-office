@@ -11,6 +11,7 @@
 import type * as backOffice from "../backOffice.js";
 import type * as demo from "../demo.js";
 import type * as http from "../http.js";
+import type * as mcp from "../mcp.js";
 
 import type {
   ApiFromModules,
@@ -22,6 +23,7 @@ declare const fullApi: ApiFromModules<{
   backOffice: typeof backOffice;
   demo: typeof demo;
   http: typeof http;
+  mcp: typeof mcp;
 }>;
 
 /**
@@ -52,4 +54,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   backOffice: import("convex-back-office/_generated/component.js").ComponentApi<"backOffice">;
+  mcp: import("@convex-dev/mcp/_generated/component.js").ComponentApi<"mcp">;
 };

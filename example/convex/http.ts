@@ -1,8 +1,12 @@
 import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api.js";
 import { httpAction } from "./_generated/server.js";
+import { registerRoutes } from "./backOffice.js";
+import { mcp } from "./mcp.js";
 
 const http = httpRouter();
+registerRoutes(http);
+mcp.registerRoutes(http);
 
 http.route({
   path: "/.well-known/jwks.json",

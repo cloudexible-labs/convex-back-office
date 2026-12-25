@@ -1,7 +1,14 @@
 import type { BackOfficeApi } from "convex-back-office";
-import type { FunctionReference, GenericActionCtx } from "convex/server";
+import {
+  httpRouter,
+  type FunctionReference,
+  type GenericActionCtx,
+  type HttpRouter,
+} from "convex/server";
 import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
+import { registerRoutes } from "./backOffice";
+import { mcp } from "./mcp";
 import { initConvexTest } from "./setup.test";
 
 // What the README's `convex run --component` command calls. It is internal, so
@@ -82,4 +89,64 @@ test("sample tasks are added once", async () => {
 
 test("the exported functions are what the interface expects", () => {
   expectTypeOf(api.backOffice).toExtend<BackOfficeApi>();
+});
+
+test("the app's own MCP server works next to the Back Office's", async () => {
+  const site = "https://some.convex.site";
+  vi.stubEnv("CONVEX_SITE_URL", site);
+  const t = initConvexTest();
+  await t.mutation(addOwner, { email: "olivia@example.com" });
+  const olivia = t.withIdentity({
+    subject: "olivia",
+    email: "olivia@example.com",
+    email_verified: true,
+  });
+  await olivia.mutation(api.backOffice.join, {});
+
+  // Each says who signs people in for it.
+  const issuer = async (path: string) => {
+    const response = await t.fetch(
+      `/.well-known/oauth-authorization-server${path}`,
+    );
+    return (await response.json()).issuer;
+  };
+  expect(await issuer("")).toBe(site);
+  expect(await issuer("/back-office/mcp")).toBe(`${site}/back-office/mcp`);
+  const { url } = await olivia.query(api.backOffice.listConnections, {});
+  expect(url).toBe(`${site}/back-office/mcp`);
+
+  // Each has its own tools, and takes its own keys only.
+  const tools = async (path: string, key: string) => {
+    const response = await t.fetch(path, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    if (!response.ok) return response.status;
+    const { result } = await response.json();
+    return result.tools.map((tool: { name: string }) => tool.name);
+  };
+  const shop = await olivia.action(api.mcp.createApiKey, { name: "Laptop" });
+  const office = await olivia.action(api.backOffice.createKey, {
+    name: "Laptop",
+  });
+  expect(await tools("/mcp", shop.apiKey)).toEqual(["list_orders"]);
+  expect(await tools("/back-office/mcp", office.apiKey)).toContain("my_tasks");
+  expect(await tools("/mcp", office.apiKey)).toBe(401);
+  expect(await tools("/back-office/mcp", shop.apiKey)).toBe(401);
+});
+
+test("the order in which an app adds its routes doesn't matter", () => {
+  const paths = (...register: ((http: HttpRouter) => void)[]) => {
+    const http = httpRouter();
+    for (const add of register) add(http);
+    return http
+      .getRoutes()
+      .map(([path, method]) => `${method} ${path}`)
+      .sort();
+  };
+  const shop = (http: HttpRouter) => mcp.registerRoutes(http);
+  const both = paths(shop, registerRoutes);
+  expect(both).toEqual(paths(registerRoutes, shop));
+  expect(new Set(both).size).toBe(both.length);
 });
