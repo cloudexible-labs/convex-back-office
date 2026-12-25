@@ -107,6 +107,45 @@ export const vMe = v.union(
 );
 export type Me = Infer<typeof vMe> | { status: "signed_out" };
 
+export const vWeekday = v.union(
+  v.literal("mon"),
+  v.literal("tue"),
+  v.literal("wed"),
+  v.literal("thu"),
+  v.literal("fri"),
+  v.literal("sat"),
+  v.literal("sun"),
+);
+export type Weekday = Infer<typeof vWeekday>;
+
+const ruleFields = {
+  /** 2 with the unit "week" is every other week. */
+  interval: v.number(),
+  /** On a 24-hour clock in the Back Office's time zone, such as "09:00". */
+  time: v.string(),
+  /**
+   * As "2027-01-04". Intervals are counted from here, and it sets the day of
+   * the month for months and years.
+   */
+  startDate: v.string(),
+  /** The last day it can fall on, or null to go on. */
+  endDate: v.nullable(v.string()),
+};
+/** When a schedule repeats. */
+export const vRule = v.union(
+  v.object({
+    unit: v.union(v.literal("day"), v.literal("month"), v.literal("year")),
+    ...ruleFields,
+  }),
+  v.object({
+    unit: v.literal("week"),
+    /** Weeks start on Monday. */
+    weekdays: v.array(vWeekday),
+    ...ruleFields,
+  }),
+);
+export type Rule = Infer<typeof vRule>;
+
 /** A task as shown on the board and in lists. */
 const cardFields = {
   id: v.string(),
