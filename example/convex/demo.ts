@@ -184,6 +184,19 @@ const SAMPLES: Sample[] = [
     labels: ["billing", "admin"],
   },
   {
+    title: "Plan the photos for the autumn catalogue",
+    status: "open",
+    startsInDays: 24,
+    labels: ["marketing"],
+    assignee: "olivia",
+  },
+  {
+    title: "Renew the office insurance",
+    status: "open",
+    startsInDays: 45,
+    labels: ["admin"],
+  },
+  {
     title: "Compare two translation services",
     description: "We need French first, then Spanish.",
     status: "open",
@@ -329,6 +342,8 @@ type SampleFile = {
   comment?: string;
   /** Asks for approval of the last version. */
   approval?: { nextStep: string; isApproved?: true };
+  /** Added last, so nobody has approved this one. */
+  afterApproval?: SampleFile["versions"][number];
 };
 
 const newsletter = (title: string, offer: string) => `<!doctype html>
@@ -353,6 +368,39 @@ const newsletter = (title: string, offer: string) => `<!doctype html>
 /** A small picture of a chart. */
 const CHART =
   "iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOAgMAAAAs9Cz0AAAADFBMVEX69/B6P7jNpPUoJDB5G9IzAAAAoklEQVR42u3NIQ7AIBBFQUxNT1fT+1VzSapAoEg3IaHMcyv2T0qSJEmSJEn/6rhrFxgMBoPBYDAYDAaDwWBwuDPXHjAYDAaDwWDwJLidGQwGg8FgMBj8uW4ZDAaDwWAwGAwGg8FgMDgEd69gMBgMBoNHl8FgMBgMBoPBI3BsGQwGg8FgMBgMBoPBYDAYDAaDwWAwGAwG7wGXqW0NS5IkSdISvS+Ht3Ak+QLzAAAAAElFTkSuQmCC";
+
+const REPORT = `# Why some receipts arrive late
+
+Receipts wait in a queue, and its night worker is paused **from 22:00 to 03:00**. Whoever pays in those hours gets the receipt after 03:00.
+
+| Month | Payments | Late receipts |
+| --- | ---: | ---: |
+| January | 1,204 | 31 |
+| February | 1,187 | 28 |
+| March | 1,342 | 44 |
+
+## What to do
+
+1. Send each receipt right after the payment
+2. Keep the queue for monthly invoices only
+
+This takes about a day, and nothing changes for customers who pay by invoice.
+`;
+
+const REPLIES = `# Three replies
+
+## 1. Changing a password
+
+Hello! Choose **Forgot password** on the sign-in page and we will email you a link.
+
+## 2. An invoice with a company name
+
+Hello! Add the name in *Settings*, and the next invoice has it.
+
+## 3. Moving to the yearly plan
+
+Hello! You can switch at any time, and we take off what you have paid already.
+`;
 
 /** In the order they are added, so the last one is on top of the library. */
 const FILES: SampleFile[] = [
@@ -380,17 +428,40 @@ const FILES: SampleFile[] = [
     ],
   },
   {
+    task: "Check why some receipts arrive late",
+    by: "max",
+    via: "app",
+    versions: [
+      {
+        fileName: "late receipts.csv",
+        content:
+          "customer,paid,receipt,minutes\nA,22:14,03:02,288\nB,23:40,04:31,291\nC,22:51,03:06,255\nD,00:20,03:11,171\n",
+      },
+    ],
+  },
+  {
+    task: "Check why some receipts arrive late",
+    by: "max",
+    via: "mcp",
+    versions: [{ fileName: "report.md", content: REPORT }],
+    approval: {
+      nextStep: "I'll make the change and tell both customers",
+      isApproved: true,
+    },
+  },
+  {
     task: "Reply to the three oldest support emails",
     by: "max",
     via: "mcp",
-    versions: [
-      {
-        fileName: "replies.md",
-        content:
-          "# Three replies\n\n## 1. Changing a password\n\nHello! Choose **Forgot password** on the sign-in page and we will email you a link.\n\n## 2. An invoice with a company name\n\nHello! Add the name in *Settings*, and the next invoice has it. Would you like us to make the last one again?\n\n## 3. Moving to the yearly plan\n\nHello! You can switch at any time, and we take off what you have paid already.\n",
-      },
-    ],
+    versions: [{ fileName: "replies.md", content: REPLIES }],
     approval: { nextStep: "I'll send all three", isApproved: true },
+    afterApproval: {
+      fileName: "replies.md",
+      content: REPLIES.replace(
+        "the next invoice has it.",
+        "the next invoice has it. Would you like us to make the last one again?",
+      ),
+    },
   },
   {
     task: "Draft the spring newsletter",
@@ -437,7 +508,7 @@ export const seed = internalAction({
 
 async function addSampleFile(
   ctx: ActionCtx,
-  { by, via, versions, comment, approval }: SampleFile,
+  { by, via, versions, comment, approval, afterApproval }: SampleFile,
   taskId: string | undefined,
 ) {
   const { comments, files, approvals } = components.backOffice;
@@ -475,6 +546,13 @@ async function addSampleFile(
       actor: { userId: idOf("olivia"), via: "app" },
       approvalId,
       versionId,
+    });
+  }
+  if (afterApproval) {
+    await ctx.runMutation(files.addVersion, {
+      actor,
+      fileId,
+      uploadId: await upload(ctx, actor, afterApproval),
     });
   }
 }

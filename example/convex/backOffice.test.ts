@@ -55,15 +55,24 @@ test("sample tasks are added once", async () => {
   // Signed in the way the demo does it, to check that the seed uses the same id.
   const olivia = t.withIdentity({ subject: "olivia", issuer });
   const board = await olivia.query(api.backOffice.getBoard, {});
-  expect(board.map((column) => column.tasks.length)).toEqual([8, 2, 2, 3]);
+  expect(board.map((column) => column.tasks.length)).toEqual([10, 2, 2, 3]);
   const { page } = await olivia.query(api.backOffice.listFiles, {
     paginationOpts: { numItems: 10, cursor: null },
   });
   expect(page.map((file) => [file.name, file.version.type])).toEqual([
     ["newsletter.html", "html"],
     ["replies.md", "markdown"],
+    ["report.md", "markdown"],
+    ["late receipts.csv", "text"],
     ["queue length.png", "image"],
     ["prices.csv", "text"],
+  ]);
+  // One that is approved, and one with a newer version that isn't.
+  expect(
+    page.slice(1, 3).map((file) => [file.version.number, file.approvedVersion]),
+  ).toEqual([
+    [2, 1],
+    [1, 1],
   ]);
   const { content } = await olivia.action(api.backOffice.readFile, {
     versionId: page[0].version.id,
