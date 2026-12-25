@@ -105,6 +105,7 @@ const schedule: Schedule = {
   createdBy: person,
   createdAt: 0,
   isTaskUntouched: true,
+  taskDate: null,
   finishedDate: null,
 };
 const active: Me = { status: "active", staff: olivia };

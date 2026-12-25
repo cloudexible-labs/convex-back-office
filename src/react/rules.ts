@@ -154,13 +154,10 @@ export function hasWaitingTask(schedule: Schedule, now: number) {
   return task !== null && isTaskUntouched && task.startAt >= now + MINUTE;
 }
 
-/** The latest date that is finished, or that the schedule's task has now. */
-export function takenDate(schedule: Schedule, timeZone: string) {
-  const { task, finishedDate } = schedule;
-  const date = task && toLocal(task.startAt, timeZone).date;
-  return [date, finishedDate].reduce((a, b) =>
-    a && b && a > b ? a : (b ?? a),
-  );
+/** The latest date that is finished, or that the schedule's task is for. */
+export function takenDate({ taskDate, finishedDate }: Schedule) {
+  if (!taskDate || !finishedDate) return taskDate ?? finishedDate;
+  return taskDate > finishedDate ? taskDate : finishedDate;
 }
 
 /**

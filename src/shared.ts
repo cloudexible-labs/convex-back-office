@@ -219,6 +219,8 @@ export const vSchedule = v.object({
   description: v.string(),
   /** Whether nobody has touched its unfinished task, which then changes along. */
   isTaskUntouched: v.boolean(),
+  /** The date its unfinished task is for, also if that starts at another time. */
+  taskDate: v.nullable(v.string()),
   /** The latest date that was finished. What comes next is always after it. */
   finishedDate: v.nullable(v.string()),
 });

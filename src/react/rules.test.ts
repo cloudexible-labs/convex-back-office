@@ -95,19 +95,13 @@ test("what comes next leaves out what was finished", () => {
 });
 
 test("the task there is now counts as taken, unless a later one is done", () => {
-  const taken = (startAt: string | null, finishedDate: string | null) =>
-    takenDate(
-      {
-        task: startAt && { startAt: Date.parse(startAt) },
-        finishedDate,
-      } as Schedule,
-      "Europe/Paris",
-    );
+  const taken = (taskDate: string | null, finishedDate: string | null) =>
+    takenDate({ taskDate, finishedDate } as Schedule);
   expect(taken(null, null)).toBeNull();
   expect(taken(null, "2027-01-04")).toBe("2027-01-04");
-  expect(taken("2027-01-04T23:30Z", null)).toBe("2027-01-05");
-  expect(taken("2027-01-04T08:00Z", "2027-01-11")).toBe("2027-01-11");
-  expect(taken("2027-01-18T08:00Z", "2027-01-11")).toBe("2027-01-18");
+  expect(taken("2027-01-04", null)).toBe("2027-01-04");
+  expect(taken("2027-01-04", "2027-01-11")).toBe("2027-01-11");
+  expect(taken("2027-01-18", "2027-01-11")).toBe("2027-01-18");
 });
 
 test("says what an edit will do before it is saved", () => {

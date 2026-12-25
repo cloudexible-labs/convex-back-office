@@ -100,6 +100,7 @@ describe("creating a schedule", () => {
       createdBy: expect.objectContaining({ id: ids.olivia }),
       createdAt: expect.any(Number),
       isTaskUntouched: true,
+      taskDate: "2027-01-04",
       finishedDate: null,
     });
     const { id, number } = await task();
@@ -306,13 +307,14 @@ describe("finishing a task", () => {
   });
 
   test("after someone gave it another start time doesn't repeat it", async () => {
-    const { t, task, move } = await withSchedule();
+    const { t, task, move, schedule } = await withSchedule();
     const { id: taskId } = await task();
     await t.mutation(api.tasks.update, {
       ...max,
       taskId,
       startAt: Date.parse("2027-01-02T09:00Z"),
     });
+    expect((await schedule()).taskDate).toBe("2027-01-04");
     vi.setSystemTime("2027-01-02T10:00Z");
     await move(taskId, "done");
     expect(startOf(await task())).toBe("2027-01-11T09:00");

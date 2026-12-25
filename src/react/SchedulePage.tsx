@@ -221,7 +221,7 @@ function Details(props: { schedule: Schedule; onChange: () => void }) {
 function ComingAfter({ schedule }: { schedule: Schedule }) {
   const { timeZone } = useStaff().settings;
   const now = useNow();
-  const after = takenDate(schedule, timeZone);
+  const after = takenDate(schedule);
   const next = upcoming(schedule.rule, timeZone, now, 3, after);
   return (
     <div className="bo-field">
@@ -416,7 +416,7 @@ function EditSchedule(props: {
         afterDate={
           hasWaitingTask(schedule, now)
             ? schedule.finishedDate
-            : takenDate(schedule, settings.timeZone)
+            : takenDate(schedule)
         }
         onChange={(rule) => change({ rule })}
       />

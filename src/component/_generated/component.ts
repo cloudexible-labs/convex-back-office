@@ -325,6 +325,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             status: "open" | "in_progress" | "needs_you" | "done";
             title: string;
           } | null;
+          taskDate: string | null;
           title: string;
         } | null,
         Name

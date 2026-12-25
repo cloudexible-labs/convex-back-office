@@ -99,6 +99,7 @@ export const get = query({
       ...(await toScheduleCard(ctx, schedule, peopleLoader(ctx))),
       description: await descriptionOf(ctx, schedule._id),
       isTaskUntouched: task !== null && (await isUntouched(ctx, task)),
+      taskDate: task?.occurrence?.date ?? null,
       finishedDate: schedule.finishedDate ?? null,
     };
   },
