@@ -115,6 +115,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               name: string;
               removed: boolean;
             } | null;
+            awaitsApproval: boolean;
             createdAt: number;
             id: string;
             labels: Array<string>;
@@ -241,7 +242,9 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         { fileId: string; userId: string },
         {
+          approvedVersion: number | null;
           canDelete: boolean;
+          commentId: string | null;
           createdAt: number;
           createdBy: {
             id: string;
@@ -310,7 +313,9 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           continueCursor: string;
           isDone: boolean;
           page: Array<{
+            approvedVersion: number | null;
             canDelete: boolean;
+            commentId: string | null;
             createdAt: number;
             createdBy: {
               id: string;
@@ -616,6 +621,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 name: string;
                 removed: boolean;
               } | null;
+              awaitsApproval: boolean;
               createdAt: number;
               id: string;
               labels: Array<string>;
@@ -682,6 +688,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               name: string;
               removed: boolean;
             } | null;
+            awaitsApproval: boolean;
             createdAt: number;
             id: string;
             labels: Array<string>;
@@ -743,6 +750,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               name: string;
               removed: boolean;
             } | null;
+            awaitsApproval: boolean;
             createdAt: number;
             id: string;
             labels: Array<string>;
@@ -822,6 +830,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               name: string;
               removed: boolean;
             } | null;
+            awaitsApproval: boolean;
             createdAt: number;
             id: string;
             labels: Array<string>;
@@ -1074,6 +1083,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               name: string;
               removed: boolean;
             } | null;
+            awaitsApproval: boolean;
             createdAt: number;
             id: string;
             labels: Array<string>;
@@ -1103,6 +1113,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               name: string;
               removed: boolean;
             } | null;
+            awaitsApproval: boolean;
             createdAt: number;
             id: string;
             labels: Array<string>;
@@ -1141,6 +1152,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               name: string;
               removed: boolean;
             } | null;
+            awaitsApproval: boolean;
             createdAt: number;
             id: string;
             labels: Array<string>;
@@ -1193,7 +1205,9 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             removed: boolean;
           } | null;
           awaitingApproval: {
+            approvedVersion: number | null;
             canDelete: boolean;
+            commentId: string | null;
             createdAt: number;
             createdBy: {
               id: string;
@@ -1239,6 +1253,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               via: "app" | "mcp";
             };
           } | null;
+          awaitsApproval: boolean;
           createdAt: number;
           createdBy: {
             id: string;
@@ -1311,6 +1326,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             name: string;
             removed: boolean;
           } | null;
+          awaitsApproval: boolean;
           createdAt: number;
           id: string;
           labels: Array<string>;
@@ -1383,7 +1399,9 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     body: string;
                     editedAt: number | null;
                     files: Array<{
+                      approvedVersion: number | null;
                       canDelete: boolean;
+                      commentId: string | null;
                       createdAt: number;
                       createdBy: {
                         id: string;

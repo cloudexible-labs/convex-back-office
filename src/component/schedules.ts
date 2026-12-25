@@ -139,7 +139,9 @@ export const tasks = query({
       .paginate(limitPage(args.paginationOpts));
     return {
       ...result,
-      page: await Promise.all(result.page.map((task) => toCard(task, person))),
+      page: await Promise.all(
+        result.page.map((task) => toCard(ctx, task, person)),
+      ),
     };
   },
 });
@@ -373,7 +375,7 @@ async function toScheduleCard(
     labels: schedule.labels,
     assignee: schedule.assigneeId ? await person(schedule.assigneeId) : null,
     rule: schedule.rule,
-    task: task && (await toCard(task, person)),
+    task: task && (await toCard(ctx, task, person)),
     createdBy: await person(schedule.createdBy),
     createdAt: schedule._creationTime,
   };

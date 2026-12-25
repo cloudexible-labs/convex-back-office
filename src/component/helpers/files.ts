@@ -108,16 +108,6 @@ export async function approvalsOf(ctx: QueryCtx, fileId: Id<"files">) {
     .take(LIMITS.versionsPerFile);
 }
 
-/** The request on a task that is waiting for an answer, or null. */
-export async function openRequest(ctx: QueryCtx, taskId: Id<"tasks">) {
-  return await ctx.db
-    .query("approvals")
-    .withIndex("by_taskId", (q) =>
-      q.eq("taskId", taskId).eq("approved", undefined),
-    )
-    .unique();
-}
-
 /** Ends a request without an approval. It has to be asked for again. */
 export async function endRequest(
   ctx: MutationCtx,
@@ -152,12 +142,16 @@ export async function toFile(
 ): Promise<LibraryFile> {
   const task = file.taskId && (await ctx.db.get("tasks", file.taskId));
   const approvals = await approvalsOf(ctx, file._id);
+  // Only the latest version can be asked about, so approvals are in the order
+  // of the versions.
+  const approved = approvals.findLast((approval) => approval.approved);
   return {
     id: file._id,
     name: file.name,
     task: task
       ? { id: task._id, number: task.number, title: task.title }
       : null,
+    commentId: file.commentId ?? null,
     createdBy: await person(file.createdBy),
     createdAt: file._creationTime,
     version: await toVersion(
@@ -165,6 +159,9 @@ export async function toFile(
       approvals,
       person,
     ),
+    approvedVersion: approved
+      ? (await requireVersion(ctx, approved.versionId)).number
+      : null,
     canDelete: approvals.length === 0 && mayDelete(file, reader),
   };
 }

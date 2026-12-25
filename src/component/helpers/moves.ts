@@ -1,9 +1,9 @@
 import type { Status } from "../../shared.js";
 import type { Doc } from "../_generated/dataModel.js";
 import type { MutationCtx } from "../_generated/server.js";
-import { endRequest, openRequest } from "./files.js";
+import { endRequest } from "./files.js";
 import { onFinished, onReopened } from "./schedules.js";
-import { addEvent, rankAfter, type Author } from "./tasks.js";
+import { addEvent, openRequest, rankAfter, type Author } from "./tasks.js";
 
 /**
  * Puts a task on the board in a column, below another task or at the top, with

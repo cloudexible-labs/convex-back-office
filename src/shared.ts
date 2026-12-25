@@ -188,6 +188,8 @@ const cardFields = {
   createdAt: v.number(),
   /** Null while the task is on the board. */
   archivedAt: v.nullable(v.number()),
+  /** Whether someone has to approve a file before it can go on. */
+  awaitsApproval: v.boolean(),
 };
 export const vTaskCard = v.object(cardFields);
 export type TaskCard = Infer<typeof vTaskCard>;
@@ -242,10 +244,17 @@ export const vFile = v.object({
   task: v.nullable(
     v.object({ id: v.string(), number: v.number(), title: v.string() }),
   ),
+  /** The comment it was added with, while it is on that task. */
+  commentId: v.nullable(v.string()),
   createdBy: vPerson,
   createdAt: v.number(),
   /** The latest one. Only this one can be waiting for approval. */
   version: vFileVersion,
+  /**
+   * The number of the newest version that is approved, or null. When it isn't
+   * that of `version`, a newer one came since, which nobody has approved.
+   */
+  approvedVersion: v.nullable(v.number()),
   /** Whether the reader may delete it, and nothing about it is approved. */
   canDelete: v.boolean(),
 });

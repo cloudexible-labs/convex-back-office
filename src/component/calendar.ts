@@ -75,7 +75,7 @@ export const get = query({
 
     return {
       tasks: await Promise.all(
-        tasks.slice(0, limit).map((task) => toCard(task, person)),
+        tasks.slice(0, limit).map((task) => toCard(ctx, task, person)),
       ),
       occurrences: occurrences.slice(0, limit),
       hasMore: tasks.length > limit || occurrences.length > limit,

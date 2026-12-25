@@ -129,7 +129,18 @@ export async function addEvent(
   });
 }
 
+/** The request on a task that is waiting for an answer, or null. */
+export async function openRequest(ctx: QueryCtx, taskId: Id<"tasks">) {
+  return await ctx.db
+    .query("approvals")
+    .withIndex("by_taskId", (q) =>
+      q.eq("taskId", taskId).eq("approved", undefined),
+    )
+    .unique();
+}
+
 export async function toCard(
+  ctx: QueryCtx,
   task: Doc<"tasks">,
   person: (id: Id<"staff">) => Promise<Person>,
 ): Promise<TaskCard> {
@@ -144,6 +155,10 @@ export async function toCard(
     scheduleId: task.occurrence?.scheduleId ?? null,
     createdAt: task._creationTime,
     archivedAt: task.archivedAt ?? null,
+    // A request ends as soon as its task is moved out of Needs you.
+    awaitsApproval:
+      task.status === "needs_you" &&
+      (await openRequest(ctx, task._id)) !== null,
   };
 }
 

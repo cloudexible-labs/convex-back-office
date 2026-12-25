@@ -56,9 +56,11 @@ test("a file on a task, added through someone's agent", async () => {
     id: fileId,
     name: "letter.html",
     task: { id: taskId, number: 1, title: "Task" },
+    commentId: null,
     createdBy: expect.objectContaining({ name: "Max" }),
     createdAt: expect.any(Number),
     canDelete: true,
+    approvedVersion: null,
     version: {
       id: expect.any(String),
       number: 1,
@@ -300,7 +302,10 @@ test("files in a comment", async () => {
   expect(await changes(t, taskId)).toMatchObject([
     {
       type: "commented",
-      comment: { body: "", files: [{ id: a, name: "a.html" }, { id: b }] },
+      comment: {
+        body: "",
+        files: [{ id: a, name: "a.html", commentId }, { id: b }],
+      },
     },
     { type: "created" },
   ]);

@@ -79,6 +79,7 @@ test("an agent asks, and a person's approval finishes the task", async () => {
     status: "needs_you",
     awaitingApproval: {
       id: fileId,
+      approvedVersion: null,
       canDelete: false,
       version: {
         id: versionId,
@@ -175,6 +176,19 @@ test("a newer version ends the request, and nothing gets approved", async () => 
   expect((await task()).status).toBe("done");
 });
 
+test("cards say that they wait for an approval", async () => {
+  const { t, request, withdraw } = await withFile();
+  const waiting = async () =>
+    (await t.query(api.tasks.board, { userId: "max" }))
+      .flatMap((column) => column.tasks)
+      .map((card) => card.awaitsApproval);
+  expect(await waiting()).toEqual([false]);
+  const id = await request();
+  expect(await waiting()).toEqual([true]);
+  await withdraw(id);
+  expect(await waiting()).toEqual([false]);
+});
+
 test("withdrawing, and asking again with another next step", async () => {
   const { t, taskId, task, request, approve, withdraw } = await withFile();
   const id = await request({ nextStep: "Publish" });
@@ -240,6 +254,7 @@ test("a file stays put while it waits, and for good once approved", async () => 
   await addVersion();
   expect(await file()).toMatchObject({
     canDelete: false,
+    approvedVersion: 1,
     version: { number: 2, approval: null },
   });
   await expectError(remove(), "conflict");

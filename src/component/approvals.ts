@@ -11,14 +11,18 @@ import {
   approvalsOf,
   endRequest,
   latestVersion,
-  openRequest,
   requested,
   requireFile,
   requireVersion,
 } from "./helpers/files.js";
 import { moveTask } from "./helpers/moves.js";
 import { requireActor } from "./helpers/staff.js";
-import { addEvent, requireTask, type Author } from "./helpers/tasks.js";
+import {
+  addEvent,
+  openRequest,
+  requireTask,
+  type Author,
+} from "./helpers/tasks.js";
 
 /**
  * Asks for approval of the latest version of a file on a task, and moves the

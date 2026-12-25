@@ -30,7 +30,6 @@ import {
   insertVersion,
   latestVersion,
   mayDelete,
-  openRequest,
   requireFile,
   requireVersion,
   takeUpload,
@@ -42,6 +41,7 @@ import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
 import {
   addEvent,
   limitPage,
+  openRequest,
   requireTask,
   searchWords,
 } from "./helpers/tasks.js";

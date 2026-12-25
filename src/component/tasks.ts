@@ -15,7 +15,7 @@ import {
 } from "../shared.js";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
-import { openRequest, requireFile, toFile } from "./helpers/files.js";
+import { requireFile, toFile } from "./helpers/files.js";
 import { moveTask } from "./helpers/moves.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
 import {
@@ -25,6 +25,7 @@ import {
   insertTask,
   labelKey,
   limitPage,
+  openRequest,
   rankAfter,
   requireTask,
   searchWords,
@@ -49,7 +50,7 @@ export const board = query({
         return {
           status,
           tasks: await Promise.all(
-            tasks.slice(0, limit).map((task) => toCard(task, person)),
+            tasks.slice(0, limit).map((task) => toCard(ctx, task, person)),
           ),
           hasMore: tasks.length > limit,
         };
@@ -74,7 +75,9 @@ export const column = query({
     );
     return {
       ...result,
-      page: await Promise.all(result.page.map((task) => toCard(task, person))),
+      page: await Promise.all(
+        result.page.map((task) => toCard(ctx, task, person)),
+      ),
     };
   },
 });
@@ -93,7 +96,9 @@ export const archived = query({
       .paginate(limitPage(args.paginationOpts));
     return {
       ...result,
-      page: await Promise.all(result.page.map((task) => toCard(task, person))),
+      page: await Promise.all(
+        result.page.map((task) => toCard(ctx, task, person)),
+      ),
     };
   },
 });
@@ -109,7 +114,7 @@ export const get = query({
     const person = peopleLoader(ctx);
     const request = await openRequest(ctx, task._id);
     return {
-      ...(await toCard(task, person)),
+      ...(await toCard(ctx, task, person)),
       description: await descriptionOf(ctx, task._id),
       createdBy: await person(task.createdBy),
       awaitingApproval:
@@ -143,7 +148,9 @@ export const search = query({
       : matches;
     const person = peopleLoader(ctx);
     return await Promise.all(
-      found.slice(0, LIMITS.searchResults).map((task) => toCard(task, person)),
+      found
+        .slice(0, LIMITS.searchResults)
+        .map((task) => toCard(ctx, task, person)),
     );
   },
 });
