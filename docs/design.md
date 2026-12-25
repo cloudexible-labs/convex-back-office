@@ -91,24 +91,34 @@ Back Office keeps its own staff list. The product's users table is not touched.
   are shown, not stored.
 - One open task per schedule. If it is missed it stays, overdue, and the next
   one does not pile up behind it. Once it is finished, the next is the first
-  occurrence still in the future. One that was finished early doesn't come
-  again, also not after its rule changes.
+  occurrence still in the future on a date that has had no task. So one that was
+  finished early doesn't come again, also not after its rule changes, and no
+  other date is skipped because of it.
+- What is shown as coming takes for granted that the open task isn't finished
+  before it starts. So nothing is shown before a task that was moved later.
 - The next task is made in the same mutation that finishes the one before it, so
   there are no background jobs, and two people finishing it at once can't make
   two. It is by the person who made the schedule, and the timeline says that it
   came from the schedule.
 - An unfinished task can be made to repeat. It becomes the first task of a new
   schedule and stays as it was written, so changes to the schedule start with
-  the task after it.
+  the task after it. There has to be one: the rule is refused when nothing comes
+  after the task. A task whose schedule has ended can be made to repeat too, and
+  then belongs to the new schedule only.
 - Before an edit is saved, the form says what it will do to the next task.
 - Changing a schedule changes its next task only if nobody has started, edited
   or commented on that task. Once its start time has come, the task still takes
   over the words, labels and assignee, but no longer moves.
 - A schedule can be paused, resumed and ended, and ended is for good. Pausing
   and ending take back the next task, unless someone touched it or it is due.
+  Both say so first. Someone who has that task open is told, and keeps the text
+  they were writing.
+- A schedule also ends when its last task is finished. That is undone by moving
+  the task back out of Done, unless there are as many schedules as there can be.
 - Moving a finished task back out of Done makes it the schedule's open task
   again, and takes back the next one until it is finished. If someone touched
   the next one or it is due, both stay, and finishing the old one adds nothing.
+  The newest of the reopened ones counts, in whatever order they were reopened.
 - Tasks go to nobody while the default assignee is off the staff list.
 - Any staff member can manage schedules.
 
@@ -120,10 +130,11 @@ tasks are left out, as they are of the board, and so are occurrences that went
 by while the one before them was still open.
 
 - What is not yet created says so in words, and its link goes to the schedule.
-- A day in the month view shows three, and links to its week for the rest.
+- A day in the month view shows three, tasks before what is not yet created, and
+  links to its week for the rest.
 - On a phone the days before today are folded away, with how many of their tasks
   aren't done.
-- The view and the date are in the address.
+- The view and the date are in the address. A date it can't show means today.
 
 ## Later
 
