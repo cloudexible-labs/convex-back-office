@@ -3,6 +3,7 @@ import {
   defineSchema,
   defineTable,
   type DataModelFromSchemaDefinition,
+  type GenericActionCtx,
   type GenericQueryCtx,
 } from "convex/server";
 import { ConvexError, v } from "convex/values";
@@ -14,6 +15,8 @@ import {
   createBackOffice,
   type BackOfficeApi,
   type ErrorCode,
+  type FileContent,
+  type LibraryFile,
   type Me,
   type Rule,
   type Schedule,
@@ -97,7 +100,10 @@ async function errorCode(promise: Promise<unknown>) {
   return (error.data as { code: ErrorCode }).code;
 }
 
-type Caller = Pick<ReturnType<typeof createTest>, "query" | "mutation">;
+type Caller = Pick<
+  ReturnType<typeof createTest>,
+  "query" | "mutation" | "action"
+>;
 const paginationOpts = { numItems: 5, cursor: null };
 const id = "any";
 const rule: Rule = {
@@ -163,13 +169,48 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
     t.mutation(api.backOffice.editComment, { commentId: id, body: "x" }),
   deleteComment: (t) =>
     t.mutation(api.backOffice.deleteComment, { commentId: id }),
+  startUpload: (t) => t.mutation(api.backOffice.startUpload, {}),
+  finishUpload: (t) =>
+    t.mutation(api.backOffice.finishUpload, {
+      uploadId: id,
+      storageId: id,
+      fileName: "x",
+    }),
+  listFiles: (t) => t.query(api.backOffice.listFiles, { paginationOpts }),
+  getFile: (t) => t.query(api.backOffice.getFile, { fileId: id }),
+  listFileVersions: (t) =>
+    t.query(api.backOffice.listFileVersions, { fileId: id, paginationOpts }),
+  readFile: (t) => t.action(api.backOffice.readFile, { versionId: id }),
+  addFile: (t) => t.mutation(api.backOffice.addFile, { uploadId: id }),
+  addFileVersion: (t) =>
+    t.mutation(api.backOffice.addFileVersion, { fileId: id, uploadId: id }),
+  renameFile: (t) =>
+    t.mutation(api.backOffice.renameFile, { fileId: id, name: "x" }),
+  moveFile: (t) =>
+    t.mutation(api.backOffice.moveFile, { fileId: id, taskId: null }),
+  deleteFile: (t) => t.mutation(api.backOffice.deleteFile, { fileId: id }),
+  requestApproval: (t) =>
+    t.mutation(api.backOffice.requestApproval, { taskId: id, versionId: id }),
+  withdrawApproval: (t) =>
+    t.mutation(api.backOffice.withdrawApproval, { approvalId: id }),
+  approveVersion: (t) =>
+    t.mutation(api.backOffice.approveVersion, {
+      approvalId: id,
+      versionId: id,
+    }),
 };
 
 describe("access", () => {
-  test("the list above has every function except me and join", () => {
+  test("the list above has every function a browser can call", () => {
+    const { caller, ...rest } = backOffice;
+    expect(caller).toHaveProperty("isInternal", true);
+    // These two are for people who aren't staff yet.
     expect(["me", "join", ...Object.keys(staffFunctions)].sort()).toEqual(
-      Object.keys(backOffice).sort(),
+      Object.keys(rest).sort(),
     );
+    for (const exported of Object.values(rest)) {
+      expect(exported).toHaveProperty("isPublic", true);
+    }
   });
 
   test.each(Object.entries(staffFunctions))(
@@ -356,6 +397,66 @@ test("a schedule from start to finish", async () => {
   expect(page).toMatchObject([{ id: scheduleId, status: "ended", task: null }]);
 });
 
+test("a file from upload to approval", async () => {
+  const { t, as } = await start();
+  const max = as("max");
+  const { id: taskId } = await max.mutation(api.backOffice.createTask, {
+    title: "Newsletter",
+  });
+  const { uploadId, contentType } = await max.mutation(
+    api.backOffice.startUpload,
+    {},
+  );
+  const storageId = await sendToComponent(t, "<h1>Hello</h1>", contentType);
+  await max.mutation(api.backOffice.finishUpload, {
+    uploadId,
+    storageId,
+    fileName: "letter.html",
+  });
+  await max.mutation(api.backOffice.addFile, { uploadId, taskId });
+  const { page } = await max.query(api.backOffice.listFiles, {
+    type: "html",
+    paginationOpts,
+  });
+  const { version } = page[0];
+  const versionId = version.id;
+  const content = await as("olivia").action(api.backOffice.readFile, {
+    versionId,
+  });
+  expect(new TextDecoder().decode(content.content)).toBe("<h1>Hello</h1>");
+
+  const approvalId = await max.mutation(api.backOffice.requestApproval, {
+    taskId,
+    versionId,
+  });
+  await as("olivia").mutation(api.backOffice.approveVersion, {
+    approvalId,
+    versionId,
+  });
+  expect(await max.query(api.backOffice.getTask, { number: 1 })).toMatchObject({
+    status: "done",
+  });
+});
+
+/** What a browser does with the address from `startUpload`. */
+async function sendToComponent(
+  t: ReturnType<typeof createTest>,
+  content: string,
+  contentType: string,
+) {
+  // Each component has its own storage. convex-test can write to it, but
+  // leaves that out of its types.
+  const { runInComponent } = t as unknown as {
+    runInComponent: (
+      name: string,
+      handler: (ctx: GenericActionCtx<any>) => Promise<string>,
+    ) => Promise<string>;
+  };
+  return await runInComponent("backOffice", (ctx) =>
+    ctx.storage.store(new Blob([content], { type: contentType })),
+  );
+}
+
 test("apps get full types", () => {
   expectTypeOf(app.components.backOffice).toEqualTypeOf<
     ComponentApi<"backOffice">
@@ -372,6 +473,15 @@ test("apps get full types", () => {
   expectTypeOf<
     Functions["createSchedule"]["_args"]["rule"]
   >().toEqualTypeOf<Rule>();
+  expectTypeOf<
+    Functions["getFile"]["_returnType"]
+  >().toEqualTypeOf<LibraryFile | null>();
+  expectTypeOf<
+    Functions["readFile"]["_returnType"]
+  >().toEqualTypeOf<FileContent>();
+  expectTypeOf<
+    "caller" extends keyof BackOfficeApi ? true : false
+  >().toEqualTypeOf<false>();
   expectTypeOf<Functions["getTask"]["_args"]>().toEqualTypeOf<{
     number: number;
   }>();

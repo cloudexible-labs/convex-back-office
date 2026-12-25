@@ -15,7 +15,8 @@ import {
 } from "../shared.js";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
-import { onFinished, onReopened } from "./helpers/schedules.js";
+import { openRequest, requireFile, toFile } from "./helpers/files.js";
+import { moveTask } from "./helpers/moves.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
 import {
   addEvent,
@@ -26,6 +27,7 @@ import {
   limitPage,
   rankAfter,
   requireTask,
+  searchWords,
   toCard,
   validAssignee,
   validLabels,
@@ -101,14 +103,23 @@ export const get = query({
   args: { userId: v.string(), number: v.number() },
   returns: v.nullable(vTask),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.userId);
+    const reader = await requireStaff(ctx, args.userId);
     const task = await byNumber(ctx, args.number);
     if (!task) return null;
     const person = peopleLoader(ctx);
+    const request = await openRequest(ctx, task._id);
     return {
       ...(await toCard(task, person)),
       description: await descriptionOf(ctx, task._id),
       createdBy: await person(task.createdBy),
+      awaitingApproval:
+        request &&
+        (await toFile(
+          ctx,
+          await requireFile(ctx, request.fileId),
+          reader,
+          person,
+        )),
     };
   },
 });
@@ -119,8 +130,7 @@ export const search = query({
   returns: v.array(vTaskCard),
   handler: async (ctx, args) => {
     await requireStaff(ctx, args.userId);
-    // Convex search takes at most 16 words.
-    const text = args.text.trim().split(/\s+/).slice(0, 16).join(" ");
+    const text = searchWords(args.text);
     if (!text) return [];
     const number = /^#?(\d+)$/.exec(text);
     const exact = number && (await byNumber(ctx, Number(number[1])));
@@ -229,22 +239,7 @@ export const move = mutation({
     if (args.status === "open" && args.afterTaskId) {
       fail("invalid", "Open is in start order. Change the start time instead.");
     }
-    const rank = await rankAfter(
-      ctx,
-      args.status,
-      args.afterTaskId ?? null,
-      task._id,
-    );
-    await ctx.db.patch("tasks", task._id, { status: args.status, rank });
-    if (args.status !== task.status) {
-      await addEvent(ctx, by, task._id, {
-        type: "moved",
-        from: task.status,
-        to: args.status,
-      });
-      if (args.status === "done") await onFinished(ctx, task);
-      if (task.status === "done") await onReopened(ctx, task);
-    }
+    await moveTask(ctx, by, task, args.status, args.afterTaskId);
     return null;
   },
 });

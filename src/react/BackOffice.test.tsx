@@ -79,6 +79,7 @@ const task: Task = {
   createdAt: 0,
   archivedAt: null,
   description: "Twelve of them.",
+  awaitingApproval: null,
   createdBy: person,
 };
 const board: BoardColumn[] = STATUSES.map((status) => ({
@@ -276,7 +277,13 @@ test("the timeline runs from old to new and marks agent work", () => {
       via: "mcp",
       change: {
         type: "commented",
-        comment: { id: "c", body: "**Done**", editedAt: null, mine: false },
+        comment: {
+          id: "c",
+          body: "**Done**",
+          editedAt: null,
+          mine: false,
+          files: [],
+        },
       },
     }),
     entry("1", { fromSchedule: true }),

@@ -44,6 +44,16 @@ export const LIMITS = {
   calendarDays: 45,
   /** The most tasks in one such range, and the most coming occurrences. */
   calendarItems: 1_000,
+  /**
+   * The most bytes in one version of a file. A Convex function can read and
+   * return 16 MiB.
+   */
+  fileSize: 10 * 1024 * 1024,
+  fileName: 200,
+  versionsPerFile: 100,
+  filesPerComment: 10,
+  /** What happens after an approval, in characters. */
+  nextStep: 500,
 } as const;
 
 /** The signed-in person, as the app describes them. */
@@ -70,7 +80,10 @@ export type ErrorCode =
   | "signed_out"
   | "not_staff"
   | "not_owner"
+  /** Only for who wrote the comment, or for who added the file and owners. */
   | "not_author"
+  /** Only a person in the interface can do this, and not their agent. */
+  | "app_only"
   | "not_found"
   /** The input breaks a rule. The message says which. */
   | "invalid"
@@ -179,12 +192,85 @@ const cardFields = {
 export const vTaskCard = v.object(cardFields);
 export type TaskCard = Infer<typeof vTaskCard>;
 
-/** Everything on the task page except its timeline. */
+/**
+ * How the interface can show a file. The server decides it from the content and
+ * the name, whatever the browser said. "other" is only for downloading.
+ */
+export const vFileType = v.union(
+  v.literal("html"),
+  v.literal("markdown"),
+  v.literal("text"),
+  v.literal("image"),
+  v.literal("other"),
+);
+export type FileType = Infer<typeof vFileType>;
+
+/** A request to approve one version, until it is approved and after. */
+export const vApproval = v.object({
+  id: v.string(),
+  /** What happens once it is approved, or null when that finishes the task. */
+  nextStep: v.nullable(v.string()),
+  requestedBy: vPerson,
+  via: vVia,
+  requestedAt: v.number(),
+  /** Both null while it is waiting. */
+  approvedBy: v.nullable(vPerson),
+  approvedAt: v.nullable(v.number()),
+});
+export type Approval = Infer<typeof vApproval>;
+
+/** One version of a file. It never changes, except for its approval. */
+export const vFileVersion = v.object({
+  id: v.string(),
+  /** 1 for the first. */
+  number: v.number(),
+  /** The name it was uploaded with, for downloading. */
+  fileName: v.string(),
+  type: vFileType,
+  size: v.number(),
+  createdBy: vPerson,
+  via: vVia,
+  createdAt: v.number(),
+  approval: v.nullable(vApproval),
+});
+export type FileVersion = Infer<typeof vFileVersion>;
+
+export const vFile = v.object({
+  id: v.string(),
+  name: v.string(),
+  /** The task it is on, or null when it is only in the library. */
+  task: v.nullable(
+    v.object({ id: v.string(), number: v.number(), title: v.string() }),
+  ),
+  createdBy: vPerson,
+  createdAt: v.number(),
+  /** The latest one. Only this one can be waiting for approval. */
+  version: vFileVersion,
+  /** Whether the reader may delete it, and nothing about it is approved. */
+  canDelete: v.boolean(),
+});
+export type LibraryFile = Infer<typeof vFile>;
+
+export const vFileContent = v.object({
+  fileName: v.string(),
+  type: vFileType,
+  /**
+   * Safe to give a browser for these bytes: a picture's own type, plain text
+   * for all text including HTML, or a download.
+   */
+  contentType: v.string(),
+  content: v.bytes(),
+});
+export type FileContent = Infer<typeof vFileContent>;
+
+/** Everything on the task page except its files and its timeline. */
 export const vTask = v.object({
   ...cardFields,
   /** Markdown. */
   description: v.string(),
   createdBy: vPerson,
+  /** The file whose latest version is waiting to be approved, or null. */
+  awaitingApproval: v.nullable(vFile),
 });
 export type Task = Infer<typeof vTask>;
 
@@ -262,8 +348,21 @@ export const vComment = v.object({
   editedAt: v.nullable(v.number()),
   /** Whether the reader wrote it, and so may edit or delete it. */
   mine: v.boolean(),
+  /** Added with the comment, and still on its task. */
+  files: v.array(vFile),
 });
 export type Comment = Infer<typeof vComment>;
+
+/** Why a request ended without an approval. */
+export const vApprovalEnd = v.union(
+  v.literal("withdrawn"),
+  v.literal("new_version"),
+  /** Someone moved the task out of Needs you. */
+  v.literal("moved"),
+);
+
+/** As the file was called at the time. The id is null once it is deleted. */
+const file = v.object({ id: v.nullable(v.string()), name: v.string() });
 
 export const vTimelineEntry = v.object({
   id: v.string(),
@@ -296,6 +395,29 @@ export const vTimelineEntry = v.object({
     }),
     v.object({ type: v.literal("archived") }),
     v.object({ type: v.literal("restored") }),
+    v.object({ type: v.literal("file_added"), file }),
+    // Taken off the task. It is still in the library.
+    v.object({ type: v.literal("file_removed"), file }),
+    v.object({ type: v.literal("file_deleted"), file }),
+    v.object({ type: v.literal("file_renamed"), file, from: v.string() }),
+    v.object({
+      type: v.literal("version_added"),
+      file,
+      version: v.number(),
+    }),
+    v.object({
+      type: v.literal("approval_requested"),
+      file,
+      version: v.number(),
+      nextStep: v.nullable(v.string()),
+    }),
+    v.object({
+      type: v.literal("approval_ended"),
+      file,
+      version: v.number(),
+      reason: vApprovalEnd,
+    }),
+    v.object({ type: v.literal("approved"), file, version: v.number() }),
   ),
 });
 export type TimelineEntry = Infer<typeof vTimelineEntry>;

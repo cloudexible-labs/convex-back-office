@@ -95,6 +95,12 @@ function When({ entry }: { entry: TimelineEntry }) {
   );
 }
 
+const APPROVAL_ENDS = {
+  withdrawn: "withdrew the request to approve",
+  new_version: "added a newer version, which ended the request to approve",
+  moved: "moved the task, which ended the request to approve",
+};
+
 function describe(change: TimelineEntry["change"], by: Person): ReactNode {
   switch (change.type) {
     case "created":
@@ -161,6 +167,61 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
       return "archived this";
     case "restored":
       return "put this back on the board";
+    case "file_added":
+      return (
+        <>
+          added the file <q>{change.file.name}</q>
+        </>
+      );
+    case "file_removed":
+      return (
+        <>
+          took the file <q>{change.file.name}</q> off this task
+        </>
+      );
+    case "file_deleted":
+      return (
+        <>
+          deleted the file <q>{change.file.name}</q>
+        </>
+      );
+    case "file_renamed":
+      return (
+        <>
+          renamed the file <q>{change.from}</q> to <q>{change.file.name}</q>
+        </>
+      );
+    case "version_added":
+      return (
+        <>
+          added version {change.version} of <q>{change.file.name}</q>
+        </>
+      );
+    case "approval_requested":
+      return (
+        <>
+          asked for approval of version {change.version} of{" "}
+          <q>{change.file.name}</q>
+          {change.nextStep !== null && (
+            <>
+              . Next step: <q>{change.nextStep}</q>
+            </>
+          )}
+        </>
+      );
+    case "approval_ended":
+      return (
+        <>
+          {APPROVAL_ENDS[change.reason]} version {change.version} of{" "}
+          <q>{change.file.name}</q>
+        </>
+      );
+    case "approved":
+      return (
+        <>
+          approved version {change.version} of <q>{change.file.name}</q>
+        </>
+      );
   }
 }
 

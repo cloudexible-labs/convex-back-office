@@ -6,6 +6,7 @@ import { v } from "convex/values";
 import { vTimelineEntry, type TimelineEntry } from "../shared.js";
 import type { Doc } from "./_generated/dataModel.js";
 import { query, type QueryCtx } from "./_generated/server.js";
+import { filesOf, toFile } from "./helpers/files.js";
 import { peopleLoader, requireStaff } from "./helpers/staff.js";
 import { limitPage, requireTask } from "./helpers/tasks.js";
 
@@ -67,8 +68,18 @@ async function describe(
         body: comment.body,
         editedAt: comment.editedAt ?? null,
         mine: comment.authorId === reader._id,
+        files: await Promise.all(
+          (await filesOf(ctx, comment._id)).map((file) =>
+            toFile(ctx, file, reader, person),
+          ),
+        ),
       },
     };
+  }
+  if ("file" in change) {
+    const { id, name } = change.file;
+    const file = await ctx.db.get("files", id);
+    return { ...change, file: { id: file && id, name } };
   }
   return change;
 }

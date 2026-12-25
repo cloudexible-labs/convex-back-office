@@ -1,20 +1,26 @@
 import {
+  actionGeneric,
+  internalQueryGeneric,
+  makeFunctionReference,
   mutationGeneric,
   paginationOptsValidator,
   queryGeneric,
   type ApiFromModules,
+  type FilterApi,
   type FunctionArgs,
   type FunctionReference,
   type FunctionReturnType,
   type GenericDataModel,
   type GenericMutationCtx,
   type GenericQueryCtx,
+  type RegisteredAction,
   type RegisteredMutation,
   type RegisteredQuery,
 } from "convex/server";
 import { ConvexError, v, type ObjectType, type Validator } from "convex/values";
 import type { ComponentApi } from "../component/_generated/component.js";
 import {
+  vFileType,
   vRole,
   vRule,
   vStatus,
@@ -50,6 +56,7 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
  * ```
  *
  * All of them except `me` and `join` refuse anyone who isn't active staff.
+ * Export them from one file, under these names.
  */
 export function createBackOffice<DataModel extends GenericDataModel>(
   component: ComponentApi,
@@ -66,7 +73,7 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     return pickUser(user);
   }
 
-  // The only two ways to make a staff function. Both take the caller from
+  // The only three ways to make a staff function. All take the caller from
   // `getUser` and hand it to the component, which checks the staff list before
   // it does anything else. The caller is spread last, and Convex refuses
   // arguments that aren't declared, so a browser can't choose either.
@@ -107,8 +114,33 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     >;
   }
 
+  // An action has no database for `getUser` to read, so it asks `caller`, which
+  // the app exports next to it.
+  function staffAction<
+    Ref extends FunctionReference<"action", "internal", any, any>,
+    Args extends ArgsFor<Ref, "userId">,
+  >(ref: Ref, args: Args) {
+    return actionGeneric({
+      args,
+      handler: async (ctx: any, input: any) => {
+        const { name } = await ctx.meta.getFunctionMetadata();
+        const caller = name.replace(/[^:]*$/, "caller");
+        const { id: userId } = await ctx.runQuery(
+          makeFunctionReference<"query">(caller),
+          {},
+        );
+        return await ctx.runAction(ref, { ...input, userId });
+      },
+    }) as unknown as RegisteredAction<
+      "public",
+      ObjectType<Args>,
+      Promise<FunctionReturnType<Ref>>
+    >;
+  }
+
   const { staff, settings, tasks, comments, timeline, schedules, calendar } =
     component;
+  const { uploads, files, approvals } = component;
 
   return {
     /** Where the caller stands: signed out, not staff, invited or active. */
@@ -127,6 +159,13 @@ export function createBackOffice<DataModel extends GenericDataModel>(
         const user = await signedInUser(ctx);
         return await ctx.runMutation(staff.join, { user });
       },
+    }),
+
+    /** Internal, so browsers can't call it. It has to be exported for `readFile`. */
+    caller: internalQueryGeneric({
+      args: {},
+      handler: async (ctx: any): Promise<BackOfficeUser> =>
+        await signedInUser(ctx),
     }),
 
     /** Active staff by name, then open invitations. */
@@ -259,10 +298,11 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       now: v.number(),
     }),
 
-    /** Returns the comment's id. */
+    /** Returns the comment's id. The files in it are added to the task. */
     addComment: staffMutation(comments.add, {
       taskId: v.string(),
       body: v.string(),
+      uploadIds: v.optional(v.array(v.string())),
     }),
     /** The author only. */
     editComment: staffMutation(comments.edit, {
@@ -271,13 +311,98 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     }),
     /** The author only. */
     deleteComment: staffMutation(comments.remove, { commentId: v.string() }),
+
+    /**
+     * The first step of adding a file. Send the file to `url` in a POST request
+     * with `contentType` as its Content-Type. The answer is JSON with a
+     * `storageId`.
+     */
+    startUpload: staffMutation(uploads.start, {}),
+    /**
+     * The second step: checks the file and decides its type. After this, use
+     * the `uploadId` within a day, in `addFile`, `addFileVersion` or
+     * `addComment`.
+     */
+    finishUpload: staffMutation(uploads.finish, {
+      uploadId: v.string(),
+      storageId: v.string(),
+      fileName: v.string(),
+    }),
+    /**
+     * The library, newest first, or the best match for `text` first. With a
+     * `taskId` only what is on that task, and with null what is on none. For
+     * `usePaginatedQuery`.
+     */
+    listFiles: staffQuery(files.list, {
+      text: v.optional(v.string()),
+      type: v.optional(vFileType),
+      taskId: v.optional(v.nullable(v.string())),
+      paginationOpts: paginationOptsValidator,
+    }),
+    /** The file with this id, or null. */
+    getFile: staffQuery(files.get, { fileId: v.string() }),
+    /** Newest first, for `usePaginatedQuery`. */
+    listFileVersions: staffQuery(files.versions, {
+      fileId: v.string(),
+      paginationOpts: paginationOptsValidator,
+    }),
+    /** An action. The bytes of one version, and what a browser may do with it. */
+    readFile: staffAction(files.read, { versionId: v.string() }),
+    /** Adds an upload to a task, or only to the library. Returns the file's id. */
+    addFile: staffMutation(files.add, {
+      uploadId: v.string(),
+      taskId: v.optional(v.nullable(v.string())),
+    }),
+    /** Ends a request to approve the version before it. Returns the version's id. */
+    addFileVersion: staffMutation(files.addVersion, {
+      fileId: v.string(),
+      uploadId: v.string(),
+    }),
+    /** Versions keep the name they were uploaded with. */
+    renameFile: staffMutation(files.rename, {
+      fileId: v.string(),
+      name: v.string(),
+    }),
+    /** Puts a file on another task, or with null only in the library. */
+    moveFile: staffMutation(files.move, {
+      fileId: v.string(),
+      taskId: v.nullable(v.string()),
+    }),
+    /** Whoever added it, or an owner. Not once a version is approved. */
+    deleteFile: staffMutation(files.remove, { fileId: v.string() }),
+
+    /**
+     * Asks for approval of the latest version of a file on a task, and moves
+     * the task to Needs you. With a `nextStep`, approving moves it to In
+     * progress, and otherwise to Done. Returns the request's id.
+     */
+    requestApproval: staffMutation(approvals.request, {
+      taskId: v.string(),
+      versionId: v.string(),
+      nextStep: v.optional(v.string()),
+    }),
+    /** Ends a request. The task stays where it is. */
+    withdrawApproval: staffMutation(approvals.withdraw, {
+      approvalId: v.string(),
+    }),
+    /**
+     * Pass the version that the person was looking at. It fails when the
+     * request has changed or ended since.
+     */
+    approveVersion: staffMutation(approvals.approve, {
+      approvalId: v.string(),
+      versionId: v.string(),
+    }),
   };
 }
 
 /** The type of `api.backOffice` in an app that exports these functions. */
-export type BackOfficeApi = ApiFromModules<{
-  backOffice: ReturnType<typeof createBackOffice>;
-}>["backOffice"];
+export type BackOfficeApi = FilterApi<
+  ApiFromModules<{
+    backOffice: ReturnType<typeof createBackOffice>;
+  }>["backOffice"],
+  FunctionReference<any, "public">
+>;
 
 /** Apps may return a whole user document. Only these fields are passed on. */
 function pickUser(user: BackOfficeUser): BackOfficeUser {

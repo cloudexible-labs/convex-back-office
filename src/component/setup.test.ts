@@ -51,6 +51,53 @@ export async function withStaff(...members: string[]) {
   return { t, ids };
 }
 
+/** What a browser does with the address that `uploads.start` gives. */
+export async function send(
+  t: TestBackend,
+  content: BlobPart,
+  contentType: string,
+) {
+  return await t.run(
+    async (ctx) =>
+      await ctx.storage.store(new Blob([content], { type: contentType })),
+  );
+}
+
+/** Uploads a file the whole way, ready to be used. */
+export async function upload(
+  t: TestBackend,
+  by: ReturnType<typeof actor>,
+  fileName = "letter.html",
+  content: BlobPart = "<h1>Hello</h1>",
+) {
+  const { uploadId, contentType } = await t.mutation(api.uploads.start, {
+    actor: by,
+  });
+  await t.mutation(api.uploads.finish, {
+    actor: by,
+    uploadId,
+    storageId: await send(t, content, contentType),
+    fileName,
+  });
+  return uploadId;
+}
+
+export async function storedFiles(t: TestBackend) {
+  return await t.run(
+    async (ctx) => await ctx.db.system.query("_storage").take(200),
+  );
+}
+
+/** What the timeline of a task says, newest first. */
+export async function changes(t: TestBackend, taskId: string) {
+  const { page } = await t.query(api.timeline.list, {
+    userId: "olivia",
+    taskId,
+    paginationOpts: { numItems: 50, cursor: null },
+  });
+  return page.map((entry) => entry.change);
+}
+
 /** Expects a ConvexError with this code. Returns its message. */
 export async function expectError(promise: Promise<unknown>, code: ErrorCode) {
   const error = await promise.then(

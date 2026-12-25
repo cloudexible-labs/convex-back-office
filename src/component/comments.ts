@@ -1,28 +1,44 @@
 import { v } from "convex/values";
-import { vActor } from "../shared.js";
+import { LIMITS, vActor } from "../shared.js";
 import type { Doc } from "./_generated/dataModel.js";
 import { mutation, type QueryCtx } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
+import { filesOf, insertFile, takeUpload } from "./helpers/files.js";
 import { requireActor } from "./helpers/staff.js";
 import { addEvent, checkLength, requireTask } from "./helpers/tasks.js";
 
+/** Files added with it are on the task too, and make the text optional. */
 export const add = mutation({
-  args: { actor: vActor, taskId: v.string(), body: v.string() },
+  args: {
+    actor: vActor,
+    taskId: v.string(),
+    body: v.string(),
+    uploadIds: v.optional(v.array(v.string())),
+  },
   returns: v.string(),
   handler: async (ctx, args) => {
     const staff = await requireActor(ctx, args.actor);
+    const by = { staffId: staff._id, via: args.actor.via };
     const task = await requireTask(ctx, args.taskId);
-    checkBody(args.body);
+    const uploadIds = args.uploadIds ?? [];
+    checkBody(args.body, uploadIds.length > 0);
+    if (uploadIds.length > LIMITS.filesPerComment) {
+      fail(
+        "invalid",
+        `A comment can have at most ${LIMITS.filesPerComment} files.`,
+      );
+    }
     const commentId = await ctx.db.insert("comments", {
       taskId: task._id,
       authorId: staff._id,
       via: args.actor.via,
       body: args.body,
     });
-    await addEvent(ctx, { staffId: staff._id, via: args.actor.via }, task._id, {
-      type: "commented",
-      commentId,
-    });
+    for (const uploadId of uploadIds) {
+      const content = await takeUpload(ctx, staff._id, uploadId);
+      await insertFile(ctx, by, content, { taskId: task._id, commentId });
+    }
+    await addEvent(ctx, by, task._id, { type: "commented", commentId });
     return commentId;
   },
 });
@@ -33,7 +49,8 @@ export const edit = mutation({
   handler: async (ctx, args) => {
     const staff = await requireActor(ctx, args.actor);
     const comment = await requireOwnComment(ctx, staff, args.commentId);
-    checkBody(args.body);
+    const files = await filesOf(ctx, comment._id);
+    checkBody(args.body, files.length > 0);
     if (args.body !== comment.body) {
       await ctx.db.patch("comments", comment._id, {
         body: args.body,
@@ -44,13 +61,19 @@ export const edit = mutation({
   },
 });
 
-/** Deletes the text for good. The timeline still shows there was a comment. */
+/**
+ * Deletes the text for good. The timeline still shows there was a comment, and
+ * files that came with it stay on the task.
+ */
 export const remove = mutation({
   args: { actor: vActor, commentId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const staff = await requireActor(ctx, args.actor);
     const comment = await requireOwnComment(ctx, staff, args.commentId);
+    for (const file of await filesOf(ctx, comment._id)) {
+      await ctx.db.patch("files", file._id, { commentId: undefined });
+    }
     await ctx.db.delete("comments", comment._id);
     return null;
   },
@@ -71,7 +94,7 @@ async function requireOwnComment(
   return comment;
 }
 
-function checkBody(body: string) {
-  if (!body.trim()) fail("invalid", "Write something first.");
+function checkBody(body: string, hasFiles: boolean) {
+  if (!body.trim() && !hasFiles) fail("invalid", "Write something first.");
   checkLength(body);
 }

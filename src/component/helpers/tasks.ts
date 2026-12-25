@@ -287,6 +287,11 @@ export function checkLength(text: string) {
   }
 }
 
+/** What to search for. Convex search takes at most 16 words. */
+export function searchWords(text: string) {
+  return text.trim().split(/\s+/).slice(0, 16).join(" ");
+}
+
 /** Keeps a page small, whatever size the caller asks for. */
 export function limitPage<Options extends { numItems: number }>(
   options: Options,

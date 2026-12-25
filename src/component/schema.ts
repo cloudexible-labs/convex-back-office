@@ -1,6 +1,26 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { vRole, vRule, vScheduleStatus, vStatus, vVia } from "../shared.js";
+import {
+  vApprovalEnd,
+  vFileType,
+  vRole,
+  vRule,
+  vScheduleStatus,
+  vStatus,
+  vVia,
+} from "../shared.js";
+
+/** The content of a version, as the server found it. Never changes. */
+const contentFields = {
+  storageId: v.id("_storage"),
+  fileName: v.string(),
+  type: vFileType,
+  contentType: v.string(),
+  size: v.number(),
+};
+
+/** With its name, so the timeline still makes sense once a file is deleted. */
+const file = v.object({ id: v.id("files"), name: v.string() });
 
 export default defineSchema({
   staff: defineTable({
@@ -90,6 +110,62 @@ export default defineSchema({
     editedAt: v.optional(v.number()),
   }),
 
+  // The library. What is in a file is in its versions.
+  files: defineTable({
+    name: v.string(),
+    // That of its latest version, so the library can be filtered by it.
+    type: vFileType,
+    // Absent while it is only in the library.
+    taskId: v.optional(v.id("tasks")),
+    // The comment it was added with. Only while it is on that task.
+    commentId: v.optional(v.id("comments")),
+    createdBy: v.id("staff"),
+  })
+    .index("by_type", ["type"])
+    // In the order they were added, which the one after it doesn't give.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_taskId", ["taskId"])
+    .index("by_taskId_and_type", ["taskId", "type"])
+    .index("by_commentId", ["commentId"])
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["type", "taskId"],
+    }),
+
+  // Rows never change. A file always has one or more.
+  versions: defineTable({
+    fileId: v.id("files"),
+    number: v.number(),
+    ...contentFields,
+    createdBy: v.id("staff"),
+    via: vVia,
+  })
+    .index("by_fileId", ["fileId", "number"])
+    .index("by_storageId", ["storageId"]),
+
+  // Requests that are waiting, and approvals. A request that ends without an
+  // approval is deleted, and the timeline remembers it. So a task has at most
+  // one row without `approved`, and a version at most one row.
+  approvals: defineTable({
+    taskId: v.id("tasks"),
+    fileId: v.id("files"),
+    versionId: v.id("versions"),
+    nextStep: v.optional(v.string()),
+    requestedBy: v.id("staff"),
+    via: vVia,
+    approved: v.optional(v.object({ by: v.id("staff"), at: v.number() })),
+  })
+    .index("by_taskId", ["taskId", "approved"])
+    .index("by_fileId", ["fileId"]),
+
+  // Files on their way in, from asking where to send one until it is used or
+  // cleared away. See uploads.ts.
+  uploads: defineTable({
+    staffId: v.id("staff"),
+    // Set once the file has arrived and is checked.
+    content: v.optional(v.object(contentFields)),
+  }),
+
   // The timeline. Append-only. A comment appears in it as an event that points
   // to the comment, so one index gives both in order.
   events: defineTable({
@@ -126,6 +202,28 @@ export default defineSchema({
       }),
       v.object({ type: v.literal("archived") }),
       v.object({ type: v.literal("restored") }),
+      v.object({ type: v.literal("file_added"), file }),
+      v.object({ type: v.literal("file_removed"), file }),
+      v.object({ type: v.literal("file_deleted"), file }),
+      v.object({ type: v.literal("file_renamed"), file, from: v.string() }),
+      v.object({
+        type: v.literal("version_added"),
+        file,
+        version: v.number(),
+      }),
+      v.object({
+        type: v.literal("approval_requested"),
+        file,
+        version: v.number(),
+        nextStep: v.nullable(v.string()),
+      }),
+      v.object({
+        type: v.literal("approval_ended"),
+        file,
+        version: v.number(),
+        reason: vApprovalEnd,
+      }),
+      v.object({ type: v.literal("approved"), file, version: v.number() }),
     ),
   })
     // The timeline is in order of time, which the other index doesn't give.

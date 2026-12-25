@@ -23,6 +23,71 @@ import type { FunctionReference } from "convex/server";
  */
 export type ComponentApi<Name extends string | undefined = string | undefined> =
   {
+    approvals: {
+      approve: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          approvalId: string;
+          versionId: string;
+        },
+        null,
+        Name
+      >;
+      request: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          nextStep?: string;
+          taskId: string;
+          versionId: string;
+        },
+        string,
+        Name
+      >;
+      withdraw: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          approvalId: string;
+        },
+        null,
+        Name
+      >;
+    };
     calendar: {
       get: FunctionReference<
         "query",
@@ -81,6 +146,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           };
           body: string;
           taskId: string;
+          uploadIds?: Array<string>;
         },
         string,
         Name
@@ -124,6 +190,306 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           commentId: string;
         },
         null,
+        Name
+      >;
+    };
+    files: {
+      add: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          taskId?: string | null;
+          uploadId: string;
+        },
+        string,
+        Name
+      >;
+      addVersion: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          fileId: string;
+          uploadId: string;
+        },
+        string,
+        Name
+      >;
+      get: FunctionReference<
+        "query",
+        "internal",
+        { fileId: string; userId: string },
+        {
+          canDelete: boolean;
+          createdAt: number;
+          createdBy: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+          id: string;
+          name: string;
+          task: { id: string; number: number; title: string } | null;
+          version: {
+            approval: {
+              approvedAt: number | null;
+              approvedBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              } | null;
+              id: string;
+              nextStep: string | null;
+              requestedAt: number;
+              requestedBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              };
+              via: "app" | "mcp";
+            } | null;
+            createdAt: number;
+            createdBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            };
+            fileName: string;
+            id: string;
+            number: number;
+            size: number;
+            type: "html" | "markdown" | "text" | "image" | "other";
+            via: "app" | "mcp";
+          };
+        } | null,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        {
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+          taskId?: string | null;
+          text?: string;
+          type?: "html" | "markdown" | "text" | "image" | "other";
+          userId: string;
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<{
+            canDelete: boolean;
+            createdAt: number;
+            createdBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            };
+            id: string;
+            name: string;
+            task: { id: string; number: number; title: string } | null;
+            version: {
+              approval: {
+                approvedAt: number | null;
+                approvedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                } | null;
+                id: string;
+                nextStep: string | null;
+                requestedAt: number;
+                requestedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                };
+                via: "app" | "mcp";
+              } | null;
+              createdAt: number;
+              createdBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              };
+              fileName: string;
+              id: string;
+              number: number;
+              size: number;
+              type: "html" | "markdown" | "text" | "image" | "other";
+              via: "app" | "mcp";
+            };
+          }>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        },
+        Name
+      >;
+      move: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          fileId: string;
+          taskId: string | null;
+        },
+        null,
+        Name
+      >;
+      read: FunctionReference<
+        "action",
+        "internal",
+        { userId: string; versionId: string },
+        {
+          content: ArrayBuffer;
+          contentType: string;
+          fileName: string;
+          type: "html" | "markdown" | "text" | "image" | "other";
+        },
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          fileId: string;
+        },
+        null,
+        Name
+      >;
+      rename: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          fileId: string;
+          name: string;
+        },
+        null,
+        Name
+      >;
+      versions: FunctionReference<
+        "query",
+        "internal",
+        {
+          fileId: string;
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+          userId: string;
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<{
+            approval: {
+              approvedAt: number | null;
+              approvedBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              } | null;
+              id: string;
+              nextStep: string | null;
+              requestedAt: number;
+              requestedBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              };
+              via: "app" | "mcp";
+            } | null;
+            createdAt: number;
+            createdBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            };
+            fileName: string;
+            id: string;
+            number: number;
+            size: number;
+            type: "html" | "markdown" | "text" | "image" | "other";
+            via: "app" | "mcp";
+          }>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        },
         Name
       >;
     };
@@ -826,6 +1192,53 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             name: string;
             removed: boolean;
           } | null;
+          awaitingApproval: {
+            canDelete: boolean;
+            createdAt: number;
+            createdBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            };
+            id: string;
+            name: string;
+            task: { id: string; number: number; title: string } | null;
+            version: {
+              approval: {
+                approvedAt: number | null;
+                approvedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                } | null;
+                id: string;
+                nextStep: string | null;
+                requestedAt: number;
+                requestedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                };
+                via: "app" | "mcp";
+              } | null;
+              createdAt: number;
+              createdBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              };
+              fileName: string;
+              id: string;
+              number: number;
+              size: number;
+              type: "html" | "markdown" | "text" | "image" | "other";
+              via: "app" | "mcp";
+            };
+          } | null;
           createdAt: number;
           createdBy: {
             id: string;
@@ -969,6 +1382,57 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   comment: {
                     body: string;
                     editedAt: number | null;
+                    files: Array<{
+                      canDelete: boolean;
+                      createdAt: number;
+                      createdBy: {
+                        id: string;
+                        image: string | null;
+                        name: string;
+                        removed: boolean;
+                      };
+                      id: string;
+                      name: string;
+                      task: {
+                        id: string;
+                        number: number;
+                        title: string;
+                      } | null;
+                      version: {
+                        approval: {
+                          approvedAt: number | null;
+                          approvedBy: {
+                            id: string;
+                            image: string | null;
+                            name: string;
+                            removed: boolean;
+                          } | null;
+                          id: string;
+                          nextStep: string | null;
+                          requestedAt: number;
+                          requestedBy: {
+                            id: string;
+                            image: string | null;
+                            name: string;
+                            removed: boolean;
+                          };
+                          via: "app" | "mcp";
+                        } | null;
+                        createdAt: number;
+                        createdBy: {
+                          id: string;
+                          image: string | null;
+                          name: string;
+                          removed: boolean;
+                        };
+                        fileName: string;
+                        id: string;
+                        number: number;
+                        size: number;
+                        type: "html" | "markdown" | "text" | "image" | "other";
+                        via: "app" | "mcp";
+                      };
+                    }>;
                     id: string;
                     mine: boolean;
                   } | null;
@@ -1003,7 +1467,46 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 }
               | { from: number; to: number; type: "rescheduled" }
               | { type: "archived" }
-              | { type: "restored" };
+              | { type: "restored" }
+              | {
+                  file: { id: string | null; name: string };
+                  type: "file_added";
+                }
+              | {
+                  file: { id: string | null; name: string };
+                  type: "file_removed";
+                }
+              | {
+                  file: { id: string | null; name: string };
+                  type: "file_deleted";
+                }
+              | {
+                  file: { id: string | null; name: string };
+                  from: string;
+                  type: "file_renamed";
+                }
+              | {
+                  file: { id: string | null; name: string };
+                  type: "version_added";
+                  version: number;
+                }
+              | {
+                  file: { id: string | null; name: string };
+                  nextStep: string | null;
+                  type: "approval_requested";
+                  version: number;
+                }
+              | {
+                  file: { id: string | null; name: string };
+                  reason: "withdrawn" | "new_version" | "moved";
+                  type: "approval_ended";
+                  version: number;
+                }
+              | {
+                  file: { id: string | null; name: string };
+                  type: "approved";
+                  version: number;
+                };
             fromSchedule: boolean;
             id: string;
             via: "app" | "mcp";
@@ -1011,6 +1514,52 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
           splitCursor?: string | null;
         },
+        Name
+      >;
+    };
+    uploads: {
+      finish: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          fileName: string;
+          storageId: string;
+          uploadId: string;
+        },
+        {
+          size: number;
+          type: "html" | "markdown" | "text" | "image" | "other";
+        },
+        Name
+      >;
+      start: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+        },
+        { contentType: string; uploadId: string; url: string },
         Name
       >;
     };
