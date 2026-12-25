@@ -1,0 +1,222 @@
+import {
+  Component,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import type { Person, Status } from "../shared.js";
+import { STATUS_NAMES } from "./columns.js";
+import { hasNavigated } from "./routes.js";
+import { errorMessage } from "./forms.js";
+import { timeAgo, useNow } from "./time.js";
+
+export function Loading() {
+  return (
+    <p className="bo-loading" role="status">
+      Loading…
+    </p>
+  );
+}
+
+/**
+ * The title of a page. Moving to a page focuses it, so that keyboard and
+ * screen reader users start there and not where the last page left them.
+ */
+export function PageHeading(props: { children: ReactNode; hidden?: boolean }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (hasNavigated()) ref.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <h1
+      ref={ref}
+      tabIndex={-1}
+      className={props.hidden ? "bo-visually-hidden" : "bo-heading"}
+    >
+      {props.children}
+    </h1>
+  );
+}
+
+/** A page with nothing on it but a message. */
+export function Notice(props: { title: string; children?: ReactNode }) {
+  return (
+    <section className="bo-notice">
+      <PageHeading>{props.title}</PageHeading>
+      {props.children}
+    </section>
+  );
+}
+
+export function ErrorNote({ children }: { children: string | null }) {
+  if (!children) return null;
+  return (
+    <p className="bo-error" role="alert">
+      {children}
+    </p>
+  );
+}
+
+/** Shows what went wrong when a page can't be shown, with a way to retry. */
+export class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: unknown }
+> {
+  state: { error: unknown } = { error: null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error === null) return this.props.children;
+    return (
+      <section className="bo-notice" role="alert">
+        <h1 className="bo-heading">This page didn’t load</h1>
+        <p>{errorMessage(this.state.error)}</p>
+        <button
+          type="button"
+          className="bo-button"
+          onClick={() => this.setState({ error: null })}
+        >
+          Try again
+        </button>
+      </section>
+    );
+  }
+}
+
+/**
+ * A modal. The browser's own dialog keeps focus inside, closes on Escape and
+ * gives focus back afterwards. Render it to open it.
+ */
+export function Dialog(props: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    // Closing it before it's removed is what gives focus back.
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="bo-dialog"
+      aria-labelledby={titleId}
+      // Skipped when it is open again, as in React's strict mode.
+      onClose={() => !ref.current?.open && props.onClose()}
+    >
+      <h2 id={titleId} className="bo-dialog-title">
+        {props.title}
+      </h2>
+      {props.children}
+    </dialog>
+  );
+}
+
+/** Asks before something that can't be undone. */
+export function ConfirmDialog(props: {
+  title: string;
+  children: ReactNode;
+  action: string;
+  pending: boolean;
+  error: string | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog title={props.title} onClose={props.onClose}>
+      <p>{props.children}</p>
+      <ErrorNote>{props.error}</ErrorNote>
+      <div className="bo-actions">
+        <button
+          type="button"
+          className="bo-button bo-button-danger"
+          disabled={props.pending}
+          onClick={props.onConfirm}
+        >
+          {props.action}
+        </button>
+        <button type="button" className="bo-button" onClick={props.onClose}>
+          Cancel
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Always shows the word. The mark next to it differs in shape, not only color. */
+export function StatusName({ status }: { status: Status }) {
+  return (
+    <span className="bo-status" data-status={status}>
+      {STATUS_NAMES[status]}
+    </span>
+  );
+}
+
+export function Labels({ labels }: { labels: string[] }) {
+  if (labels.length === 0) return null;
+  return (
+    <ul className="bo-labels" aria-label="Labels">
+      {labels.map((label) => (
+        <li key={label} className="bo-label">
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Avatar(props: { name: string; image: string | null }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (props.image && props.image !== broken) {
+    return (
+      <img
+        className="bo-avatar"
+        src={props.image}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={() => setBroken(props.image)}
+      />
+    );
+  }
+  const words = props.name.split(/\s+/).filter(Boolean);
+  const initials = [words[0], words.length > 1 ? words[words.length - 1] : ""]
+    .map((word) => [...(word ?? "")][0] ?? "")
+    .join("");
+  return (
+    <span className="bo-avatar" aria-hidden="true">
+      {initials.toUpperCase()}
+    </span>
+  );
+}
+
+export function PersonName({ person }: { person: Person }) {
+  return (
+    <span className="bo-person">
+      <Avatar name={person.name} image={person.image} />
+      <span className="bo-person-name">
+        {person.name}
+        {person.removed && " (removed)"}
+      </span>
+    </span>
+  );
+}
+
+export function TimeAgo({ at }: { at: number }) {
+  const now = useNow();
+  const date = new Date(at);
+  return (
+    <time dateTime={date.toISOString()} title={date.toLocaleString("en")}>
+      {timeAgo(at, now)}
+    </time>
+  );
+}

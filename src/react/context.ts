@@ -1,0 +1,28 @@
+import { createContext, useContext, useEffect } from "react";
+import type { BackOfficeApi } from "../client/index.js";
+import type { StaffMember } from "../shared.js";
+
+/** What every page needs. Only there once the caller is known to be staff. */
+export const StaffContext = createContext<{
+  api: BackOfficeApi;
+  me: StaffMember;
+  /** Tells screen reader users about a change they may not notice. */
+  announce: (text: string) => void;
+} | null>(null);
+
+export function useStaff() {
+  const context = useContext(StaffContext);
+  if (!context) throw new Error("Back Office pages need a StaffContext.");
+  return context;
+}
+
+/** Names the browser tab, and puts the app's own title back afterwards. */
+export function useDocumentTitle(title: string) {
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${title} · Back Office`;
+    return () => {
+      document.title = previous;
+    };
+  }, [title]);
+}

@@ -1,0 +1,280 @@
+import { useMutation, usePaginatedQuery } from "convex/react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  LIMITS,
+  type Comment,
+  type Person,
+  type TimelineEntry,
+} from "../shared.js";
+import { STATUS_NAMES } from "./columns.js";
+import { useStaff } from "./context.js";
+import { EditButton, FormActions } from "./editing.js";
+import { MarkdownField } from "./fields.js";
+import { Markdown } from "./Markdown.js";
+import { useEditing, useSubmit } from "./forms.js";
+import { Avatar, ConfirmDialog, ErrorNote, Loading, TimeAgo } from "./ui.js";
+
+/** Comments and changes in the order they happened, then a box to reply. */
+export function Timeline({ taskId }: { taskId: string }) {
+  const { api } = useStaff();
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.listTimeline,
+    { taskId },
+    { initialNumItems: LIMITS.page },
+  );
+  const isLoadingMore = status === "LoadingMore";
+  return (
+    <section className="bo-activity">
+      <h2 className="bo-subheading">Activity</h2>
+      {status === "LoadingFirstPage" && <Loading />}
+      {(status === "CanLoadMore" || isLoadingMore) && (
+        <button
+          type="button"
+          className="bo-button"
+          disabled={isLoadingMore}
+          onClick={() => loadMore(LIMITS.page)}
+        >
+          {isLoadingMore ? "Loading…" : "Show earlier activity"}
+        </button>
+      )}
+      <ol className="bo-timeline">
+        {[...results].reverse().map((entry) => (
+          <Entry key={entry.id} entry={entry} />
+        ))}
+      </ol>
+      <NewComment taskId={taskId} />
+    </section>
+  );
+}
+
+function Entry({ entry }: { entry: TimelineEntry }) {
+  const { by, change } = entry;
+  if (change.type === "commented" && change.comment) {
+    return <CommentEntry entry={entry} comment={change.comment} />;
+  }
+  return (
+    <li className="bo-event">
+      <Avatar name={by.name} image={by.image} />
+      <p>
+        <strong>{by.name}</strong> {describe(change, by)} <When entry={entry} />
+      </p>
+    </li>
+  );
+}
+
+function When({ entry }: { entry: TimelineEntry }) {
+  return (
+    <span className="bo-when">
+      <TimeAgo at={entry.at} />
+      {entry.via === "mcp" && (
+        <span className="bo-via" title="Done by this person’s AI agent">
+          via MCP
+        </span>
+      )}
+    </span>
+  );
+}
+
+function describe(change: TimelineEntry["change"], by: Person): ReactNode {
+  switch (change.type) {
+    case "created":
+      return "created this task";
+    case "commented":
+      return "wrote a comment and later deleted it";
+    case "moved":
+      return (
+        <>
+          moved this from <strong>{STATUS_NAMES[change.from]}</strong> to{" "}
+          <strong>{STATUS_NAMES[change.to]}</strong>
+        </>
+      );
+    case "renamed":
+      return (
+        <>
+          changed the title from <q>{change.from}</q> to <q>{change.to}</q>
+        </>
+      );
+    case "described":
+      return "edited the description";
+    case "labeled": {
+      const added = change.added.length > 0 && (
+        <>added {labelList(change.added)}</>
+      );
+      const removed = change.removed.length > 0 && (
+        <>removed {labelList(change.removed)}</>
+      );
+      return (
+        <>
+          {added}
+          {added && removed && " and "}
+          {removed}
+        </>
+      );
+    }
+    case "assigned": {
+      const { from, to } = change;
+      if (!to) {
+        return from?.id === by.id ? (
+          "unassigned themselves"
+        ) : (
+          <>
+            unassigned <strong>{from?.name}</strong>
+          </>
+        );
+      }
+      return to.id === by.id ? (
+        "took this task"
+      ) : (
+        <>
+          assigned this to <strong>{to.name}</strong>
+        </>
+      );
+    }
+    case "archived":
+      return "archived this";
+    case "restored":
+      return "put this back on the board";
+  }
+}
+
+function labelList(labels: string[]) {
+  return (
+    <>
+      {labels.map((label) => (
+        <span key={label} className="bo-label">
+          {label}
+        </span>
+      ))}{" "}
+      {labels.length === 1 ? "label" : "labels"}
+    </>
+  );
+}
+
+function CommentEntry(props: { entry: TimelineEntry; comment: Comment }) {
+  const { entry, comment } = props;
+  const { api } = useStaff();
+  const remove = useMutation(api.deleteComment);
+  const removing = useSubmit();
+  const [isDeleting, setIsDeleting] = useState(false);
+  const { isEditing, setIsEditing, button } = useEditing();
+  return (
+    <li className="bo-box">
+      <div className="bo-box-head">
+        <Avatar name={entry.by.name} image={entry.by.image} />
+        <p>
+          <strong>{entry.by.name}</strong> <When entry={entry} />
+          {comment.editedAt !== null && (
+            <span className="bo-muted">
+              {" · edited "}
+              <TimeAgo at={comment.editedAt} />
+            </span>
+          )}
+        </p>
+        {comment.mine && !isEditing && (
+          <div className="bo-box-actions">
+            <EditButton
+              ref={button}
+              label="Edit comment"
+              onClick={() => setIsEditing(true)}
+            />
+            <button
+              type="button"
+              className="bo-text-button"
+              aria-label="Delete comment"
+              onClick={() => setIsDeleting(true)}
+            >
+              Delete
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="bo-box-body">
+        {isEditing ? (
+          <EditComment comment={comment} onDone={() => setIsEditing(false)} />
+        ) : (
+          <Markdown text={comment.body} />
+        )}
+      </div>
+      {isDeleting && (
+        <ConfirmDialog
+          title="Delete this comment?"
+          action="Delete"
+          pending={removing.pending}
+          error={removing.error}
+          onConfirm={() =>
+            void removing.submit(() => remove({ commentId: comment.id }))
+          }
+          onClose={() => setIsDeleting(false)}
+        >
+          The text can’t be brought back.
+        </ConfirmDialog>
+      )}
+    </li>
+  );
+}
+
+function EditComment(props: { comment: Comment; onDone: () => void }) {
+  const { comment, onDone } = props;
+  const { api } = useStaff();
+  const edit = useMutation(api.editComment);
+  const { pending, error, submit } = useSubmit();
+  const [body, setBody] = useState(comment.body);
+  const id = useId();
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (await submit(() => edit({ commentId: comment.id, body }))) onDone();
+  }
+
+  return (
+    <form className="bo-form" onSubmit={(event) => void onSubmit(event)}>
+      <MarkdownField
+        id={id}
+        label="Edit comment"
+        value={body}
+        autoFocus
+        onChange={setBody}
+      />
+      <ErrorNote>{error}</ErrorNote>
+      <FormActions pending={pending} onCancel={onDone} />
+    </form>
+  );
+}
+
+function NewComment({ taskId }: { taskId: string }) {
+  const { api, announce } = useStaff();
+  const add = useMutation(api.addComment);
+  const { pending, error, submit } = useSubmit();
+  const [body, setBody] = useState("");
+  const id = useId();
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (await submit(() => add({ taskId, body }))) {
+      // Keep anything typed since.
+      setBody((current) => (current === body ? "" : current));
+      announce("Comment added.");
+    }
+  }
+
+  return (
+    <form className="bo-form" onSubmit={(event) => void onSubmit(event)}>
+      <MarkdownField
+        id={id}
+        label="Add a comment"
+        value={body}
+        onChange={setBody}
+      />
+      <ErrorNote>{error}</ErrorNote>
+      <div className="bo-actions">
+        <button
+          type="submit"
+          className="bo-button bo-button-primary"
+          disabled={pending || !body.trim()}
+        >
+          {pending ? "Adding…" : "Comment"}
+        </button>
+      </div>
+    </form>
+  );
+}

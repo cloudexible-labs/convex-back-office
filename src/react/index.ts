@@ -1,7 +1,4 @@
 "use client";
 
-// This is where React components / hooks go.
-
-export const useMyComponent = () => {
-  return {};
-};
+export { BackOffice, type BackOfficeProps } from "./BackOffice.js";
+export type { BackOfficeApi } from "../client/index.js";

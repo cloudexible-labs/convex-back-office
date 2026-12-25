@@ -1,0 +1,1012 @@
+/*
+ * Every rule is under .back-office, so nothing here reaches the app around it.
+ * Every element used gets all it needs from here, so it looks the same with or
+ * without a CSS reset in the app.
+ *
+ * Set any of these on :root, or on an element around <BackOffice />, to change
+ * how it looks. Use light-dark(a, b) to give a color for each theme.
+ *
+ *   --back-office-font        font family
+ *   --back-office-background  behind everything
+ *   --back-office-surface     cards, fields and dialogs
+ *   --back-office-text        text
+ *   --back-office-muted       less important text
+ *   --back-office-border      lines between things
+ *   --back-office-accent      main buttons, links and focus
+ *   --back-office-on-accent   text on main buttons
+ *   --back-office-radius      corners
+ */
+
+.back-office {
+  --bo-font: var(
+    --back-office-font,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif
+  );
+  --bo-background: var(--back-office-background, light-dark(#f6f7f8, #15171a));
+  --bo-surface: var(--back-office-surface, light-dark(#ffffff, #1d2024));
+  --bo-text: var(--back-office-text, light-dark(#1c2024, #e6e8eb));
+  --bo-muted: var(--back-office-muted, light-dark(#59626c, #a0a9b2));
+  --bo-border: var(--back-office-border, light-dark(#d9dde1, #343940));
+  --bo-accent: var(--back-office-accent, light-dark(#1d5fbf, #86b4ff));
+  --bo-on-accent: var(--back-office-on-accent, light-dark(#ffffff, #0c1a30));
+  --bo-radius: var(--back-office-radius, 6px);
+  /* The edge of a field has to stand out more than a line between things. */
+  --bo-field-border: light-dark(#858e98, #6e7782);
+  --bo-danger: light-dark(#b3261e, #ff9d94);
+  --bo-needs-you: light-dark(#b45309, #f2b25c);
+  --bo-done: light-dark(#2b7a35, #7ac888);
+  --bo-hover: light-dark(#eceef1, #282c32);
+  --bo-code: light-dark(#eef0f2, #2a2e34);
+
+  container-type: inline-size;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 16px 40px;
+  background: var(--bo-background);
+  color: var(--bo-text);
+  font: 400 14px/1.45 var(--bo-font);
+  letter-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  -webkit-text-size-adjust: 100%;
+}
+.back-office[data-theme="light"] {
+  color-scheme: light;
+}
+.back-office[data-theme="dark"] {
+  color-scheme: dark;
+}
+.back-office[data-theme="system"] {
+  color-scheme: light dark;
+}
+
+/* Elements */
+
+.back-office,
+.back-office *,
+.back-office *::before,
+.back-office *::after {
+  box-sizing: border-box;
+}
+.back-office * {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+.back-office [hidden] {
+  display: none;
+}
+.back-office ul,
+.back-office ol {
+  list-style: none;
+}
+.back-office strong {
+  font-weight: 600;
+}
+.back-office q {
+  quotes: "“" "”";
+}
+.back-office a:focus-visible,
+.back-office button:focus-visible,
+.back-office input:focus-visible,
+.back-office select:focus-visible,
+.back-office textarea:focus-visible,
+.back-office pre:focus-visible,
+.back-office .bo-board:focus-visible {
+  outline: 2px solid var(--bo-accent);
+  outline-offset: 1px;
+}
+.back-office h1:focus {
+  outline: none;
+}
+
+/* Small shared parts */
+
+.back-office .bo-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.back-office .bo-muted,
+.back-office .bo-hint {
+  color: var(--bo-muted);
+}
+.back-office .bo-heading {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.back-office .bo-subheading {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.back-office .bo-number {
+  color: var(--bo-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.back-office .bo-loading {
+  padding: 24px 0;
+  color: var(--bo-muted);
+  /* Most pages are ready before this shows. */
+  animation: bo-appear 0s 0.4s backwards;
+}
+@keyframes bo-appear {
+  from {
+    visibility: hidden;
+  }
+}
+.back-office .bo-error {
+  color: var(--bo-danger);
+  font-weight: 500;
+}
+.back-office .bo-warning {
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--bo-needs-you);
+  background: var(--bo-hover);
+}
+
+.back-office .bo-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--bo-field-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+  box-shadow: none;
+  color: var(--bo-text);
+  cursor: pointer;
+  font: 500 14px/1.2 var(--bo-font);
+  letter-spacing: normal;
+  text-decoration: none;
+  text-transform: none;
+  white-space: nowrap;
+}
+.back-office .bo-button:hover {
+  background: var(--bo-hover);
+}
+.back-office .bo-button-primary {
+  border-color: var(--bo-accent);
+  background: var(--bo-accent);
+  color: var(--bo-on-accent);
+}
+.back-office .bo-button-primary:hover {
+  background: color-mix(in srgb, var(--bo-accent) 88%, var(--bo-text));
+}
+.back-office .bo-button-danger {
+  border-color: var(--bo-danger);
+  color: var(--bo-danger);
+}
+.back-office .bo-button:disabled,
+.back-office .bo-text-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.back-office .bo-text-button {
+  width: auto;
+  margin: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--bo-muted);
+  cursor: pointer;
+  font: 500 13px/1.4 var(--bo-font);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.back-office .bo-text-button:hover,
+.back-office .bo-text-button[aria-pressed="true"] {
+  background: var(--bo-hover);
+  color: var(--bo-text);
+}
+.back-office .bo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.back-office .bo-push-right {
+  margin-inline-start: auto;
+}
+
+.back-office .bo-input {
+  appearance: auto;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--bo-field-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+  box-shadow: none;
+  color: var(--bo-text);
+  font: 400 14px/1.45 var(--bo-font);
+  letter-spacing: normal;
+}
+.back-office input.bo-input,
+.back-office .bo-textarea {
+  appearance: none;
+}
+.back-office .bo-input::placeholder {
+  color: var(--bo-muted);
+  opacity: 1;
+}
+.back-office .bo-input:disabled {
+  opacity: 0.6;
+}
+.back-office .bo-textarea {
+  height: auto;
+  min-height: 80px;
+  padding: 8px;
+  resize: vertical;
+}
+.back-office .bo-textarea[hidden] {
+  display: none;
+}
+.back-office .bo-title-input {
+  height: 38px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.back-office .bo-form {
+  display: grid;
+  gap: 12px;
+}
+.back-office .bo-field {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+.back-office .bo-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.back-office .bo-field-label {
+  display: block;
+  margin: 0;
+  color: var(--bo-text);
+  font: 500 13px/1.45 var(--bo-font);
+}
+.back-office .bo-preview {
+  min-height: 80px;
+  padding: 8px;
+  border: 1px dashed var(--bo-field-border);
+  border-radius: var(--bo-radius);
+}
+
+.back-office .bo-status {
+  white-space: nowrap;
+}
+.back-office .bo-status::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 6px;
+  border: 2px solid var(--bo-muted);
+  border-radius: 50%;
+}
+.back-office .bo-status[data-status="in_progress"]::before {
+  border-color: var(--bo-accent);
+  box-shadow: inset 3px 0 0 var(--bo-accent);
+}
+.back-office .bo-status[data-status="needs_you"]::before {
+  border-color: var(--bo-needs-you);
+  border-radius: 1px;
+  background: var(--bo-needs-you);
+  transform: rotate(45deg) scale(0.85);
+}
+.back-office .bo-status[data-status="done"]::before {
+  border-color: var(--bo-done);
+  background: var(--bo-done);
+}
+
+.back-office .bo-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.back-office .bo-label {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 7px;
+  border: 1px solid var(--bo-border);
+  border-radius: 10px;
+  background: var(--bo-background);
+  color: var(--bo-text);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.back-office .bo-label-remove {
+  width: 20px;
+  height: 20px;
+  margin: 0 -6px 0 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--bo-muted);
+  cursor: pointer;
+  font: 400 15px/1 var(--bo-font);
+}
+.back-office .bo-label-remove:hover {
+  background: var(--bo-hover);
+  color: var(--bo-text);
+}
+.back-office .bo-labels-field {
+  display: grid;
+  gap: 6px;
+}
+
+.back-office .bo-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  max-width: none;
+  border-radius: 50%;
+  background: light-dark(#dfe3e7, #3b4148);
+  color: var(--bo-text);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  object-fit: cover;
+}
+.back-office .bo-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.back-office .bo-person-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The frame around every page */
+
+.back-office .bo-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 -16px 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--bo-border);
+  background: var(--bo-surface);
+}
+.back-office .bo-brand {
+  color: var(--bo-text);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.back-office .bo-nav {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+.back-office .bo-nav-link {
+  padding: 5px 10px;
+  border-radius: var(--bo-radius);
+  color: var(--bo-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+.back-office .bo-nav-link:hover {
+  background: var(--bo-hover);
+  color: var(--bo-text);
+}
+.back-office .bo-nav-link[aria-current] {
+  background: var(--bo-hover);
+  color: var(--bo-text);
+}
+.back-office .bo-page,
+.back-office .bo-new-task {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.back-office .bo-page > .bo-button {
+  justify-self: start;
+}
+.back-office .bo-notice {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 64px 0;
+}
+
+/* Board */
+
+.back-office .bo-board-page {
+  display: grid;
+  gap: 12px;
+}
+.back-office .bo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--bo-muted);
+  font-size: 13px;
+}
+.back-office .bo-filters .bo-input {
+  width: auto;
+  max-width: 180px;
+  height: 28px;
+  margin-inline-end: 8px;
+  font-size: 13px;
+}
+.back-office .bo-first-run {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+  padding: 8px 0;
+}
+.back-office .bo-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+  /* Its own scrolling, so a narrow screen never scrolls the whole page. */
+  overflow-x: auto;
+  border-radius: var(--bo-radius);
+}
+.back-office .bo-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 240px;
+  padding: 8px;
+  border-radius: var(--bo-radius);
+  background: light-dark(#eceef0, #1a1c20);
+}
+.back-office .bo-column-heading {
+  padding: 2px 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.back-office .bo-count {
+  margin-inline-start: 4px;
+  color: var(--bo-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.back-office .bo-cards {
+  position: relative;
+  display: grid;
+  gap: 6px;
+}
+.back-office .bo-column-empty {
+  padding: 4px;
+  color: var(--bo-muted);
+}
+.back-office .bo-column-more {
+  padding-top: 8px;
+}
+.back-office .bo-card {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--bo-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+}
+.back-office .bo-card:hover {
+  border-color: var(--bo-field-border);
+}
+.back-office .bo-card[data-dragged] {
+  opacity: 0.45;
+}
+/* Where the dragged card will land. */
+.back-office .bo-card[data-drop]::before,
+.back-office .bo-cards[data-drop]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--bo-accent);
+}
+.back-office .bo-card[data-drop]::before {
+  top: -6px;
+}
+.back-office .bo-cards[data-drop]::after {
+  bottom: -5px;
+}
+.back-office .bo-card-title {
+  color: var(--bo-text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+/* The whole card opens the task. */
+.back-office .bo-card-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--bo-radius);
+}
+.back-office .bo-card-title:focus-visible {
+  outline: none;
+}
+.back-office .bo-card-title:focus-visible::after {
+  outline: 2px solid var(--bo-accent);
+  outline-offset: 1px;
+}
+.back-office .bo-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  color: var(--bo-muted);
+  font-size: 12px;
+}
+.back-office .bo-card-move {
+  position: relative;
+  margin-inline: auto -4px;
+  font-size: 12px;
+  opacity: 0;
+}
+.back-office .bo-card:hover .bo-card-move,
+.back-office .bo-card:focus-within .bo-card-move {
+  opacity: 1;
+}
+@media (hover: none) {
+  .back-office .bo-card-move {
+    opacity: 1;
+  }
+}
+
+/* Task */
+
+.back-office .bo-task,
+.back-office .bo-task-main,
+.back-office .bo-activity {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.back-office .bo-activity {
+  gap: 12px;
+}
+.back-office .bo-activity > .bo-button {
+  justify-self: start;
+}
+.back-office .bo-task {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+.back-office .bo-task-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.back-office .bo-task-head .bo-text-button {
+  margin-top: 3px;
+}
+.back-office .bo-task-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 24px;
+  align-items: start;
+}
+/* First in the page, so it comes before a long description on a phone. */
+.back-office .bo-details {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1;
+  gap: 14px;
+  min-width: 0;
+}
+.back-office .bo-task-main {
+  grid-column: 1;
+  grid-row: 1;
+}
+.back-office .bo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--bo-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-hover);
+}
+.back-office .bo-box {
+  min-width: 0;
+  border: 1px solid var(--bo-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+}
+.back-office .bo-box-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 6px 5px 12px;
+  border-bottom: 1px solid var(--bo-border);
+}
+.back-office .bo-box-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.back-office .bo-box-head > .bo-text-button,
+.back-office .bo-box-actions {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.back-office .bo-box-body {
+  padding: 10px 12px;
+}
+.back-office .bo-timeline {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.back-office .bo-event {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  /* Lines the pictures up with the ones in comments. */
+  padding-inline: 13px;
+  overflow-wrap: anywhere;
+}
+.back-office .bo-event p {
+  min-width: 0;
+}
+.back-office .bo-event .bo-label {
+  margin-inline-end: 3px;
+}
+.back-office .bo-when {
+  color: var(--bo-muted);
+  font-size: 13px;
+}
+.back-office .bo-via {
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--bo-border);
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Lists: archived tasks and staff */
+
+.back-office .bo-rows {
+  border: 1px solid var(--bo-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+}
+.back-office .bo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+}
+.back-office .bo-row + .bo-row {
+  border-top: 1px solid var(--bo-border);
+}
+.back-office .bo-row-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.back-office .bo-row-title {
+  color: var(--bo-text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.back-office a.bo-row-title:hover {
+  text-decoration: underline;
+}
+.back-office .bo-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--bo-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.back-office .bo-row > .bo-input {
+  flex: none;
+  width: 104px;
+}
+.back-office .bo-add-staff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  gap: 8px;
+  align-items: end;
+}
+.back-office .bo-add-staff > .bo-error,
+.back-office .bo-add-staff > .bo-hint {
+  grid-column: 1 / -1;
+}
+.back-office .bo-hint {
+  font-size: 13px;
+}
+.back-office .bo-field-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Dialogs */
+
+.back-office .bo-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--bo-border);
+  border-radius: calc(var(--bo-radius) + 2px);
+  background: var(--bo-surface);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 25%);
+  color: var(--bo-text);
+}
+.back-office .bo-dialog[open] {
+  display: grid;
+  gap: 12px;
+}
+.back-office .bo-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.back-office .bo-dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Text people wrote */
+
+.back-office .bo-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.back-office .bo-markdown > * + *,
+.back-office .bo-markdown li > * + *,
+.back-office .bo-markdown blockquote > * + * {
+  margin-top: 10px;
+}
+.back-office .bo-markdown h3,
+.back-office .bo-markdown h4,
+.back-office .bo-markdown h5,
+.back-office .bo-markdown h6 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.back-office .bo-markdown h3 {
+  font-size: 16px;
+}
+.back-office .bo-markdown h4 {
+  font-size: 15px;
+}
+.back-office .bo-markdown > * + :is(h3, h4, h5, h6) {
+  margin-top: 16px;
+}
+.back-office .bo-markdown a {
+  color: var(--bo-accent);
+  text-decoration: underline;
+}
+.back-office .bo-markdown ul,
+.back-office .bo-markdown ol {
+  padding-inline-start: 24px;
+}
+.back-office .bo-markdown ul {
+  list-style: disc;
+}
+.back-office .bo-markdown ol {
+  list-style: decimal;
+}
+.back-office .bo-markdown li + li,
+.back-office .bo-markdown li > :is(ul, ol) {
+  margin-top: 3px;
+}
+.back-office .bo-markdown .contains-task-list {
+  padding-inline-start: 4px;
+  list-style: none;
+}
+.back-office .bo-markdown input {
+  appearance: auto;
+  width: 13px;
+  height: 13px;
+  margin: 0 6px 0 0;
+  background: none;
+  vertical-align: -2px;
+}
+.back-office .bo-markdown em {
+  font-style: italic;
+}
+.back-office .bo-markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bo-code);
+  color: inherit;
+  font:
+    0.9em/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+}
+.back-office .bo-markdown pre {
+  margin-bottom: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: var(--bo-radius);
+  background: var(--bo-code);
+  color: inherit;
+}
+.back-office .bo-markdown pre code {
+  padding: 0;
+  background: none;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+.back-office .bo-markdown blockquote {
+  margin-inline: 0;
+  margin-bottom: 0;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-inline-start: 3px solid var(--bo-border);
+  color: var(--bo-muted);
+}
+.back-office .bo-markdown hr {
+  height: 0;
+  margin: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--bo-border);
+}
+.back-office .bo-table-scroll {
+  overflow-x: auto;
+}
+.back-office .bo-markdown table {
+  width: auto;
+  border-collapse: collapse;
+  font: inherit;
+  overflow-wrap: normal;
+}
+.back-office .bo-markdown :is(th, td) {
+  padding: 4px 10px;
+  border: 1px solid var(--bo-border);
+  text-align: start;
+}
+.back-office .bo-markdown th {
+  background: var(--bo-hover);
+  font-weight: 600;
+}
+.back-office .bo-markdown .sr-only {
+  font-size: 13px;
+}
+
+/* Narrow: measured on the Back Office itself, as it may sit in a side panel. */
+
+@container (width < 760px) {
+  .back-office .bo-board {
+    grid-template-columns: repeat(4, min(300px, 80cqi));
+    margin-inline: -16px;
+    padding-inline: 16px;
+    scroll-padding-inline: 16px;
+    scroll-snap-type: x proximity;
+  }
+  .back-office .bo-column {
+    scroll-snap-align: start;
+  }
+  .back-office .bo-task-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .back-office .bo-details,
+  .back-office .bo-task-main {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .back-office .bo-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .back-office .bo-details .bo-field:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+@container (width < 520px) {
+  .back-office .bo-header {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+  .back-office .bo-brand {
+    flex: 1;
+  }
+  .back-office .bo-nav {
+    order: 1;
+    flex: 1 0 100%;
+    margin-inline-start: -10px;
+  }
+  .back-office .bo-field-row,
+  .back-office .bo-add-staff {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .back-office .bo-add-staff > .bo-button {
+    justify-self: start;
+  }
+  .back-office .bo-staff-row {
+    flex-wrap: wrap;
+  }
+  /* The role and Remove go on a second line, under the name. */
+  .back-office .bo-staff-row .bo-row-main {
+    flex-basis: calc(100% - 30px);
+  }
+  .back-office .bo-staff-row .bo-row-main + * {
+    margin-inline-start: 30px;
+  }
+  .back-office .bo-filters .bo-input {
+    max-width: 130px;
+    margin-inline-end: 4px;
+  }
+}
+
+/* Bigger targets for fingers, and text iOS doesn't zoom in on. */
+@media (pointer: coarse) {
+  .back-office .bo-button {
+    min-height: 40px;
+  }
+  .back-office .bo-input,
+  .back-office .bo-filters .bo-input {
+    font-size: 16px;
+  }
+  .back-office .bo-input:not(.bo-textarea) {
+    height: 40px;
+  }
+  .back-office .bo-text-button {
+    padding: 8px 10px;
+  }
+  .back-office .bo-card-move {
+    margin-block: -4px;
+  }
+  .back-office .bo-label-remove {
+    width: 28px;
+    height: 28px;
+  }
+}
