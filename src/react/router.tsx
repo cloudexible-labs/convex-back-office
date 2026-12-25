@@ -31,6 +31,8 @@ export function RouterProvider(props: {
     return {
       route: parseRoute(basePath, pathname),
       search,
+      // With two slashes in front it would be the address of another site.
+      address: address.replace(/^\/+/, "/"),
       href: (path: string) => `${basePath}${path}` || "/",
     };
   }, [basePath, address]);

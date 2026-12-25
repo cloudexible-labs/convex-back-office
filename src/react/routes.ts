@@ -13,6 +13,7 @@ export type Route =
   | { page: "file"; id: string }
   | { page: "staff" }
   | { page: "settings" }
+  | { page: "connect" }
   | { page: "not_found" };
 
 /** "/backoffice/" and "backoffice" both become "/backoffice", and "/" "". */
@@ -34,6 +35,7 @@ export function parseRoute(basePath: string, pathname: string): Route {
   if (path === "/archived") return { page: "archived" };
   if (path === "/staff") return { page: "staff" };
   if (path === "/settings") return { page: "settings" };
+  if (path === "/connect") return { page: "connect" };
   if (path === "/calendar") return { page: "calendar" };
   if (path === "/schedules") return { page: "schedules" };
   if (path === "/schedules/new") return { page: "new_schedule" };
@@ -65,6 +67,8 @@ export type Router = {
   route: Route;
   /** The query string, such as "?label=docs". */
   search: string;
+  /** The path and query string of this page, for coming back to it. */
+  address: string;
   /** The full address of a page: `href("/staff")`. The board is `href("")`. */
   href: (path: string) => string;
 };

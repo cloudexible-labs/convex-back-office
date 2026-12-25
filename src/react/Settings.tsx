@@ -1,3 +1,4 @@
+import { Connections } from "./Connections.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { zoneName } from "./time.js";
 import { TimeZoneForm } from "./TimeZone.js";
@@ -24,6 +25,7 @@ export function Settings() {
           <p className="bo-muted">Ask an owner to change it.</p>
         </>
       )}
+      <Connections />
     </div>
   );
 }

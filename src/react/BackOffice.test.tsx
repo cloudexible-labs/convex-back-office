@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { anyApi, getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   STATUSES,
   type BoardColumn,
@@ -1000,6 +1000,214 @@ test("only owners can change the time zone", async () => {
       timeZone: "America/New_York",
     }),
   );
+});
+
+const asked = {
+  name: "Acme Back Office",
+  clientName: "Claude",
+  redirectUri: "https://claude.ai/callback",
+  userCode: null as string | null,
+  status: "pending",
+};
+/** Opens the page where an AI app asks to be allowed. */
+function showRequest(request: Partial<typeof asked> | null, me = active) {
+  server.queries.getConnectionRequest = request && { ...asked, ...request };
+  const assign = vi.spyOn(window.location, "assign").mockReturnValue();
+  return { ...show("/backoffice/connect?request=r1", me), assign };
+}
+
+test("someone allows an AI app, and goes back to it", async () => {
+  const { assign } = showRequest({});
+  screen.getByText("Claude");
+  screen.getByText(/^Not verified/);
+  screen.getByText("claude.ai");
+  screen.getByText("Acme Back Office");
+  screen.getByText("Olivia, olivia@example.com");
+  server.mutate.mockResolvedValue({ redirectUrl: "https://claude.ai/?code=1" });
+  press("Allow");
+  await screen.findByRole("heading", { name: "You allowed it" });
+  expect(server.mutate).toHaveBeenCalledWith("answerConnectionRequest", {
+    requestId: "r1",
+    approve: true,
+    userCode: undefined,
+  });
+  expect(assign).toHaveBeenCalledWith("https://claude.ai/?code=1");
+});
+
+test("the app hears about a no as well", async () => {
+  // It can call itself anything, so where it is says more.
+  const { assign } = showRequest({ redirectUri: "http://127.0.0.1:7777/back" });
+  screen.getByText("An app on this device (127.0.0.1:7777)");
+  server.mutate.mockResolvedValue({ redirectUrl: "http://127.0.0.1:7777/no" });
+  press("Don’t allow");
+  await screen.findByRole("heading", { name: "You didn’t allow it" });
+  expect(server.mutate).toHaveBeenCalledWith(
+    "answerConnectionRequest",
+    expect.objectContaining({ approve: false }),
+  );
+  expect(assign).toHaveBeenCalledWith("http://127.0.0.1:7777/no");
+});
+
+test("an agent with a code is allowed once the code was compared", async () => {
+  const code = { redirectUri: null as never, userCode: "BCDF-GHJK" };
+  const { assign } = showRequest(code);
+  press("Allow");
+  expect(server.mutate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox"));
+  server.mutate.mockResolvedValue({ redirectUrl: null });
+  press("Allow");
+  await screen.findByRole("heading", { name: "You allowed it" });
+  expect(server.mutate).toHaveBeenCalledWith("answerConnectionRequest", {
+    requestId: "r1",
+    approve: true,
+    userCode: "BCDF-GHJK",
+  });
+  expect(assign).not.toHaveBeenCalled();
+});
+
+test("a code can be typed", async () => {
+  show("/backoffice/connect");
+  type("Code", "bcdf ghjk");
+  press("Continue");
+  await screen.findByText(/^No app is waiting/);
+  server.mutate.mockResolvedValue("r 2");
+  server.queries.getConnectionRequest = { ...asked, userCode: "BCDF-GHJK" };
+  press("Continue");
+  await screen.findByText("BCDF-GHJK");
+  expect(window.location.search).toBe("?request=r%202");
+});
+
+test("a request that is over can't be allowed", async () => {
+  const over = "This request is no longer open";
+  for (const request of [null, { status: "approved" }, { status: "denied" }]) {
+    showRequest(request);
+    screen.getByRole("heading", { name: over });
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    cleanup();
+  }
+  // It can end while it is on screen, which only the server knows.
+  showRequest({});
+  server.mutate.mockRejectedValue(
+    new ConvexError({ code: "conflict", message: "Too old." }),
+  );
+  press("Allow");
+  expect((await screen.findByRole("alert")).textContent).toBe("Too old.");
+});
+
+test("nothing can be allowed inside of another page", () => {
+  vi.spyOn(window, "top", "get").mockReturnValue(
+    {} as Window & typeof globalThis,
+  );
+  showRequest({});
+  screen.getByRole("heading", { name: "Open this page by itself" });
+  expect(screen.queryByRole("button")).toBeNull();
+  const link = screen.getByRole("link", { name: "Open it in a new tab" });
+  expect(link.getAttribute("href")).toBe("/backoffice/connect?request=r1");
+});
+
+test("the app's sign-in hears where to come back to", () => {
+  server.queries.me = { status: "signed_out" } satisfies Me;
+  const showAt = (path: string, basePath: string) => {
+    window.history.replaceState(null, "", path);
+    render(
+      <BackOffice
+        api={anyApi.backOffice as unknown as BackOfficeApi}
+        basePath={basePath}
+        signIn={(returnTo) => <p>Then {returnTo}</p>}
+      />,
+    );
+  };
+  showAt("/backoffice/connect?request=r1", "/backoffice");
+  screen.getByText(/^An AI app asks/);
+  screen.getByText("Then /backoffice/connect?request=r1");
+  cleanup();
+  // With both slashes this would be the address of another site.
+  showAt("http://localhost:3000//evil.example/x", "/");
+  screen.getByText("Then /evil.example/x");
+});
+
+describe("connections in Settings", () => {
+  const max = { ...person, id: "s2", name: "Max" };
+  const connection = {
+    id: "c1",
+    kind: "sign_in",
+    name: "Claude",
+    person,
+    createdAt: 0,
+    lastUsedAt: null,
+    endsAt: null as number | null,
+  };
+  const showSettings = (connections: object[], me = active) => {
+    server.queries.listConnections = {
+      name: "Acme Back Office",
+      url: "https://acme.example/mcp",
+      connections,
+    };
+    return show("/backoffice/settings", me);
+  };
+
+  test("says how to connect", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    showSettings([]);
+    screen.getByText("Go through my tasks in Acme Back Office.");
+    press("Copy command");
+    expect(writeText).toHaveBeenCalledWith(
+      "claude mcp add --transport http acme-back-office --scope user https://acme.example/mcp",
+    );
+    await screen.findByRole("button", { name: "Copy command" });
+    screen.getByText("You haven’t connected anything.");
+  });
+
+  test("a key is shown once", async () => {
+    showSettings([]);
+    type("What is it for?", " Laptop ");
+    server.mutate.mockResolvedValue({ apiKey: "mcp_sk_1" });
+    press("Make a key");
+    await screen.findByText("mcp_sk_1");
+    screen.getByText("Copy the key for Laptop now.");
+    press("I have copied it");
+    expect(screen.queryByText("mcp_sk_1")).toBeNull();
+    expect(
+      screen.getByLabelText<HTMLInputElement>("What is it for?").value,
+    ).toBe("");
+  });
+
+  test("owners can remove someone else's", async () => {
+    const ended = { ...connection, id: "c3", name: "Helper", endsAt: 1 };
+    showSettings([connection, { ...connection, id: "c2", person: max }, ended]);
+    expect(screen.queryByText("Helper")).toBeNull();
+    const [mine, theirs] = screen.getAllByRole("button", {
+      name: "Remove Claude",
+    });
+    fireEvent.click(theirs);
+    screen.getByRole("heading", { name: "Remove Claude of Max?" });
+    press("Remove");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenCalledWith("removeConnection", {
+        connectionId: "c2",
+        staffId: "s2",
+      }),
+    );
+    press("Cancel");
+    fireEvent.click(mine);
+    press("Remove");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenLastCalledWith("removeConnection", {
+        connectionId: "c1",
+        staffId: undefined,
+      }),
+    );
+  });
+
+  test("members see their own only", () => {
+    showSettings([connection], {
+      status: "active",
+      staff: { ...olivia, role: "member" },
+    });
+    screen.getByText("Claude", { selector: "bdi" });
+    expect(screen.queryByText("Other people’s connections")).toBeNull();
+  });
 });
 
 /** What `readFile` answers, and null for everything else. */

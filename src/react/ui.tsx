@@ -256,6 +256,44 @@ export function ConfirmDialog(props: {
   );
 }
 
+/** Something to paste elsewhere, with a button that copies it. */
+export function CopyText({ label, text }: { label: string; text: string }) {
+  const code = useRef<HTMLElement>(null);
+  const [isCopied, setIsCopied] = useState(false);
+  useEffect(() => {
+    if (!isCopied) return;
+    const timer = setTimeout(() => setIsCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [isCopied]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setIsCopied(true);
+    } catch {
+      // Not every page may use the clipboard. Selected, it is one press away.
+      if (code.current) getSelection()?.selectAllChildren(code.current);
+    }
+  }
+
+  return (
+    <div className="bo-copy">
+      <code ref={code}>{text}</code>
+      <button
+        type="button"
+        className="bo-button"
+        aria-label={`Copy ${label.toLowerCase()}`}
+        onClick={() => void copy()}
+      >
+        {isCopied ? "Copied" : "Copy"}
+      </button>
+      <span className="bo-visually-hidden" role="status">
+        {isCopied && "Copied"}
+      </span>
+    </div>
+  );
+}
+
 /** Always shows the word. The mark next to it differs in shape, not only color. */
 export function StatusName({ status }: { status: Status }) {
   return (

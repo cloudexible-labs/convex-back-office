@@ -5,6 +5,7 @@ import type { Me, StaffMember } from "../shared.js";
 import { Archived } from "./Archived.js";
 import { Board } from "./Board.js";
 import { Calendar } from "./Calendar.js";
+import { Connect, Framed } from "./Connect.js";
 import { ConnectionNote } from "./ConnectionNote.js";
 import { StaffContext, useDocumentTitle } from "./context.js";
 import { ignoreDroppedFiles } from "./drops.js";
@@ -27,14 +28,19 @@ export type BackOfficeProps = {
   api: BackOfficeApi;
   /** Where your app shows this, such as "/backoffice", or "/" for all of it. */
   basePath: string;
-  /** Shown to people who are signed out, such as a link to your sign-in page. */
-  signIn?: ReactNode;
+  /**
+   * Shown to people who are signed out, such as a link to your sign-in page.
+   * As a function it gets the address, without the domain, to come back to.
+   */
+  signIn?: SignIn;
   /**
    * Leave this out to go along with your page's CSS `color-scheme`, which is
    * light when it doesn't set one. "system" follows the device.
    */
   theme?: "light" | "dark" | "system";
 };
+
+type SignIn = ReactNode | ((returnTo: string) => ReactNode);
 
 /**
  * The whole interface. Render it under your app's Convex provider, at every
@@ -57,9 +63,12 @@ export function BackOffice(props: BackOfficeProps) {
   );
 }
 
-function Entrance(props: { api: BackOfficeApi; signIn?: ReactNode }) {
+function Entrance(props: { api: BackOfficeApi; signIn?: SignIn }) {
+  const { route } = useRouter();
   const me = useQuery(props.api.me, {});
   const isSigningIn = useIsSigningIn();
+  const isFramed = window.top !== window.self;
+  if (route.page === "connect" && isFramed) return <Framed />;
   if (!me || (me.status === "signed_out" && isSigningIn)) return <Loading />;
   if (me.status === "active") return <Shell api={props.api} me={me.staff} />;
   return <Outside api={props.api} me={me} signIn={props.signIn} />;
@@ -83,9 +92,10 @@ function useIsSigningIn() {
 function Outside(props: {
   api: BackOfficeApi;
   me: Exclude<Me, { status: "active" }>;
-  signIn?: ReactNode;
+  signIn?: SignIn;
 }) {
-  const { api, me } = props;
+  const { api, me, signIn } = props;
+  const { route, address } = useRouter();
   const join = useMutation(api.join);
   const { pending, error, submit } = useSubmit();
   useDocumentTitle("Welcome");
@@ -93,9 +103,15 @@ function Outside(props: {
   if (me.status === "signed_out") {
     return (
       <Notice title="Sign in to continue">
-        <p>The Back Office is for staff only.</p>
+        <p>
+          {route.page === "connect"
+            ? "An AI app asks to work in the Back Office as you. First sign in, and then you can see what it asks for."
+            : "The Back Office is for staff only."}
+        </p>
         {/* The app's own, so our styles leave it alone. */}
-        <div className="bo-host">{props.signIn}</div>
+        <div className="bo-host">
+          {typeof signIn === "function" ? signIn(address) : signIn}
+        </div>
       </Notice>
     );
   }
@@ -250,6 +266,8 @@ function Page({ route }: { route: Route }) {
       return <Staff />;
     case "settings":
       return <Settings />;
+    case "connect":
+      return <Connect />;
     case "not_found":
       return (
         <NotFound title="There is no page here">

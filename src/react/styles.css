@@ -1168,6 +1168,133 @@
   max-width: 320px;
 }
 
+/* AI apps */
+
+.back-office .bo-connections {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--bo-border);
+}
+.back-office .bo-section > :is(.bo-field, .bo-form, .bo-new-key) {
+  width: 100%;
+}
+.back-office .bo-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 5px 5px 10px;
+  border: 1px solid var(--bo-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+}
+.back-office .bo-copy code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.back-office .bo-copy .bo-button {
+  min-width: 72px;
+}
+.back-office :is(.bo-copy, .bo-client) code,
+.back-office .bo-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+.back-office .bo-steps {
+  width: 100%;
+  border: 1px solid var(--bo-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+}
+.back-office .bo-client + .bo-client {
+  border-top: 1px solid var(--bo-border);
+}
+.back-office .bo-client summary {
+  padding: 8px 12px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.back-office .bo-client-steps {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.back-office .bo-client-steps :is(ol, ul) {
+  display: grid;
+  gap: 6px;
+  padding-inline-start: 20px;
+}
+.back-office .bo-client-steps ol {
+  list-style: decimal;
+}
+.back-office .bo-client-steps ul {
+  list-style: disc;
+}
+.back-office .bo-client-steps .bo-copy {
+  margin-top: 6px;
+}
+.back-office .bo-new-key,
+.back-office .bo-code-check {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.back-office .bo-new-key .bo-copy {
+  width: 100%;
+}
+.back-office .bo-connect {
+  max-width: 600px;
+  padding: 24px 0;
+}
+.back-office .bo-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 16px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--bo-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+}
+.back-office .bo-facts dt {
+  color: var(--bo-muted);
+}
+.back-office .bo-facts dd {
+  overflow-wrap: anywhere;
+}
+.back-office .bo-can {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px 24px;
+}
+.back-office .bo-can .bo-effects {
+  margin-top: 4px;
+}
+.back-office .bo-code {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.back-office .bo-whole {
+  white-space: nowrap;
+}
+.back-office .bo-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.back-office .bo-check input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  accent-color: var(--bo-accent);
+}
+
 /* Start times and schedules */
 
 .back-office .bo-rule-fields,
@@ -1775,7 +1902,9 @@
     margin-block: -4px;
   }
   .back-office .bo-file-toggle,
-  .back-office .bo-later {
+  .back-office .bo-later,
+  .back-office .bo-client summary,
+  .back-office .bo-check {
     padding-block: 10px;
   }
   .back-office .bo-label-remove {

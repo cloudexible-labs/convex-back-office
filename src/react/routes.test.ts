@@ -19,6 +19,7 @@ test.each(["/backoffice", ""])("finds each page under %o", (base) => {
   expect(parseRoute(base, `${base}/archived/`)).toEqual({ page: "archived" });
   expect(parseRoute(base, `${base}/staff`)).toEqual({ page: "staff" });
   expect(parseRoute(base, `${base}/settings`)).toEqual({ page: "settings" });
+  expect(parseRoute(base, `${base}/connect`)).toEqual({ page: "connect" });
   expect(parseRoute(base, `${base}/calendar`)).toEqual({ page: "calendar" });
   expect(parseRoute(base, `${base}/schedules`)).toEqual({ page: "schedules" });
   expect(parseRoute(base, `${base}/schedules/new`)).toEqual({
