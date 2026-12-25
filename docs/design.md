@@ -219,8 +219,16 @@ by while the one before them was still open.
 - One connection per product, with a name the app sets, such as "Acme Back
   Office". A person adds its address to their AI client, signs in the way they
   always do, and allows it on a page inside Back Office.
-- For clients that can't sign in that way, a person can make a key for
-  themselves. It is shown once.
+- That page says who is asking, in whose name it will work, and what it can and
+  can't do. The name of an app is marked as not verified, next to where it sends
+  the person afterwards, which is what tells who it is. The page doesn't work
+  inside of another page. Someone who has to sign in first comes back to the
+  same request. A request can be answered once, within ten minutes.
+- An agent without a browser gives its person a link and a code instead. It can
+  only be allowed after the person has said that both show the same code, and
+  for an hour at a time, because what it gets may end up in a chat.
+- For clients that can do neither, a person can make a key for themselves. It is
+  shown once.
 - A connection is that person: the same access, checked on every call. It stops
   at once when it is removed or the person leaves the staff list. What it does
   carries the "via MCP" badge.
@@ -243,8 +251,10 @@ by while the one before them was still open.
 - It works next to an MCP server the app already has, without changing it. It
   signs people in under its own address and not that of the site, so neither
   takes what was made for the other.
-- Everyone sees their own connections in Settings. Owners see all of them and
-  can remove any.
+- Settings has the address, how to add it in common AI apps, and something to
+  ask the agent. Everyone sees their own connections there, with when each was
+  last used. Owners see all of them and can remove any. Boards and tasks have no
+  settings for agents.
 
 ## Later
 

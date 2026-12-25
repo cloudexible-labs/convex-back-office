@@ -159,7 +159,11 @@ export function BackOfficePage() {
     <BackOffice
       api={api.backOffice}
       basePath="/backoffice"
-      signIn={<a href="/sign-in">Sign in</a>}
+      signIn={(returnTo) => (
+        <a href={`/sign-in?return_to=${encodeURIComponent(returnTo)}`}>
+          Sign in
+        </a>
+      )}
     />
   );
 }
@@ -170,6 +174,13 @@ a catch-all: `/backoffice/*` in React Router, or
 `app/backoffice/[[...path]]/page.tsx` in Next.js, with `"use client"` at the
 top. To give it a whole domain, use `basePath="/"`.
 
+`returnTo` is the page they were on, such as `/backoffice/tasks/12`. Your
+sign-in page has to bring them back there: someone who connects an AI app comes
+with a request in the address, and has to start again without it. Go only to
+addresses that start with one `/`, as anyone can write a link with another one
+in it. If your sign-in returns to the same page by itself, `signIn` can also be
+just an element.
+
 Under `ConvexProviderWithAuth`, or a provider made with it such as
 `ConvexProviderWithClerk`, it waits for your sign-in library before it calls
 anyone signed out.
@@ -178,10 +189,23 @@ anyone signed out.
 | ---------- | -------------------------------------------------------------------------------------------------- |
 | `api`      | The functions from step 2                                                                          |
 | `basePath` | Where it is in your app                                                                            |
-| `signIn`   | Optional. Shown to people who are signed out                                                       |
+| `signIn`   | Optional. Shown to people who are signed out. A function gets the address to come back to          |
 | `theme`    | Optional. `"light"`, `"dark"` or `"system"`. Without it, it follows your page's CSS `color-scheme` |
 
-**5. Add yourself as the first owner.** With `npx convex dev` running, or after
+**5. Keep other sites from framing it.** Send this header with every page of the
+Back Office:
+
+```
+Content-Security-Policy: frame-ancestors 'none'
+```
+
+Otherwise another site could show it inside of its own page, cover it, and have
+people press buttons they can't see. The page that allows AI apps refuses to
+work in a frame also without the header. If you show the Back Office in a frame
+on your own site, use `'self'` instead of `'none'`. That one page then opens in
+a new tab.
+
+**6. Add yourself as the first owner.** With `npx convex dev` running, or after
 deploying:
 
 ```sh
@@ -203,14 +227,25 @@ Everyone on staff can connect their own AI app, such as Claude, over
 and it takes the tasks that are assigned to them and ready to start, does the
 work, adds files and comments, and asks for approval.
 
-The address to add in the AI app is
-`https://<your-deployment>.convex.site/back-office/mcp`, and `listConnections`
-returns it. There are two ways to connect:
+**Settings** has the address to add in the AI app, which is
+`https://<your-deployment>.convex.site/back-office/mcp`, with the steps for
+Claude, Claude Code and other apps. Everyone sees and removes their own
+connections there, and owners those of everyone. There are three ways to
+connect:
 
 - **Sign in.** The AI app opens `/connect` under your `url`. The person signs in
-  there the way they always do, and allows it.
-- **A key,** for AI apps that can't sign in. The person makes one, sees it once,
-  and puts it in the header `Authorization: Bearer <key>`.
+  there the way they always do, sees who is asking, and allows it.
+- **A code,** for agents that can't open a browser but can run commands. The
+  agent opens the address, and gives its person a link and a code. The person
+  checks that the page shows the same code, and allows it for an hour.
+- **A key,** for AI apps that can do neither. The person makes one in Settings,
+  sees it once, and puts it in the header `Authorization: Bearer <key>`.
+
+The name of an AI app on that page is only what it calls itself. Where it sends
+the person afterwards is what tells who it is, so the page shows both.
+
+Claude on the web, on phones and on the desktop connects from the internet, so
+it can't reach a backend that runs on your machine. Try that with Claude Code.
 
 On a team plan of an AI app, a header that an admin fills in is often shared by
 everyone. Use sign-in there, as a key makes all of them the person who made it.
@@ -258,14 +293,18 @@ root of the site. A key does work, with the prefix in front of the path. AI apps
 made before mid-2025 may look in the wrong place too, and then end up at your
 app's own MCP server or nowhere. They need a key as well.
 
-| Function                  |                                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `registerRoutes`          | Not a Convex function. Call it in `convex/http.ts`                                                            |
-| `listConnections`         | The caller's AI apps and keys, and the address. Owners can pass `everyone`                                    |
-| `removeConnection`        | Ends one at once. Owners pass the `staffId` too for someone else's                                            |
-| `getConnectionRequest`    | Who is asking, by the `request` in the address of `/connect`                                                  |
-| `answerConnectionRequest` | An action. Takes `requestId` and `approve`. Send the browser to the `redirectUrl` it returns, also after a no |
-| `createKey`               | An action. Takes a `name` and returns the `apiKey`, which can't be shown again                                |
+| Function                  |                                                                                                                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registerRoutes`          | Not a Convex function. Call it in `convex/http.ts`                                                                                                                               |
+| `listConnections`         | The caller's AI apps and keys, and the address. Owners can pass `everyone`                                                                                                       |
+| `removeConnection`        | Ends one at once. Owners pass the `staffId` too for someone else's                                                                                                               |
+| `getConnectionRequest`    | Who is asking, by the `request` in the address of `/connect`                                                                                                                     |
+| `findConnectionRequest`   | The `request` that belongs to a `userCode` someone typed, or null. Five tries in ten minutes                                                                                     |
+| `answerConnectionRequest` | An action. Takes `requestId` and `approve`, and the `userCode` if there is one and the person has compared it. Send the browser to the `redirectUrl` it returns, also after a no |
+| `createKey`               | An action. Takes a `name` and returns the `apiKey`, which can't be shown again                                                                                                   |
+
+For an agent with a code, the `redirectUrl` that `answerConnectionRequest`
+returns is null, as it finds out by itself.
 
 ## Making it look like yours
 
