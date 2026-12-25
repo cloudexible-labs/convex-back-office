@@ -83,7 +83,38 @@ also read your users table. Back Office trusts what it returns:
   provider sends: custom JWT providers pass claims on under the names they have
   in the token, such as `email_verified`.
 
-**3. Add yourself as the first owner.** With `npx convex dev` running, or after
+**3. Show it.** Render `<BackOffice />` under your app's Convex provider, at
+every path that starts with `basePath`:
+
+```tsx
+import { BackOffice } from "convex-back-office/react";
+import "convex-back-office/styles.css";
+import { api } from "../convex/_generated/api";
+
+export function BackOfficePage() {
+  return (
+    <BackOffice
+      api={api.backOffice}
+      basePath="/backoffice"
+      signIn={<a href="/sign-in">Sign in</a>}
+    />
+  );
+}
+```
+
+It has its own addresses, such as `/backoffice/tasks/12`, so the route has to be
+a catch-all: `/backoffice/*` in React Router, or
+`app/backoffice/[[...path]]/page.tsx` in Next.js, with `"use client"` at the
+top. To give it a whole domain, use `basePath="/"`.
+
+| Prop       |                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| `api`      | The functions from step 2                                                                          |
+| `basePath` | Where it is in your app                                                                            |
+| `signIn`   | Optional. Shown to people who are signed out                                                       |
+| `theme`    | Optional. `"light"`, `"dark"` or `"system"`. Without it, it follows your page's CSS `color-scheme` |
+
+**4. Add yourself as the first owner.** With `npx convex dev` running, or after
 deploying:
 
 ```sh
@@ -91,8 +122,36 @@ npx convex run --component backOffice staff:addOwner '{"email":"you@example.com"
 ```
 
 Add `--prod` for your production deployment. Then sign in to your app with that
-email address and join. It is safe to run again, and also the way back in if the
-owners lose their accounts.
+email address, open `/backoffice` and join. It is safe to run again, and also
+the way back in if the owners lose their accounts.
+
+## Making it look like yours
+
+Everything in the stylesheet is under one class, so it changes nothing else in
+your app, and it doesn't need a CSS reset. Set any of these on `:root`, or on an
+element around `<BackOffice />`:
+
+| Variable                                          | What it changes                                                    |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| `--back-office-font`                              | Font family. `inherit` uses your app's                             |
+| `--back-office-accent`, `--back-office-on-accent` | Main buttons, links and focus rings, and the text on those buttons |
+| `--back-office-background`                        | Behind everything                                                  |
+| `--back-office-surface`                           | Cards, fields and dialogs                                          |
+| `--back-office-text`, `--back-office-muted`       | Text, and less important text                                      |
+| `--back-office-border`                            | Lines between things                                               |
+| `--back-office-radius`                            | Corners                                                            |
+
+Give a color for each theme with `light-dark()`:
+
+```css
+:root {
+  --back-office-accent: light-dark(#7a3fb8, #cda4f5);
+  --back-office-on-accent: light-dark(white, black);
+}
+```
+
+It is as tall as what's in it. To fill the page, put it in a flex column that
+does. It needs a browser from mid-2024 or later.
 
 ## Who can do what
 
@@ -145,5 +204,7 @@ npm run dev
 
 This runs the example app's backend on your machine, without a Convex account.
 In a second terminal, `npm run seed` adds sample staff and tasks, and
-`npm run dev:frontend` starts the example app. See
+`npm run dev:frontend` starts the example app at
+<http://localhost:5173/backoffice>. Its sign-in is pretend and only for trying
+things out: you pick a made-up person from a list, without a password. See
 [CONTRIBUTING.md](./CONTRIBUTING.md).
