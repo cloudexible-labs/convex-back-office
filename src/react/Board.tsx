@@ -20,7 +20,6 @@ import {
   moveCard,
   placeInOpen,
   readFilters,
-  writeFilters,
   type Filters,
   type Move,
 } from "./columns.js";
@@ -28,7 +27,7 @@ import { useDocumentTitle, useStaff } from "./context.js";
 import { useFocusNext } from "./focus.js";
 import { MoveDialog } from "./MoveDialog.js";
 import { Link } from "./router.js";
-import { navigate, useRouter } from "./routes.js";
+import { changeSearch, navigate, useRouter } from "./routes.js";
 import { useSaves } from "./forms.js";
 import {
   Button,
@@ -42,7 +41,11 @@ import {
   StatusName,
   TaskState,
 } from "./ui.js";
+import { DAY, useNow } from "./time.js";
 import { TimeZonePrompt } from "./TimeZone.js";
+
+/** What starts after this is folded away at the bottom of Open. */
+const SOON = 7 * DAY;
 
 export function Board() {
   const { api, me, announce } = useStaff();
@@ -91,7 +94,8 @@ export function Board() {
 
   async function moveFromDialog(task: TaskCard, to: Move) {
     // In another column it is a new element, without the focus it had here.
-    focusNext(`[data-task="${task.id}"] a`, "h1");
+    // Without a card, it is one of those that start later.
+    focusNext(`[data-task="${task.id}"] a`, ".bo-later", "h1");
     await move(to);
     setMoving(null);
     announce(`Moved #${task.number} to ${STATUS_NAMES[to.status]}.`);
@@ -218,7 +222,7 @@ function FilterBar(props: { board: BoardColumn[]; filters: Filters }) {
 
   function change(next: Partial<Filters>) {
     // Replaced, so Back leaves the board and doesn't undo filters one by one.
-    navigate(href(writeFilters(search, { ...filters, ...next })), {
+    navigate(href(changeSearch(search, { ...filters, ...next })), {
       replace: true,
     });
   }
@@ -355,6 +359,15 @@ function Column(props: {
   const tasks = column.tasks.filter((task) => matches(task, filters, me.id));
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  const { href, search } = useRouter();
+  const now = useNow();
+  const startsLater = (task: TaskCard) =>
+    column.status === "open" && task.startAt > now + SOON;
+  // Open is in start order, so all of these come after the others.
+  const later = tasks.filter(startsLater);
+  const soon = tasks.slice(0, tasks.length - later.length);
+  const showsLater = new URLSearchParams(search).has("later");
+  const laterId = useId();
   const headingId = useId();
   // Where the dragged card would land. Nothing is shown for its own place.
   const showDropAt =
@@ -393,6 +406,22 @@ function Column(props: {
     props.onDrop(column.status, tasks, dropIndex);
   }
 
+  // Between the two lists is the end of one and the start of the other.
+  const dropsLater = dragged !== null && startsLater(dragged);
+  const dropSoonAt = dropsLater ? null : showDropAt;
+  const dropLaterAt = dropsLater ? showDropAt : null;
+  const cards = (some: TaskCard[], first: number, dropAt: number | null) =>
+    some.map((task, index) => (
+      <Card
+        key={task.id}
+        task={task}
+        isDragged={task.id === dragged?.id}
+        dropsAbove={first + index === dropAt}
+        onDrag={props.onDrag}
+        onMove={props.onMove}
+      />
+    ));
+
   return (
     <section
       className="bo-column"
@@ -418,25 +447,51 @@ function Column(props: {
       <ul
         ref={list}
         className="bo-cards"
-        data-drop={showDropAt === tasks.length ? "end" : undefined}
+        data-drop={dropSoonAt === soon.length ? "end" : undefined}
       >
-        {tasks.map((task, index) => (
-          <Card
-            key={task.id}
-            task={task}
-            isDragged={task.id === dragged?.id}
-            dropsAbove={index === showDropAt}
-            onDrag={props.onDrag}
-            onMove={props.onMove}
-          />
-        ))}
+        {cards(soon, 0, dropSoonAt)}
       </ul>
-      {tasks.length === 0 && (
+      {soon.length === 0 && (
         <p className="bo-column-empty">
-          {isFiltered ? "No matching tasks" : "No tasks"}
+          {later.length > 0
+            ? "Nothing starts within a week"
+            : isFiltered
+              ? "No matching tasks"
+              : "No tasks"}
         </p>
       )}
-      {column.hasMore && (
+      {later.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="bo-later"
+            aria-expanded={showsLater}
+            aria-controls={laterId}
+            data-drop={(dropLaterAt !== null && !showsLater) || undefined}
+            // In the address, so they are still there after a look at one.
+            onClick={() =>
+              navigate(
+                href(
+                  changeSearch(search, { later: showsLater ? null : "show" }),
+                ),
+                { replace: true },
+              )
+            }
+          >
+            {later.length}
+            {column.hasMore && "+"} starting in more than a week
+          </button>
+          <ul
+            id={laterId}
+            className="bo-cards"
+            hidden={!showsLater}
+            data-drop={dropLaterAt === tasks.length ? "end" : undefined}
+          >
+            {showsLater && cards(later, soon.length, dropLaterAt)}
+          </ul>
+        </>
+      )}
+      {column.hasMore && (later.length === 0 || showsLater) && (
         <div className="bo-column-more">
           {isFiltered && (
             <p className="bo-muted">
@@ -495,6 +550,13 @@ function Card(props: {
       {task.status === "open" && (
         <p className="bo-card-start">
           <TaskState task={task} />
+        </p>
+      )}
+      {task.awaitsApproval && (
+        <p>
+          <span className="bo-mark" data-mark="waiting">
+            Waiting for approval
+          </span>
         </p>
       )}
       <Labels labels={task.labels} />

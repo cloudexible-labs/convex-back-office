@@ -76,16 +76,6 @@ export function readFilters(search: string): Filters {
   };
 }
 
-export function writeFilters(search: string, filters: Filters) {
-  const params = new URLSearchParams(search);
-  for (const [name, value] of Object.entries(filters)) {
-    if (value) params.set(name, value);
-    else params.delete(name);
-  }
-  const text = params.toString();
-  return text ? `?${text}` : "";
-}
-
 export function matches(task: TaskCard, filters: Filters, myId: string) {
   const { assignee, label } = filters;
   if (assignee === "none" && task.assignee) return false;

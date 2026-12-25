@@ -1163,6 +1163,43 @@ test("a file that doesn't get through can be sent again with the comment", async
   });
 });
 
+test("tasks that start in more than a week are folded away", () => {
+  setNow("2027-01-04T09:00:00Z");
+  const on = (id: string, date: string) => ({
+    ...task,
+    id,
+    title: id,
+    startAt: Date.parse(date),
+  });
+  server.queries.getBoard = board.map((column) =>
+    column.status === "open"
+      ? {
+          ...column,
+          tasks: [
+            on("Soon", "2027-01-11T09:00:00Z"),
+            on("Later", "2027-01-12T09:00:00Z"),
+          ],
+        }
+      : column.status === "needs_you"
+        ? {
+            ...column,
+            tasks: [
+              { ...task, id: "t3", status: "needs_you", awaitsApproval: true },
+            ],
+          }
+        : column,
+  );
+  show("/backoffice?tab=1");
+  screen.getByText("Soon");
+  screen.getByText("Waiting for approval");
+  expect(screen.queryByText("Later")).toBeNull();
+  press("1 starting in more than a week");
+  screen.getByText("Later");
+  expect(window.location.search).toBe("?tab=1&later=show");
+  press("1 starting in more than a week");
+  expect(screen.queryByText("Later")).toBeNull();
+});
+
 test("the library finds files by name and type", async () => {
   server.queries.listFiles = [letter];
   show("/backoffice/library?type=html");

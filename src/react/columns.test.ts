@@ -7,8 +7,8 @@ import {
   moveCard,
   placeInOpen,
   readFilters,
-  writeFilters,
 } from "./columns.js";
+import { changeSearch } from "./routes.js";
 
 const max: Person = { id: "max", name: "Max", image: null, removed: false };
 
@@ -24,6 +24,7 @@ function card(id: string, fields: Partial<TaskCard> = {}): TaskCard {
     scheduleId: null,
     createdAt: 0,
     archivedAt: null,
+    awaitsApproval: false,
     ...fields,
   };
 }
@@ -92,10 +93,10 @@ test("dropping a card says which one it goes below", () => {
 
 test("filters go in the address without touching the app's own", () => {
   const filters = { assignee: "me", label: "a & b" };
-  const search = writeFilters("?tab=1", filters);
+  const search = changeSearch("?tab=1", filters);
   expect(search).toBe("?tab=1&assignee=me&label=a+%26+b");
   expect(readFilters(search)).toEqual(filters);
-  expect(writeFilters(search, { assignee: null, label: null })).toBe("?tab=1");
+  expect(changeSearch(search, { assignee: null, label: null })).toBe("?tab=1");
 });
 
 test("filters by assignee and label", () => {
