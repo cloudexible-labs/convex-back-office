@@ -41,6 +41,7 @@ import type { QueryCtx } from "./_generated/server";
 export const {
   me,
   join,
+  caller,
   listStaff,
   addStaff,
   setStaffRole,
@@ -71,6 +72,20 @@ export const {
   addComment,
   editComment,
   deleteComment,
+  startUpload,
+  finishUpload,
+  listFiles,
+  getFile,
+  listFileVersions,
+  readFile,
+  addFile,
+  addFileVersion,
+  renameFile,
+  moveFile,
+  deleteFile,
+  requestApproval,
+  withdrawApproval,
+  approveVersion,
 } = createBackOffice(components.backOffice, {
   getUser: async (ctx: QueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -186,6 +201,9 @@ does. It needs a browser from mid-2024 or later.
 | See and change every task, comment, see the staff list    | no        | yes       | yes       |
 | Edit or delete a comment                                  | no        | their own | their own |
 | Create, change, pause, resume and end schedules           | no        | yes       | yes       |
+| Add files and versions, rename and move files             | no        | yes       | yes       |
+| Delete a file                                             | no        | their own | yes       |
+| Ask for approval, approve, and withdraw a request         | no        | yes       | yes       |
 | Add and remove staff, change roles, set the time zone     | no        | no        | yes       |
 
 All of this is checked on the server, on every call.
@@ -225,6 +243,69 @@ start time by then keep the moment and not the clock time.
 The calendar's address has what it shows, so
 `/backoffice/calendar?view=week&date=2027-01-04` is a link to that week.
 
+## Files and approvals
+
+`<BackOffice />` does all of this for you. In your own code, adding a file takes
+three steps, because the content goes straight to Convex:
+
+```ts
+const { uploadId, url, contentType } = await startUpload({});
+const response = await fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": contentType }, // this one, not the file's own
+  body: file,
+});
+const { storageId } = await response.json();
+await finishUpload({ uploadId, storageId, fileName: file.name });
+await addFile({ uploadId, taskId });
+```
+
+`addFileVersion` and `addComment` take an `uploadId` too. Each can be used once,
+within a day, and only by the person who started it. The rest is deleted.
+
+| Function                               |                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `listFiles`                            | The library, page by page. Takes `text`, `type` and `taskId`                          |
+| `getFile`, `listFileVersions`          | One file, and its versions                                                            |
+| `readFile`                             | An action that returns the content of a version                                       |
+| `addFile`, `addFileVersion`            | Use an upload. Without a `taskId`, a file is only in the library                      |
+| `renameFile`, `moveFile`, `deleteFile` | A `taskId` of null takes a file off its task                                          |
+| `requestApproval`                      | Moves the task to Needs you. Give a `nextStep` if there is something to do afterwards |
+| `approveVersion`                       | Takes the version the person saw, and fails if the request has changed or ended since |
+| `withdrawApproval`                     | Ends a request. So does a newer version, or moving the task out of Needs you by hand  |
+| `caller`                               | Internal, for `readFile`. Keep it in the same file, and under this name               |
+
+**Who can open a file.** Only active staff, checked on every call. A Convex
+storage URL would open for anyone who has it, until the file is deleted, so Back
+Office never gives those out. It returns the bytes instead.
+
+**Showing a file yourself.** The `contentType` from `readFile` is safe for a
+`Blob`: a picture's own type, plain text for all text, or a download. Never make
+a `Blob` with the type `text/html`, as that runs as a page of your app. Show
+HTML with `srcdoc` in an `<iframe sandbox="">`.
+
+**From a server,** such as one for people's agents, call the component's own
+functions with an `actor` of `{ userId, via: "mcp" }`. It works for everything
+except `approvals.approve`, which refuses it. Only ever say `"app"` for what the
+person did themselves.
+
+## Limits
+
+|                                   |                             |
+| --------------------------------- | --------------------------- |
+| One version of a file             | 10 MB                       |
+| Versions of a file                | 100                         |
+| Files in a comment                | 10                          |
+| File names, and task titles       | 200 characters              |
+| What happens after an approval    | 500 characters              |
+| Descriptions and comments         | 50,000 characters           |
+| Labels                            | 20 on a task, 50 characters |
+| Active staff and open invitations | 200                         |
+| Schedules that haven't ended      | 100                         |
+
+A file that turns out too large is refused after it has arrived, and deleted
+within about a day.
+
 ## Errors
 
 Expected errors are `ConvexError`s whose `data` is `{ code, message }`. The
@@ -235,8 +316,9 @@ message is written for the person using the app.
 | `signed_out` | `getUser` returned null                                         |
 | `not_staff`  | They aren't active staff, or there is no invitation to claim    |
 | `not_owner`  | Only owners can do this                                         |
-| `not_author` | Only the person who wrote the comment can do this               |
-| `not_found`  | There is no such task, schedule, comment or staff member        |
+| `not_author` | Only who wrote the comment, or who added the file and owners    |
+| `app_only`   | Only a person in the interface can do this, and not their agent |
+| `not_found`  | There is no such task, schedule, comment, file or staff member  |
 | `invalid`    | The input breaks a rule. The message says which                 |
 | `conflict`   | Not possible as things are now, such as removing the last owner |
 
@@ -260,8 +342,8 @@ npm run dev
 ```
 
 This runs the example app's backend on your machine, without a Convex account.
-In a second terminal, `npm run seed` adds sample staff, tasks and schedules, and
-`npm run dev:frontend` starts the example app at
+In a second terminal, `npm run seed` adds sample staff, tasks, schedules and
+files, and `npm run dev:frontend` starts the example app at
 <http://localhost:5173/backoffice>. Its sign-in is pretend and only for trying
 things out: you pick a made-up person from a list, without a password. See
 [CONTRIBUTING.md](./CONTRIBUTING.md).

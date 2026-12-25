@@ -146,8 +146,22 @@ by while the one before them was still open.
 - HTML, Markdown, text and images show on the task page. Other files download.
 - HTML is shown in a sandboxed frame with no scripts, no forms and no access to
   the app. Pictures from other sites load only when someone asks for them.
-- Whoever added a file, or an owner, can delete it. An approved version cannot
-  be deleted.
+- Whoever added a file, or an owner, can delete it, with all its versions. An
+  approved version cannot be deleted, so then the file stays.
+- A file is on one task at most. Anyone on staff can add versions, rename it,
+  put it on another task or take it off its task, which leaves it in the
+  library. The timelines of both tasks say so. A version keeps the name it was
+  uploaded with, whatever the file is called later.
+- A file that came with a comment is shown there while it is on that task. It
+  stays on the task when the comment is deleted.
+- The server decides what a file is, from its content and its name, and not from
+  what the browser says. SVG drawings can run scripts, so they only download.
+- An upload can be used once, by the person who made it. What nobody uses within
+  a day is deleted.
+- Files are only opened through a function that checks the staff list every
+  time, so someone who is removed can't open them any more. A Convex storage
+  address works for anyone who has it, for as long as the file exists. So those
+  are never given out, and none of them would show a file as a web page.
 
 ## Approvals
 
@@ -159,7 +173,19 @@ by while the one before them was still open.
 - Any staff member can approve, signed in to the interface. It can never be done
   through someone's agent.
 - Approval is for that version only. A newer version, or withdrawing the
-  request, ends it, and the new version has to be asked about again.
+  request, ends it, and the new version has to be asked about again. The task
+  stays in Needs you until someone moves it.
+- A task has one request at a time, and only while it is in **Needs you**. To
+  move it out by hand, also to Done, ends the request without an approval. So an
+  archived task never has one, and nothing on a finished task can be asked about
+  until it is moved out of Done.
+- Approving says which request and which version the person saw. A request never
+  changes, so with anything else on their screen nothing is approved. Approving
+  the same thing twice does nothing the second time.
+- A file that is waiting for approval stays on its task and can't be deleted
+  until the request is withdrawn.
+- When the approval finishes a task that repeats, the next one is made as
+  always. Files and approvals stay with the task they were made for.
 - There is no reject button. People ask for changes in a comment.
 
 ## Later
