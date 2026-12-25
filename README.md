@@ -1,93 +1,23 @@
-# Convex Component Template
-
-This is a Convex component, ready to be published on npm.
-
-To create your own component:
-
-1. Write code in src/component for your component. Component-specific tables,
-   queries, mutations, and actions go here.
-1. Write code in src/client for the Class that interfaces with the component.
-   This is the bridge your users will access to get information into and out of
-   your component
-1. Write example usage in example/convex/example.ts.
-1. Delete the text in this readme until `---` and flesh out the README.
-1. Publish to npm from CI: see [PUBLISHING.md](PUBLISHING.md).
-
-To develop your component run a dev process in the example project:
-
-```sh
-npm i
-npm run dev
-```
-
-`npm run dev` will start a file watcher to re-build the component, as well as
-the example project backend, which installs and uses the component. Run
-`npm run dev:frontend` to interact with it through a Vite app.
-
-Modify the schema and index files in src/component/ to define your component.
-
-Write a client for using this component in src/client/index.ts.
-
-Run `npm test` to test the component, its client, and the example application.
-
-If you won't be adding frontend code (e.g. React components) to this component
-you can delete "./react" references in package.json and "src/react/" directory.
-If you will be adding frontend code, add a peer dependency on React in
-package.json.
-
-### Component Directory structure
-
-```
-.
-├── README.md           documentation of your component
-├── package.json        component name, version number, other metadata
-├── package-lock.json   Components are like libraries, package-lock.json
-│                       is .gitignored and ignored by consumers.
-├── src
-│   ├── component/
-│   │   ├── _generated/ Files here are generated for the component.
-│   │   ├── convex.config.ts  Name your component here and use other components
-│   │   ├── lib.ts    Define functions here. If you add more modules, name
-│   │   │             each after the object it deals with (e.g. jobs.ts,
-│   │   │             messages.ts): apps call them as
-│   │   │             components.<name>.<module>.<fn>.
-│   │   └── schema.ts   schema specific to this component
-│   ├── client/
-│   │   └── index.ts    Code that needs to run in the app that uses the
-│   │                   component. Generally the app interacts directly with
-│   │                   the component's exposed API (src/component/*).
-│   └── react/          Code intended to be used on the frontend goes here.
-│       │               Your are free to delete this if this component
-│       │               does not provide code.
-│       └── index.ts
-├── example/            example Convex app that uses this component
-│   └── convex/
-│       ├── _generated/       Files here are generated for the example app.
-│       ├── convex.config.ts  Imports and uses this component
-│       ├── myFunctions.ts    Functions that use the component
-│       └── schema.ts         Example app schema
-└── dist/               Publishing artifacts will be created here.
-```
-
----
-
 # Convex Back Office
 
 [![npm version](https://badge.fury.io/js/convex-back-office.svg)](https://badge.fury.io/js/convex-back-office)
 
 <!-- START: Include on https://convex.dev/components -->
 
-- [ ] What is some compelling syntax as a hook?
-- [ ] Why should you use this component?
-- [ ] Links to docs / other resources?
+A task board for the people who run your Convex app, and their AI agents. Think
+of GitHub Issues, installed inside your product. It keeps its own staff list and
+its own tables, and works with any sign-in.
 
-Found a bug? Feature request?
-[File it here](https://github.com/cloudexible-labs/convex-back-office/issues).
+[How it is designed](./docs/design.md) ·
+[Report a bug or ask for a feature](https://github.com/cloudexible-labs/convex-back-office/issues)
 
 ## Installation
 
-Create a `convex.config.ts` file in your app's `convex/` folder and install the
-component by calling `use`:
+```sh
+npm install convex-back-office
+```
+
+**1. Add the component.**
 
 ```ts
 // convex/convex.config.ts
@@ -100,52 +30,120 @@ app.use(backOffice);
 export default app;
 ```
 
-## Usage
+**2. Export its functions, and say who is signed in.**
 
 ```ts
+// convex/backOffice.ts
+import { createBackOffice } from "convex-back-office";
 import { components } from "./_generated/api";
+import type { QueryCtx } from "./_generated/server";
 
-export const addComment = mutation({
-  args: { text: v.string(), targetId: v.string() },
-  handler: async (ctx, args) => {
-    return await ctx.runMutation(components.backOffice.lib.add, {
-      text: args.text,
-      targetId: args.targetId,
-      userId: await getAuthUserId(ctx),
-    });
+export const {
+  me,
+  join,
+  listStaff,
+  addStaff,
+  setStaffRole,
+  removeStaff,
+  getBoard,
+  listColumn,
+  listArchived,
+  searchTasks,
+  getTask,
+  listTimeline,
+  createTask,
+  updateTask,
+  moveTask,
+  archiveTask,
+  restoreTask,
+  addComment,
+  editComment,
+  deleteComment,
+} = createBackOffice(components.backOffice, {
+  getUser: async (ctx: QueryCtx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null; // signed out
+    return {
+      id: identity.subject,
+      name: identity.name ?? "",
+      email: identity.email ?? "",
+      emailVerified: identity.emailVerified ?? false,
+      image: identity.pictureUrl,
+    };
   },
 });
 ```
 
-See more example usage in [example.ts](./example/convex/example.ts).
+`getUser` runs in queries and mutations with your app's own `ctx`, so it can
+also read your users table. Back Office trusts what it returns:
 
-### HTTP Routes
+- `id` must never change for a person, and never be given to someone else.
+- `emailVerified` must only be true when the person has proved the address is
+  theirs. An invitation can't be claimed without it. Check what your sign-in
+  provider sends: custom JWT providers pass claims on under the names they have
+  in the token, such as `email_verified`.
 
-You can register HTTP routes for the component to expose HTTP endpoints:
+**3. Add yourself as the first owner.** With `npx convex dev` running, or after
+deploying:
 
-```ts
-import { httpRouter } from "convex/server";
-import { registerRoutes } from "convex-back-office";
-import { components } from "./_generated/api";
-
-const http = httpRouter();
-
-registerRoutes(http, components.backOffice, {
-  pathPrefix: "/comments",
-});
-
-export default http;
+```sh
+npx convex run --component backOffice staff:addOwner '{"email":"you@example.com"}'
 ```
 
-This will expose a GET endpoint that returns the most recent comment as JSON.
-The endpoint requires a `targetId` query parameter. See
-[http.ts](./example/convex/http.ts) for a complete example.
+Add `--prod` for your production deployment. Then sign in to your app with that
+email address and join. It is safe to run again, and also the way back in if the
+owners lose their accounts.
+
+## Who can do what
+
+|                                                           | Signed in | Member    | Owner     |
+| --------------------------------------------------------- | --------- | --------- | --------- |
+| See where they stand (`me`), claim an invitation (`join`) | yes       | yes       | yes       |
+| See and change every task, comment, see the staff list    | no        | yes       | yes       |
+| Edit or delete a comment                                  | no        | their own | their own |
+| Add and remove staff, change roles                        | no        | no        | yes       |
+
+All of this is checked on the server, on every call.
+
+An invitation is claimed once, by a signed-in person whose verified email
+matches. After that they are known by their user id, so changing their email
+later neither gives nor takes away access.
+
+## Errors
+
+Expected errors are `ConvexError`s whose `data` is `{ code, message }`. The
+message is written for the person using the app.
+
+| Code         | Meaning                                                         |
+| ------------ | --------------------------------------------------------------- |
+| `signed_out` | `getUser` returned null                                         |
+| `not_staff`  | They aren't active staff, or there is no invitation to claim    |
+| `not_owner`  | Only owners can do this                                         |
+| `not_author` | Only the person who wrote the comment can do this               |
+| `not_found`  | There is no such task, comment or staff member                  |
+| `invalid`    | The input breaks a rule. The message says which                 |
+| `conflict`   | Not possible as things are now, such as removing the last owner |
+
+## Testing your app
+
+```ts
+import { convexTest } from "convex-test";
+import backOfficeTest from "convex-back-office/test";
+
+const t = convexTest(schema, modules);
+backOfficeTest.register(t);
+```
 
 <!-- END: Include on https://convex.dev/components -->
 
-Run the example:
+## Developing
 
 ```sh
-npm i
+npm ci
 npm run dev
 ```
+
+This runs the example app's backend on your machine, without a Convex account.
+In a second terminal, `npm run seed` adds sample staff and tasks, and
+`npm run dev:frontend` starts the example app. See
+[CONTRIBUTING.md](./CONTRIBUTING.md).
