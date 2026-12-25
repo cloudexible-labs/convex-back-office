@@ -50,7 +50,15 @@ export const {
   requestApproval,
   withdrawApproval,
   approveVersion,
+  registerRoutes,
+  listConnections,
+  removeConnection,
+  getConnectionRequest,
+  answerConnectionRequest,
+  createKey,
 } = createBackOffice(components.backOffice, {
+  name: "Example Back Office",
+  url: "http://localhost:5173/backoffice",
   getUser: async (ctx: QueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;

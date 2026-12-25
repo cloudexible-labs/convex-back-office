@@ -13,6 +13,7 @@ import {
   type GenericDataModel,
   type GenericMutationCtx,
   type GenericQueryCtx,
+  type HttpRouter,
   type RegisteredAction,
   type RegisteredMutation,
   type RegisteredQuery,
@@ -26,8 +27,10 @@ import {
   vStatus,
   type BackOfficeError,
   type BackOfficeUser,
+  type Connection,
   type Me,
 } from "../shared.js";
+import { mcpServer, registerMcpRoutes } from "./mcp.js";
 
 export type * from "../shared.js";
 export type { ComponentApi };
@@ -42,6 +45,23 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
   getUser: (
     ctx: GenericQueryCtx<DataModel>,
   ) => Promise<BackOfficeUser | null> | BackOfficeUser | null;
+  /**
+   * What people call it, such as "Acme Back Office". Their AI apps show it, so
+   * it should tell this one from the Back Offices of other products.
+   */
+  name: string;
+  /**
+   * The full address of `<BackOffice />`, such as "https://acme.com/backoffice".
+   * People go there to connect an AI app, and agents give links to it.
+   */
+  url: string;
+  /** Where agents connect. Most apps can leave this out. */
+  mcp?: {
+    /** "/back-office/mcp", unless given. */
+    path?: string;
+    /** The origin of your HTTP actions, if they have a domain of their own. */
+    siteUrl?: string;
+  };
 };
 
 /**
@@ -51,12 +71,17 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
  * // convex/backOffice.ts
  * export const { me, join, listStaff } = createBackOffice(
  *   components.backOffice,
- *   { getUser: async (ctx: QueryCtx) => { ... } },
+ *   {
+ *     name: "Acme Back Office",
+ *     url: "https://acme.com/backoffice",
+ *     getUser: async (ctx: QueryCtx) => { ... },
+ *   },
  * );
  * ```
  *
  * All of them except `me` and `join` refuse anyone who isn't active staff.
- * Export them from one file, under these names.
+ * Export them from one file, under these names. `registerRoutes` isn't one of
+ * them: call it in `convex/http.ts`, for people's AI apps.
  */
 export function createBackOffice<DataModel extends GenericDataModel>(
   component: ComponentApi,
@@ -73,7 +98,7 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     return pickUser(user);
   }
 
-  // The only three ways to make a staff function. All take the caller from
+  // The three ways to make a staff function. All take the caller from
   // `getUser` and hand it to the component, which checks the staff list before
   // it does anything else. The caller is spread last, and Convex refuses
   // arguments that aren't declared, so a browser can't choose either.
@@ -116,6 +141,12 @@ export function createBackOffice<DataModel extends GenericDataModel>(
 
   // An action has no database for `getUser` to read, so it asks `caller`, which
   // the app exports next to it.
+  async function callerOfAction(ctx: any): Promise<BackOfficeUser> {
+    const { name } = await ctx.meta.getFunctionMetadata();
+    const caller = name.replace(/[^:]*$/, "caller");
+    return await ctx.runQuery(makeFunctionReference<"query">(caller), {});
+  }
+
   function staffAction<
     Ref extends FunctionReference<"action", "internal", any, any>,
     Args extends ArgsFor<Ref, "userId">,
@@ -123,12 +154,7 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     return actionGeneric({
       args,
       handler: async (ctx: any, input: any) => {
-        const { name } = await ctx.meta.getFunctionMetadata();
-        const caller = name.replace(/[^:]*$/, "caller");
-        const { id: userId } = await ctx.runQuery(
-          makeFunctionReference<"query">(caller),
-          {},
-        );
+        const { id: userId } = await callerOfAction(ctx);
         return await ctx.runAction(ref, { ...input, userId });
       },
     }) as unknown as RegisteredAction<
@@ -140,7 +166,19 @@ export function createBackOffice<DataModel extends GenericDataModel>(
 
   const { staff, settings, tasks, comments, timeline, schedules, calendar } =
     component;
-  const { uploads, files, approvals } = component;
+  const { uploads, files, approvals, connections } = component;
+
+  const { name } = options;
+  const server = mcpServer(component, {
+    ...options.mcp,
+    name,
+    url: cleanUrl(options.url),
+  });
+  // What makes codes and keys. Both are actions, and the component refuses
+  // anyone who isn't active staff.
+  const signIn = server.api<DataModel>({
+    getUserId: async (ctx) => (await callerOfAction(ctx)).id,
+  });
 
   return {
     /** Where the caller stands: signed out, not staff, invited or active. */
@@ -393,7 +431,62 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       approvalId: v.string(),
       versionId: v.string(),
     }),
+
+    /** Call it in `convex/http.ts` with the app's router, for people's agents. */
+    registerRoutes: (http: HttpRouter) => registerMcpRoutes(server, http),
+    /**
+     * The AI apps and keys that work as the caller, or for owners those of
+     * everyone, with the address to give to an AI app.
+     */
+    listConnections: queryGeneric({
+      args: { everyone: v.optional(v.boolean()) },
+      handler: async (
+        ctx: any,
+        args,
+      ): Promise<{ name: string; url: string; connections: Connection[] }> => {
+        const { id: userId } = await signedInUser(ctx);
+        return {
+          name,
+          url: server.resource,
+          connections: await ctx.runQuery(connections.list, {
+            ...args,
+            userId,
+          }),
+        };
+      },
+    }),
+    /** Ends one at once. Owners can end someone else's, with their `staffId`. */
+    removeConnection: staffMutation(connections.remove, {
+      connectionId: v.string(),
+      staffId: v.optional(v.string()),
+    }),
+    /** An AI app that wants to connect, by the `request` in the address. */
+    getConnectionRequest: staffQuery(connections.request, {
+      requestId: v.string(),
+    }),
+    /**
+     * An action, called with `requestId` and `approve`. Send the browser to the
+     * `redirectUrl` it returns, also when they said no.
+     */
+    answerConnectionRequest: signIn.authorize,
+    /**
+     * An action, called with a `name`. Makes a key for an AI app that can't sign
+     * in. The `apiKey` it returns can't be shown again.
+     */
+    createKey: signIn.createApiKey,
   };
+}
+
+/** Without a slash at the end. */
+function cleanUrl(url: string) {
+  // Often made from an environment variable, and then "undefined/backoffice" is
+  // better found out now than by someone who follows a link.
+  if (!/^https?:\/\/[^/]/.test(url)) {
+    throw new Error(
+      `createBackOffice needs the full address of <BackOffice /> as \`url\`, such as https://acme.com/backoffice, and not "${url}".`,
+    );
+  }
+  return url.replace(/\/+$/, "");
 }
 
 /** The type of `api.backOffice` in an app that exports these functions. */

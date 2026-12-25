@@ -44,6 +44,9 @@ const app = defineTestApp({
 });
 
 const backOffice = createBackOffice(app.components.backOffice, {
+  name: "Acme Back Office",
+  url: "https://acme.example/backoffice/",
+  mcp: { siteUrl: "https://api.acme.example" },
   getUser: async (ctx: AppQueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
@@ -198,11 +201,23 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
       approvalId: id,
       versionId: id,
     }),
+  listConnections: (t) => t.query(api.backOffice.listConnections, {}),
+  removeConnection: (t) =>
+    t.mutation(api.backOffice.removeConnection, { connectionId: id }),
+  getConnectionRequest: (t) =>
+    t.query(api.backOffice.getConnectionRequest, { requestId: id }),
+  answerConnectionRequest: (t) =>
+    t.action(api.backOffice.answerConnectionRequest, {
+      requestId: id,
+      approve: true,
+    }),
+  createKey: (t) => t.action(api.backOffice.createKey, { name: "x" }),
 };
 
 describe("access", () => {
   test("the list above has every function a browser can call", () => {
-    const { caller, ...rest } = backOffice;
+    // For convex/http.ts, and not one of Convex's functions.
+    const { caller, registerRoutes: _, ...rest } = backOffice;
     expect(caller).toHaveProperty("isInternal", true);
     // These two are for people who aren't staff yet.
     expect(["me", "join", ...Object.keys(staffFunctions)].sort()).toEqual(
@@ -270,6 +285,19 @@ describe("access", () => {
     });
     expect(page).toMatchObject([{ by: { name: "max" }, via: "app" }]);
   });
+});
+
+test("a wrong address is found out at once", () => {
+  const make = (url: string) => () =>
+    createBackOffice(app.components.backOffice, {
+      name: "Acme Back Office",
+      url,
+      getUser: () => null,
+    });
+  // As when an environment variable isn't set.
+  expect(make(`${undefined}/backoffice`)).toThrow("undefined/backoffice");
+  expect(make("/backoffice")).toThrow();
+  expect(make("http://localhost:5173")).not.toThrow();
 });
 
 describe("me and join", () => {
