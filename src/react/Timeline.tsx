@@ -6,14 +6,18 @@ import {
   type Person,
   type TimelineEntry,
 } from "../shared.js";
+import { FilePicker, UploadList } from "./AddFiles.js";
 import { STATUS_NAMES } from "./columns.js";
 import { useStaff } from "./context.js";
 import { useDraft } from "./drafts.js";
 import { EditButton, FormActions } from "./editing.js";
 import { MarkdownField } from "./fields.js";
+import { FileBox } from "./FileBox.js";
+import { pastedFiles, useFileDrop } from "./drops.js";
 import { useFocusNext } from "./focus.js";
 import { Markdown } from "./Markdown.js";
 import { useEditing, useSubmit } from "./forms.js";
+import { Link } from "./router.js";
 import {
   Avatar,
   Button,
@@ -22,7 +26,9 @@ import {
   Loading,
   Moment,
   TimeAgo,
+  ViaAgent,
 } from "./ui.js";
+import { useUploads } from "./uploads.js";
 
 /** Comments and changes in the order they happened, then a box to reply. */
 export function Timeline({ taskId }: { taskId: string }) {
@@ -85,11 +91,7 @@ function When({ entry }: { entry: TimelineEntry }) {
   return (
     <span className="bo-when">
       <TimeAgo at={entry.at} />
-      {entry.via === "mcp" && (
-        <span className="bo-via" title="Done by this person’s AI agent">
-          via MCP
-        </span>
-      )}
+      {entry.via === "mcp" && <ViaAgent />}
       {entry.fromSchedule && <span className="bo-via">from its schedule</span>}
     </span>
   );
@@ -170,38 +172,39 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
     case "file_added":
       return (
         <>
-          added the file <q>{change.file.name}</q>
+          added the file <FileName file={change.file} />
         </>
       );
     case "file_removed":
       return (
         <>
-          took the file <q>{change.file.name}</q> off this task
+          took the file <FileName file={change.file} /> off this task
         </>
       );
     case "file_deleted":
       return (
         <>
-          deleted the file <q>{change.file.name}</q>
+          deleted the file <FileName file={change.file} />
         </>
       );
     case "file_renamed":
       return (
         <>
-          renamed the file <q>{change.from}</q> to <q>{change.file.name}</q>
+          renamed the file <q>{change.from}</q> to{" "}
+          <FileName file={change.file} />
         </>
       );
     case "version_added":
       return (
         <>
-          added version {change.version} of <q>{change.file.name}</q>
+          added version {change.version} of <FileName file={change.file} />
         </>
       );
     case "approval_requested":
       return (
         <>
           asked for approval of version {change.version} of{" "}
-          <q>{change.file.name}</q>
+          <FileName file={change.file} />
           {change.nextStep !== null && (
             <>
               . Next step: <q>{change.nextStep}</q>
@@ -213,16 +216,22 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
       return (
         <>
           {APPROVAL_ENDS[change.reason]} version {change.version} of{" "}
-          <q>{change.file.name}</q>
+          <FileName file={change.file} />
         </>
       );
     case "approved":
       return (
         <>
-          approved version {change.version} of <q>{change.file.name}</q>
+          approved version {change.version} of <FileName file={change.file} />
         </>
       );
   }
+}
+
+/** As it was called then. It links to the file while there is one. */
+function FileName({ file }: { file: { id: string | null; name: string } }) {
+  if (file.id === null) return <q>{file.name}</q>;
+  return <Link to={`/library/${file.id}`}>{file.name}</Link>;
 }
 
 function labelList(labels: string[]) {
@@ -290,7 +299,18 @@ function CommentEntry(props: {
             onDone={() => setIsEditing(false)}
           />
         ) : (
-          <Markdown text={comment.body} />
+          comment.body.trim() && <Markdown text={comment.body} />
+        )}
+        {comment.files.length > 0 && (
+          <ul className="bo-file-list" aria-label="Files in this comment">
+            {comment.files.map((file) => (
+              <FileBox
+                key={file.id}
+                file={file}
+                startsOpen={file.version.type === "image"}
+              />
+            ))}
+          </ul>
         )}
       </div>
       {isDeleting && (
@@ -309,6 +329,7 @@ function CommentEntry(props: {
           onClose={() => setIsDeleting(false)}
         >
           The text can’t be brought back.
+          {comment.files.length > 0 && " Its files stay on the task."}
         </ConfirmDialog>
       )}
     </li>
@@ -360,34 +381,57 @@ function NewComment({ taskId }: { taskId: string }) {
   const { pending, error, submit } = useSubmit();
   const draft = useDraft(`comment ${taskId}`, "");
   const body = draft.value;
+  const uploads = useUploads(`comment ${taskId}`);
+  const { isOver, dropProps } = useFileDrop(uploads.add);
+  const ready = uploads.list.flatMap(({ uploadId }) => uploadId ?? []);
+  const isWaiting = ready.length < uploads.list.length;
+  const isEmpty = !body.trim() && uploads.list.length === 0;
   const id = useId();
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!body.trim()) return;
-    if (await submit(() => add({ taskId, body }))) {
+    // Also reached with Ctrl and Enter.
+    if (isEmpty || isWaiting) return;
+    if (await submit(() => add({ taskId, body, uploadIds: ready }))) {
       draft.discard(body);
+      for (const upload of uploads.list) uploads.remove(upload);
       announce("Comment added.");
     }
   }
 
   return (
-    <form className="bo-form" onSubmit={(event) => void onSubmit(event)}>
+    <form
+      className="bo-form bo-drop"
+      data-drop={isOver || undefined}
+      onSubmit={(event) => void onSubmit(event)}
+      onPaste={(event) => {
+        const files = pastedFiles(event.clipboardData);
+        if (files.length === 0) return;
+        event.preventDefault();
+        uploads.add(files);
+      }}
+      {...dropProps}
+    >
       <MarkdownField
         id={id}
         label="Add a comment"
         value={body}
         onChange={draft.change}
       />
+      <UploadList uploads={uploads} />
       <ErrorNote>{error}</ErrorNote>
       <div className="bo-actions">
         <Button
           type="submit"
           className="bo-button bo-button-primary"
-          inactive={pending || !body.trim()}
+          inactive={pending || isEmpty || isWaiting}
         >
           {pending ? "Adding…" : "Comment"}
         </Button>
+        <FilePicker multiple onPick={uploads.add}>
+          Attach files
+        </FilePicker>
+        {isOver && <p className="bo-hint">Drop to add to your comment</p>}
       </div>
     </form>
   );

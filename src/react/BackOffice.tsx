@@ -7,6 +7,9 @@ import { Board } from "./Board.js";
 import { Calendar } from "./Calendar.js";
 import { ConnectionNote } from "./ConnectionNote.js";
 import { StaffContext, useDocumentTitle } from "./context.js";
+import { ignoreDroppedFiles } from "./drops.js";
+import { FilePage } from "./FilePage.js";
+import { Library } from "./Library.js";
 import { NewTask } from "./NewTask.js";
 import { NotFound } from "./NotFound.js";
 import { Link, RouterProvider } from "./router.js";
@@ -42,7 +45,7 @@ export function BackOffice(props: BackOfficeProps) {
     <div className="back-office" data-theme={props.theme}>
       {/* Apart from the element above, which takes its width from this one
           and can't do that while it is also a size container. */}
-      <div className="bo-root">
+      <div className="bo-root" {...ignoreDroppedFiles}>
         <RouterProvider basePath={props.basePath} fallback={<Loading />}>
           <ConnectionNote />
           <ErrorBoundary>
@@ -169,6 +172,9 @@ function Shell({ api, me }: { api: BackOfficeApi; me: StaffMember }) {
           >
             Schedules
           </NavLink>
+          <NavLink to="/library" pages={["library", "file"]}>
+            Library
+          </NavLink>
           <NavLink to="/staff" pages={["staff"]}>
             Staff
           </NavLink>
@@ -236,6 +242,10 @@ function Page({ route }: { route: Route }) {
       return <NewTask key="schedule" repeats />;
     case "schedule":
       return <SchedulePage id={route.id} />;
+    case "library":
+      return <Library />;
+    case "file":
+      return <FilePage id={route.id} />;
     case "staff":
       return <Staff />;
     case "settings":

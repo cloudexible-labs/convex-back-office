@@ -28,6 +28,11 @@ test.each(["/backoffice", ""])("finds each page under %o", (base) => {
     page: "schedule",
     id: "jh71",
   });
+  expect(parseRoute(base, `${base}/library`)).toEqual({ page: "library" });
+  expect(parseRoute(base, `${base}/library/kh72`)).toEqual({
+    page: "file",
+    id: "kh72",
+  });
 });
 
 test.each([
@@ -38,6 +43,7 @@ test.each([
   "/backoffice/tasks/12abc",
   "/backoffice/tasks/12/edit",
   "/backoffice/schedules/a/b",
+  "/backoffice/library/a/b",
 ])("%s is not a page", (path) => {
   expect(parseRoute("/backoffice", path)).toEqual({ page: "not_found" });
 });

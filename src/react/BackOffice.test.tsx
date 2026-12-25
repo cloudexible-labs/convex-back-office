@@ -14,6 +14,7 @@ import {
   STATUSES,
   type BoardColumn,
   type Calendar,
+  type LibraryFile,
   type Me,
   type Schedule,
   type StaffMember,
@@ -32,6 +33,8 @@ const server = vi.hoisted(() => ({
 
 vi.mock("convex/react", () => {
   const nameOf = (ref: any) => getFunctionName(ref).split(":")[1];
+  // The same one every time, like the real one.
+  const actions = new Map<string, (args: unknown) => Promise<unknown>>();
   return {
     useConvex: () => ({ prewarmQuery: () => {} }),
     useConvexAuth: () => {
@@ -51,6 +54,13 @@ vi.mock("convex/react", () => {
       status: "Exhausted",
       loadMore: () => {},
     }),
+    useAction: (ref: unknown) => {
+      const name = nameOf(ref);
+      const action =
+        actions.get(name) ?? ((args: unknown) => server.mutate(name, args));
+      actions.set(name, action);
+      return action;
+    },
     useMutation: (ref: unknown) => {
       const call = (args: unknown) => server.mutate(nameOf(ref), args);
       return Object.assign(call, { withOptimisticUpdate: () => call });
@@ -78,6 +88,7 @@ const task: Task = {
   scheduleId: null,
   createdAt: 0,
   archivedAt: null,
+  awaitsApproval: false,
   description: "Twelve of them.",
   awaitingApproval: null,
   createdBy: person,
@@ -87,6 +98,35 @@ const board: BoardColumn[] = STATUSES.map((status) => ({
   hasMore: false,
   tasks: status === "open" ? [task] : [],
 }));
+const letter: LibraryFile = {
+  id: "f1",
+  name: "letter.html",
+  task: { id: "t1", number: 7, title: "Order badges" },
+  commentId: null,
+  createdBy: person,
+  createdAt: 0,
+  canDelete: false,
+  approvedVersion: null,
+  version: {
+    id: "v2",
+    number: 2,
+    fileName: "letter.html",
+    type: "html",
+    size: 14,
+    createdBy: person,
+    via: "mcp",
+    createdAt: 0,
+    approval: {
+      id: "a1",
+      nextStep: "I'll send it",
+      requestedBy: person,
+      via: "mcp",
+      requestedAt: 0,
+      approvedBy: null,
+      approvedAt: null,
+    },
+  },
+};
 const schedule: Schedule = {
   id: "sch1",
   title: "Order badges",
@@ -244,6 +284,7 @@ test("a comment that can't be saved keeps its text", async () => {
   expect(server.mutate).toHaveBeenLastCalledWith("addComment", {
     taskId: "t1",
     body: "Fourteen now",
+    uploadIds: [],
   });
 });
 
@@ -956,5 +997,181 @@ test("only owners can change the time zone", async () => {
     expect(server.mutate).toHaveBeenCalledWith("setTimeZone", {
       timeZone: "America/New_York",
     }),
+  );
+});
+
+/** What `readFile` answers, and null for everything else. */
+const answerWith = (content: string, type = "html") =>
+  server.mutate.mockImplementation(async (name) =>
+    name === "readFile"
+      ? {
+          fileName: "letter.html",
+          type,
+          contentType: "text/plain; charset=utf-8",
+          content: new TextEncoder().encode(content).buffer,
+        }
+      : null,
+  );
+
+test("a version is approved only once it can be seen, and just that one", async () => {
+  server.queries.getTask = {
+    ...task,
+    status: "needs_you",
+    awaitingApproval: letter,
+  };
+  let arrive = (_file: unknown) => {};
+  server.mutate.mockReturnValueOnce(
+    new Promise((resolve) => (arrive = resolve)),
+  );
+  const { container } = show("/backoffice/tasks/7");
+  screen.getByText("Next step once it is approved:", { exact: false });
+  // It says where the task goes, which is here because of the next step.
+  const approve = "Approve version 2 and move to In progress";
+  press(approve);
+  expect(server.mutate).toHaveBeenCalledTimes(1);
+
+  await act(async () =>
+    arrive({
+      fileName: "letter.html",
+      type: "html",
+      contentType: "text/plain; charset=utf-8",
+      content: new TextEncoder().encode("<h1>Hello</h1>").buffer,
+    }),
+  );
+  const frame = container.querySelector("iframe")!;
+  expect(frame.getAttribute("sandbox")).not.toMatch(
+    /scripts|same-origin|forms|navigation/,
+  );
+  expect(frame.getAttribute("srcdoc")).toContain("Content-Security-Policy");
+  press(approve);
+  expect(server.mutate).toHaveBeenLastCalledWith("approveVersion", {
+    approvalId: "a1",
+    versionId: "v2",
+  });
+});
+
+test("without a next step, approving says it finishes the task", async () => {
+  const { version } = letter;
+  server.queries.getTask = {
+    ...task,
+    status: "needs_you",
+    awaitingApproval: {
+      ...letter,
+      version: {
+        ...version,
+        approval: { ...version.approval!, nextStep: null },
+      },
+    },
+  };
+  answerWith("Hello");
+  show("/backoffice/tasks/7");
+  await screen.findByTitle("letter.html, version 2");
+  screen.getByRole("button", { name: "Approve version 2 and move to Done" });
+});
+
+test("a newer version can't be taken for the approved one", async () => {
+  const { version } = letter;
+  const approval = {
+    ...version.approval!,
+    approvedBy: person,
+    approvedAt: 0,
+  };
+  const newer = { ...version, approval: null };
+  const older = { ...version, id: "v1", number: 1, approval };
+  server.queries.listFiles = [
+    { ...letter, approvedVersion: 1, version: newer },
+  ];
+  server.queries.listFileVersions = [newer, older];
+  answerWith("Hello");
+  show("/backoffice/tasks/7");
+  screen.getByText("Version 2 not approved");
+  screen.getByText(/Nobody has approved version 2/);
+  screen.getByRole("button", { name: "Ask for approval" });
+  press("Show version 1");
+  await screen.findByTitle("letter.html, version 1");
+  screen.getByText(/approved version 1/);
+  // Only the latest can be asked about.
+  expect(screen.queryByRole("button", { name: "Ask for approval" })).toBeNull();
+});
+
+test("a file that fails to load can be loaded again", async () => {
+  server.queries.listFiles = [
+    { ...letter, version: { ...letter.version, approval: null } },
+  ];
+  server.mutate.mockRejectedValueOnce(new Error("Connection lost"));
+  show("/backoffice/tasks/7");
+  const again = await screen.findByRole("button", { name: "Load it again" });
+  answerWith("Hello");
+  fireEvent.click(again);
+  await screen.findByTitle("letter.html, version 2");
+});
+
+test("a file that doesn't get through can be sent again with the comment", async () => {
+  let isOnline = false;
+  vi.stubGlobal(
+    "XMLHttpRequest",
+    class {
+      upload = {};
+      status = 200;
+      responseText = '{"storageId":"s1"}';
+      onload = () => {};
+      onerror = () => {};
+      onloadend = () => {};
+      open() {}
+      setRequestHeader() {}
+      send() {
+        setTimeout(() => {
+          if (isOnline) this.onload();
+          else this.onerror();
+          this.onloadend();
+        });
+      }
+    },
+  );
+  server.mutate.mockImplementation(async (name) =>
+    name === "startUpload"
+      ? { uploadId: "u1", url: "https://example.com", contentType: "x/y" }
+      : null,
+  );
+  const { container } = show("/backoffice/tasks/7");
+  const picker = container.querySelector(".bo-activity input[type=file]")!;
+  fireEvent.change(picker, {
+    target: { files: [new File(["Hi"], "note.txt")] },
+  });
+  await screen.findByText(/didn’t get through/);
+  // Not without the file, which would then be missing.
+  type("Add a comment", "See the file");
+  press("Comment");
+  expect(server.mutate).not.toHaveBeenCalledWith(
+    "addComment",
+    expect.anything(),
+  );
+  isOnline = true;
+  press("Try again with note.txt");
+  await screen.findByText("2 bytes, ready");
+  press("Comment");
+  await waitFor(() => expect(screen.queryByText("note.txt")).toBeNull());
+  expect(server.mutate).toHaveBeenCalledWith("finishUpload", {
+    uploadId: "u1",
+    storageId: "s1",
+    fileName: "note.txt",
+  });
+  expect(server.mutate).toHaveBeenLastCalledWith("addComment", {
+    taskId: "t1",
+    body: "See the file",
+    uploadIds: ["u1"],
+  });
+});
+
+test("the library finds files by name and type", async () => {
+  server.queries.listFiles = [letter];
+  show("/backoffice/library?type=html");
+  screen.getByRole("link", { name: "letter.html" });
+  screen.getByText("Waiting for approval");
+  screen.getByRole("link", { name: "#7 Order badges" });
+  expect(screen.getByLabelText<HTMLSelectElement>("Type").value).toBe("html");
+  type("Name", "let");
+  await waitFor(() =>
+    expect(window.location.search).toBe("?type=html&name=let"),
   );
 });

@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from "convex/react";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { toInstant, toLocal } from "../recurrence.js";
 import type { Task } from "../shared.js";
+import { ApprovalBox } from "./ApprovalBox.js";
 import { STATUS_NAMES, changeLabels } from "./columns.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { useDraft } from "./drafts.js";
@@ -13,6 +14,8 @@ import {
   MarkdownField,
   StatusSelect,
 } from "./fields.js";
+import { FileTaskContext } from "./fileData.js";
+import { useFileDrop, usePaste } from "./drops.js";
 import { useFocusNext } from "./focus.js";
 import { Markdown } from "./Markdown.js";
 import { NotFound } from "./NotFound.js";
@@ -20,6 +23,7 @@ import { useEditing, useSavedValue, useSaves, useSubmit } from "./forms.js";
 import { Repeats } from "./Repeats.js";
 import { Link } from "./router.js";
 import { StartFields, ZoneHint } from "./StartFields.js";
+import { TaskFiles } from "./TaskFiles.js";
 import { Timeline } from "./Timeline.js";
 import {
   Button,
@@ -32,6 +36,7 @@ import {
   TaskState,
   TimeAgo,
 } from "./ui.js";
+import { useUploads } from "./uploads.js";
 
 export function TaskPage({ number }: { number: number }) {
   const { api } = useStaff();
@@ -95,24 +100,54 @@ function TakenBack({ task }: { task: Task }) {
 }
 
 function LoadedTask({ task }: { task: Task }) {
+  const { api, announce } = useStaff();
   const container = useRef<HTMLElement>(null);
   const focusNext = useFocusNext(container);
+  const addFile = useMutation(api.addFile);
+  const uploads = useUploads(`task ${task.id}`, async (uploadId, file) => {
+    await addFile({ uploadId, taskId: task.id });
+    announce(`Added ${file.name} to #${task.number}.`);
+  });
+  const { isOver, dropProps } = useFileDrop(uploads.add);
+  usePaste(container, uploads.add);
+  const surroundings = useMemo(
+    () => ({ task, onAsk: () => focusNext(".bo-approval h2", "h1") }),
+    [task, focusNext],
+  );
+  const waiting = task.awaitingApproval;
   useDocumentTitle(`#${task.number} ${task.title}`);
   // The buttons to archive and to restore both go away once pressed.
   const focusTitle = () => focusNext("h1");
   return (
-    <article ref={container} className="bo-task">
+    <article
+      ref={container}
+      className="bo-task bo-drop"
+      data-drop={isOver || undefined}
+      {...dropProps}
+    >
       <Title task={task} />
       {task.archivedAt !== null && (
         <ArchivedNote task={task} onRestore={focusTitle} />
       )}
       <div className="bo-task-body">
+        {waiting && (
+          <ApprovalBox
+            key={waiting.version.approval?.id}
+            task={task}
+            file={waiting}
+            onAnswer={() => focusNext(`[data-file="${waiting.id}"] button`)}
+          />
+        )}
         <Details task={task} onArchive={focusTitle} />
-        <div className="bo-task-main">
-          <Description task={task} />
-          <Timeline taskId={task.id} />
-        </div>
+        <FileTaskContext.Provider value={surroundings}>
+          <div className="bo-task-main">
+            <Description task={task} />
+            <TaskFiles task={task} uploads={uploads} />
+            <Timeline taskId={task.id} />
+          </div>
+        </FileTaskContext.Provider>
       </div>
+      {isOver && <p className="bo-floating">Drop to add to this task</p>}
     </article>
   );
 }

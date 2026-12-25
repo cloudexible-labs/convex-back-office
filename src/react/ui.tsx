@@ -167,6 +167,8 @@ export class ErrorBoundary extends Component<
  */
 export function Dialog(props: {
   title: string;
+  /** Takes the whole window, with a button to close it. */
+  isFull?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -181,14 +183,21 @@ export function Dialog(props: {
   return (
     <dialog
       ref={ref}
-      className="bo-dialog"
+      className={props.isFull ? "bo-dialog bo-dialog-full" : "bo-dialog"}
       aria-labelledby={titleId}
       // Skipped when it is open again, as in React's strict mode.
       onClose={() => !ref.current?.open && props.onClose()}
     >
-      <h2 id={titleId} className="bo-dialog-title">
-        {props.title}
-      </h2>
+      <div className="bo-dialog-head">
+        <h2 id={titleId} className="bo-dialog-title">
+          {props.title}
+        </h2>
+        {props.isFull && (
+          <button type="button" className="bo-button" onClick={props.onClose}>
+            Close
+          </button>
+        )}
+      </div>
       {props.children}
     </dialog>
   );
@@ -292,6 +301,15 @@ export function TimeAgo({ at }: { at: number }) {
     >
       {timeAgo(at, now, timeZone)}
     </time>
+  );
+}
+
+/** Marks what someone did through their AI agent. */
+export function ViaAgent() {
+  return (
+    <span className="bo-via" title="Done by this person’s AI agent">
+      via MCP
+    </span>
   );
 }
 
