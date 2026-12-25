@@ -245,8 +245,16 @@ The calendar's address has what it shows, so
 
 ## Files and approvals
 
-`<BackOffice />` does all of this for you. In your own code, adding a file takes
-three steps, because the content goes straight to Convex:
+Files are added on a task, in a comment or in the library, with a button, by
+dropping them or by pasting them. Cards on the board say when a task waits for
+an approval.
+
+If your app has a content security policy, it needs `blob:` in `img-src` to show
+pictures. HTML files are shown in a frame that your policy applies to as well,
+so without `'unsafe-inline'` in `style-src` they lose their looks.
+
+`<BackOffice />` does the work. In your own code, adding a file takes three
+steps, because the content goes straight to Convex:
 
 ```ts
 const { uploadId, url, contentType } = await startUpload({});
@@ -282,7 +290,8 @@ Office never gives those out. It returns the bytes instead.
 **Showing a file yourself.** The `contentType` from `readFile` is safe for a
 `Blob`: a picture's own type, plain text for all text, or a download. Never make
 a `Blob` with the type `text/html`, as that runs as a page of your app. Show
-HTML with `srcdoc` in an `<iframe sandbox="">`.
+HTML with `srcdoc` in an `<iframe sandbox="">`. That alone still lets it load
+things from other sites, and so tell them that someone opened it.
 
 **From a server,** such as one for people's agents, call the component's own
 functions with an `actor` of `{ userId, via: "mcp" }`. It works for everything

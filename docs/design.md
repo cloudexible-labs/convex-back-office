@@ -66,9 +66,9 @@ Back Office keeps its own staff list. The product's users table is not touched.
 - Every task has a start time. It is "now" unless someone picks a later one.
 - The Open column is in start order, soonest first, so what is next is on top.
   The other columns keep the order people drag them into. Tasks that start more
-  than a week from now are folded away at the bottom of Open. So a task that is
-  moved to Open goes where its start time says, and to move one within Open is
-  to change its start time.
+  than a week from now are folded away at the bottom of Open, under a button
+  that says how many there are. So a task that is moved to Open goes where its
+  start time says, and to move one within Open is to change its start time.
 - An open task is **Scheduled** before its start time, **Ready** once it comes,
   and **Overdue** a full day after that. Nothing is overdue once it is started.
 - Back Office has one time zone, set by an owner, so "Monday at 9:00" means the
@@ -145,7 +145,15 @@ by while the one before them was still open.
   library lists all of them, newest first, by name, type and task.
 - HTML, Markdown, text and images show on the task page. Other files download.
 - HTML is shown in a sandboxed frame with no scripts, no forms and no access to
-  the app. Pictures from other sites load only when someone asks for them.
+  the app. Pictures from other sites load only when someone asks for them, and
+  nothing else ever does. Links open in a new tab. The page stays white in the
+  dark theme, because that is how it was made.
+- A task page opens the two newest files by itself. The rest are one line each,
+  and so are files that are on the page already, in a comment or to be approved.
+- When a version isn't approved but an older one is, that is said wherever the
+  file is shown.
+- An upload goes on while the person looks at another page, and one that fails
+  can be tried again.
 - Whoever added a file, or an owner, can delete it, with all its versions. An
   approved version cannot be deleted, so then the file stays.
 - A file is on one task at most. Anyone on staff can add versions, rename it,
@@ -179,6 +187,8 @@ by while the one before them was still open.
   move it out by hand, also to Done, ends the request without an approval. So an
   archived task never has one, and nothing on a finished task can be asked about
   until it is moved out of Done.
+- The button to approve says which version it is for and where the task goes. It
+  waits until that version is on the screen.
 - Approving says which request and which version the person saw. A request never
   changes, so with anything else on their screen nothing is approved. Approving
   the same thing twice does nothing the second time.
