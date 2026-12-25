@@ -1,15 +1,19 @@
 import { useMutation, useQuery } from "convex/react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import type { Role, StaffMember } from "../shared.js";
 import { useDocumentTitle, useStaff } from "./context.js";
-import { Field } from "./fields.js";
+import { Field, Select } from "./fields.js";
+import { useFocusNext } from "./focus.js";
 import { useSavedValue, useSubmit } from "./forms.js";
+import { expectNewPage } from "./routes.js";
 import {
   Avatar,
+  Button,
   ConfirmDialog,
   ErrorNote,
   Loading,
   PageHeading,
+  SaveNote,
 } from "./ui.js";
 
 const ROLE_NAMES: Record<Role, string> = { owner: "Owner", member: "Member" };
@@ -18,9 +22,11 @@ export function Staff() {
   const { api, me } = useStaff();
   const staff = useQuery(api.listStaff, {});
   const isOwner = me.role === "owner";
+  const container = useRef<HTMLDivElement>(null);
+  const focusNext = useFocusNext(container);
   useDocumentTitle("Staff");
   return (
-    <div className="bo-page">
+    <div ref={container} className="bo-page">
       <PageHeading>Staff</PageHeading>
       <p className="bo-muted">
         Everyone here can see and change every task.{" "}
@@ -33,9 +39,20 @@ export function Staff() {
         <Loading />
       ) : (
         <ul className="bo-rows">
-          {staff.map((member) => (
-            <StaffRow key={member.id} member={member} canManage={isOwner} />
-          ))}
+          {staff.map((member, index) => {
+            const near = staff[index + 1] ?? staff[index - 1];
+            return (
+              <StaffRow
+                key={member.id}
+                member={member}
+                canManage={isOwner}
+                onRemove={() =>
+                  focusNext(`[data-staff="${near?.id}"] button`, "h1")
+                }
+                onStepDown={() => focusNext("h1")}
+              />
+            );
+          })}
         </ul>
       )}
     </div>
@@ -77,13 +94,13 @@ function AddStaff() {
       <Field id={`${id}-role`} label="Role">
         <RoleSelect id={`${id}-role`} value={role} onChange={setRole} />
       </Field>
-      <button
+      <Button
         type="submit"
         className="bo-button bo-button-primary"
-        disabled={pending}
+        inactive={pending}
       >
         {pending ? "Adding…" : "Add"}
-      </button>
+      </Button>
       <ErrorNote>{error}</ErrorNote>
       <p className="bo-hint" role="status">
         {added
@@ -98,23 +115,23 @@ function RoleSelect(props: {
   id?: string;
   label?: string;
   value: Role;
+  saves?: boolean;
   onChange: (role: Role) => void;
 }) {
   return (
-    <select
-      id={props.id}
-      className="bo-input"
-      aria-label={props.label}
-      value={props.value}
-      onChange={(event) => props.onChange(event.target.value as Role)}
-    >
+    <Select {...props} onChange={(value) => props.onChange(value as Role)}>
       <option value="member">{ROLE_NAMES.member}</option>
       <option value="owner">{ROLE_NAMES.owner}</option>
-    </select>
+    </Select>
   );
 }
 
-function StaffRow(props: { member: StaffMember; canManage: boolean }) {
+function StaffRow(props: {
+  member: StaffMember;
+  canManage: boolean;
+  onRemove: () => void;
+  onStepDown: () => void;
+}) {
   const { member, canManage } = props;
   const { api, me, announce } = useStaff();
   const setRole = useMutation(api.setStaffRole);
@@ -124,30 +141,38 @@ function StaffRow(props: { member: StaffMember; canManage: boolean }) {
   );
   const removing = useSubmit();
   const [isRemoving, setIsRemoving] = useState(false);
+  const [isSteppingDown, setIsSteppingDown] = useState(false);
+  const isMe = member.id === me.id;
   const isInvited = member.status === "invited";
   const name = member.name || member.email;
 
   return (
-    <li className="bo-row bo-staff-row">
+    <li className="bo-row bo-staff-row" data-staff={member.id}>
       <Avatar name={name} image={member.image} />
       <div className="bo-row-main">
         <span className="bo-row-title">
           {name}
-          {member.id === me.id && " (you)"}
+          {isMe && " (you)"}
         </span>
         <div className="bo-row-meta">
           {name !== member.email && <span>{member.email}</span>}
           {isInvited && <span>Invited, hasn’t joined yet</span>}
         </div>
-        <ErrorNote>{role.error}</ErrorNote>
+        {!isSteppingDown && <SaveNote {...role} />}
       </div>
       {canManage ? (
         <>
-          <RoleSelect
-            label={`Role of ${name}`}
-            value={role.value}
-            onChange={(value) => void role.change(value)}
-          />
+          <div className="bo-role">
+            <RoleSelect
+              label={`Role of ${name}`}
+              value={role.value}
+              saves
+              onChange={(value) => {
+                if (isMe) setIsSteppingDown(true);
+                else void role.change(value);
+              }}
+            />
+          </div>
           <button
             type="button"
             className="bo-button"
@@ -165,26 +190,46 @@ function StaffRow(props: { member: StaffMember; canManage: boolean }) {
           title={
             isInvited
               ? "Withdraw this invitation?"
-              : member.id === me.id
+              : isMe
                 ? "Remove yourself?"
                 : `Remove ${name}?`
           }
           action={isInvited ? "Withdraw" : "Remove"}
           pending={removing.pending}
           error={removing.error}
-          onConfirm={() =>
+          onConfirm={() => {
+            if (isMe) expectNewPage();
+            else props.onRemove();
             void removing.submit(async () => {
               await remove({ staffId: member.id });
               announce(`Removed ${name}.`);
-            })
-          }
+            });
+          }}
           onClose={() => setIsRemoving(false)}
         >
           {isInvited
             ? `${name} won’t be able to join.`
-            : `${
-                member.id === me.id ? "You lose" : "They lose"
-              } access at once. Their comments stay, and so do the tasks assigned to them.`}
+            : isMe
+              ? "You lose access at once. Your comments stay, and so do the tasks assigned to you."
+              : "They lose access at once. Their comments stay, and so do the tasks assigned to them."}
+        </ConfirmDialog>
+      )}
+      {isSteppingDown && (
+        <ConfirmDialog
+          title="Stop being an owner?"
+          action="Become a member"
+          pending={role.pending}
+          error={role.error}
+          onConfirm={() => {
+            props.onStepDown();
+            void role.change("member").then((worked) => {
+              if (worked) setIsSteppingDown(false);
+            });
+          }}
+          onClose={() => setIsSteppingDown(false)}
+        >
+          You’ll no longer be able to add or remove people, and only another
+          owner can make you one again.
         </ConfirmDialog>
       )}
     </li>

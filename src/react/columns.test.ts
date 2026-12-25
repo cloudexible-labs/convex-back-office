@@ -43,6 +43,8 @@ test("moving a card shows where it will end up", () => {
   expect(top[1].tasks[0].status).toBe("done");
   const below = { taskId: "a", status: "open" as const, afterTaskId: "b" };
   expect(ids(moveCard(board, below))).toEqual(["bac", "d"]);
+  const unloaded = { taskId: "d", status: "open" as const, afterTaskId: "z" };
+  expect(ids(moveCard(board, unloaded))).toEqual(["abcd", ""]);
   // A card further down than the board loads is left to the server.
   expect(moveCard(board, { taskId: "z", status: "done" })).toBe(board);
   expect(ids(board)).toEqual(["abc", "d"]);

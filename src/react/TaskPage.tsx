@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from "convex/react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import type { Task } from "../shared.js";
-import { STATUS_NAMES } from "./columns.js";
+import { STATUS_NAMES, changeLabels } from "./columns.js";
 import { useDocumentTitle, useStaff } from "./context.js";
-import { EditButton, FormActions } from "./editing.js";
+import { useDraft } from "./drafts.js";
+import { ChangedMeanwhile, EditButton, FormActions } from "./editing.js";
 import {
   AssigneeSelect,
   Field,
@@ -11,11 +12,19 @@ import {
   MarkdownField,
   StatusSelect,
 } from "./fields.js";
+import { useFocusNext } from "./focus.js";
 import { Markdown } from "./Markdown.js";
 import { NotFound } from "./NotFound.js";
-import { useEditing, useSavedValue, useSubmit } from "./forms.js";
+import { useEditing, useSavedValue, useSaves, useSubmit } from "./forms.js";
 import { Timeline } from "./Timeline.js";
-import { ErrorNote, Loading, PageHeading, TimeAgo } from "./ui.js";
+import {
+  Button,
+  ErrorNote,
+  Loading,
+  PageHeading,
+  SaveNote,
+  TimeAgo,
+} from "./ui.js";
 
 export function TaskPage({ number }: { number: number }) {
   const { api } = useStaff();
@@ -32,13 +41,19 @@ export function TaskPage({ number }: { number: number }) {
 }
 
 function LoadedTask({ task }: { task: Task }) {
+  const container = useRef<HTMLElement>(null);
+  const focusNext = useFocusNext(container);
   useDocumentTitle(`#${task.number} ${task.title}`);
+  // The buttons to archive and to restore both go away once pressed.
+  const focusTitle = () => focusNext("h1");
   return (
-    <article className="bo-task">
+    <article ref={container} className="bo-task">
       <Title task={task} />
-      {task.archivedAt !== null && <ArchivedNote task={task} />}
+      {task.archivedAt !== null && (
+        <ArchivedNote task={task} onRestore={focusTitle} />
+      )}
       <div className="bo-task-body">
-        <Details task={task} />
+        <Details task={task} onArchive={focusTitle} />
         <div className="bo-task-main">
           <Description task={task} />
           <Timeline taskId={task.id} />
@@ -72,9 +87,12 @@ function TitleForm({ task, onDone }: { task: Task; onDone: () => void }) {
   const update = useMutation(api.updateTask);
   const { pending, error, submit } = useSubmit();
   const [title, setTitle] = useState(task.title);
+  const [original] = useState(task.title);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    // Saving would undo a change that someone else made in the meantime.
+    if (title === original) return onDone();
     if (await submit(() => update({ taskId: task.id, title }))) onDone();
   }
 
@@ -92,6 +110,7 @@ function TitleForm({ task, onDone }: { task: Task; onDone: () => void }) {
         onChange={(event) => setTitle(event.target.value)}
         onKeyDown={(event) => event.key === "Escape" && onDone()}
       />
+      {task.title !== original && !pending && <ChangedMeanwhile what="title" />}
       <ErrorNote>{error}</ErrorNote>
       <FormActions pending={pending} onCancel={onDone} />
     </form>
@@ -99,9 +118,17 @@ function TitleForm({ task, onDone }: { task: Task; onDone: () => void }) {
 }
 
 function Description({ task }: { task: Task }) {
-  const { isEditing, setIsEditing, button } = useEditing();
+  const draftName = `description ${task.id}`;
+  const { isEditing, isResumed, setIsEditing, button } = useEditing(draftName);
   if (isEditing) {
-    return <DescriptionForm task={task} onDone={() => setIsEditing(false)} />;
+    return (
+      <DescriptionForm
+        task={task}
+        draftName={draftName}
+        autoFocus={!isResumed}
+        onDone={() => setIsEditing(false)}
+      />
+    );
   }
   return (
     <section className="bo-box">
@@ -124,17 +151,34 @@ function Description({ task }: { task: Task }) {
   );
 }
 
-function DescriptionForm({ task, onDone }: { task: Task; onDone: () => void }) {
+function DescriptionForm(props: {
+  task: Task;
+  draftName: string;
+  autoFocus: boolean;
+  onDone: () => void;
+}) {
+  const { task } = props;
   const { api } = useStaff();
   const update = useMutation(api.updateTask);
   const { pending, error, submit } = useSubmit();
-  const [description, setDescription] = useState(task.description);
-  const [original] = useState(task.description);
+  const draft = useDraft(props.draftName, {
+    text: task.description,
+    original: task.description,
+  });
+  const { text, original } = draft.value;
   const id = useId();
+
+  function close() {
+    draft.discard();
+    props.onDone();
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (await submit(() => update({ taskId: task.id, description }))) onDone();
+    // Saving would undo a change that someone else made in the meantime.
+    if (text === original) return close();
+    const change = { taskId: task.id, description: text };
+    if (await submit(() => update(change))) close();
   }
 
   return (
@@ -143,29 +187,35 @@ function DescriptionForm({ task, onDone }: { task: Task; onDone: () => void }) {
         id={id}
         label="Description"
         rows={12}
-        value={description}
-        autoFocus
-        onChange={setDescription}
+        value={text}
+        autoFocus={props.autoFocus}
+        onChange={(next) => draft.change({ text: next, original })}
       />
       {task.description !== original && !pending && (
-        <p className="bo-warning" role="status">
-          Someone changed the description while you were editing. Saving
-          replaces their version with yours.
-        </p>
+        <ChangedMeanwhile what="description" />
       )}
       <ErrorNote>{error}</ErrorNote>
-      <FormActions pending={pending} onCancel={onDone} />
+      <FormActions pending={pending} onCancel={close} />
     </form>
   );
 }
 
 /** Each field saves as soon as it changes. */
-function Details({ task }: { task: Task }) {
+function Details(props: { task: Task; onArchive: () => void }) {
+  const { task } = props;
   const { api, announce } = useStaff();
   const id = useId();
   const taskId = task.id;
   const move = useMutation(api.moveTask);
-  const update = useMutation(api.updateTask);
+  const update = useMutation(api.updateTask).withOptimisticUpdate(
+    (store, { addLabels: add = [], removeLabels: remove = [] }) => {
+      const key = { number: task.number };
+      const current = store.getQuery(api.getTask, key);
+      if (!current) return;
+      const labels = changeLabels(current.labels, { add, remove });
+      store.setQuery(api.getTask, key, { ...current, labels });
+    },
+  );
   const archive = useMutation(api.archiveTask);
   const archiving = useSubmit();
   const status = useSavedValue(task.status, (value) =>
@@ -174,9 +224,7 @@ function Details({ task }: { task: Task }) {
   const assigneeId = useSavedValue(task.assignee?.id ?? null, (value) =>
     update({ taskId, assigneeId: value }),
   );
-  const labels = useSavedValue(task.labels, (value) =>
-    update({ taskId, labels: value }),
-  );
+  const labels = useSaves();
 
   return (
     <section className="bo-details" aria-label="Details">
@@ -184,43 +232,49 @@ function Details({ task }: { task: Task }) {
         <StatusSelect
           id={`${id}-status`}
           value={status.value}
+          saves
           disabled={task.archivedAt !== null}
           onChange={(value) => void status.change(value)}
         />
-        <ErrorNote>{status.error}</ErrorNote>
+        <SaveNote {...status} />
       </Field>
       <Field id={`${id}-assignee`} label="Assignee">
         <AssigneeSelect
           id={`${id}-assignee`}
           value={assigneeId.value}
           current={task.assignee}
+          saves
           onChange={(value) => void assigneeId.change(value)}
         />
-        <ErrorNote>{assigneeId.error}</ErrorNote>
+        <SaveNote {...assigneeId} />
       </Field>
       <Field id={`${id}-labels`} label="Labels">
         <LabelsField
           id={`${id}-labels`}
-          labels={labels.value}
-          onChange={labels.change}
+          labels={task.labels}
+          onChange={({ add, remove }) =>
+            labels.save(() =>
+              update({ taskId, addLabels: add, removeLabels: remove }),
+            )
+          }
         />
-        <ErrorNote>{labels.error}</ErrorNote>
+        <SaveNote {...labels} />
       </Field>
       {task.status === "done" && task.archivedAt === null && (
         <div className="bo-field">
-          <button
-            type="button"
+          <Button
             className="bo-button"
-            disabled={archiving.pending}
-            onClick={() =>
+            inactive={archiving.pending}
+            onClick={() => {
+              props.onArchive();
               void archiving.submit(async () => {
                 await archive({ taskId });
                 announce(`Archived #${task.number}.`);
-              })
-            }
+              });
+            }}
           >
             Archive
-          </button>
+          </Button>
           <ErrorNote>{archiving.error}</ErrorNote>
         </div>
       )}
@@ -228,7 +282,8 @@ function Details({ task }: { task: Task }) {
   );
 }
 
-function ArchivedNote({ task }: { task: Task }) {
+function ArchivedNote(props: { task: Task; onRestore: () => void }) {
+  const { task } = props;
   const { api, announce } = useStaff();
   const restore = useMutation(api.restoreTask);
   const { pending, error, submit } = useSubmit();
@@ -238,19 +293,19 @@ function ArchivedNote({ task }: { task: Task }) {
         Archived {task.archivedAt !== null && <TimeAgo at={task.archivedAt} />},
         so it isn’t on the board.
       </p>
-      <button
-        type="button"
+      <Button
         className="bo-button"
-        disabled={pending}
-        onClick={() =>
+        inactive={pending}
+        onClick={() => {
+          props.onRestore();
           void submit(async () => {
             await restore({ taskId: task.id });
             announce(`Restored #${task.number} to ${STATUS_NAMES.done}.`);
-          })
-        }
+          });
+        }}
       >
         Restore
-      </button>
+      </Button>
       <ErrorNote>{error}</ErrorNote>
     </div>
   );

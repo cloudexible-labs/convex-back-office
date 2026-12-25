@@ -5,11 +5,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentPropsWithoutRef,
   type ReactNode,
 } from "react";
 import type { Person, Status } from "../shared.js";
 import { STATUS_NAMES } from "./columns.js";
-import { hasNavigated } from "./routes.js";
+import { expectNewPage, hasNavigated } from "./routes.js";
 import { errorMessage } from "./forms.js";
 import { timeAgo, useNow } from "./time.js";
 
@@ -51,12 +52,60 @@ export function Notice(props: { title: string; children?: ReactNode }) {
   );
 }
 
+/**
+ * While it's inactive a button does nothing, but it keeps the keyboard focus.
+ * A `disabled` one drops it to the top of the page.
+ */
+export function Button({
+  inactive = false,
+  type = "button",
+  onClick,
+  ...props
+}: Omit<ComponentPropsWithoutRef<"button">, "disabled"> & {
+  inactive?: boolean;
+}) {
+  return (
+    <button
+      {...props}
+      type={type}
+      aria-disabled={inactive || undefined}
+      onClick={(event) => {
+        // Also stops a submit button from sending its form.
+        if (inactive) event.preventDefault();
+        else onClick?.(event);
+      }}
+    />
+  );
+}
+
 export function ErrorNote({ children }: { children: string | null }) {
   if (!children) return null;
   return (
     <p className="bo-error" role="alert">
       {children}
     </p>
+  );
+}
+
+/** Shows its content only once it has been there for a second. */
+export function Slow({ children }: { children: ReactNode }) {
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return isSlow ? children : null;
+}
+
+/** Under a field that saves by itself. */
+export function SaveNote(props: { pending: boolean; error: string | null }) {
+  if (!props.pending) return <ErrorNote>{props.error}</ErrorNote>;
+  return (
+    <Slow>
+      <p className="bo-hint" role="status">
+        Saving…
+      </p>
+    </Slow>
   );
 }
 
@@ -80,7 +129,10 @@ export class ErrorBoundary extends Component<
         <button
           type="button"
           className="bo-button"
-          onClick={() => this.setState({ error: null })}
+          onClick={() => {
+            expectNewPage();
+            this.setState({ error: null });
+          }}
         >
           Try again
         </button>
@@ -137,14 +189,13 @@ export function ConfirmDialog(props: {
       <p>{props.children}</p>
       <ErrorNote>{props.error}</ErrorNote>
       <div className="bo-actions">
-        <button
-          type="button"
+        <Button
           className="bo-button bo-button-danger"
-          disabled={props.pending}
+          inactive={props.pending}
           onClick={props.onConfirm}
         >
           {props.action}
-        </button>
+        </Button>
         <button type="button" className="bo-button" onClick={props.onClose}>
           Cancel
         </button>

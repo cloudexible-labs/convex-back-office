@@ -1,18 +1,19 @@
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { BackOfficeApi } from "../client/index.js";
 import type { Me, StaffMember } from "../shared.js";
 import { Archived } from "./Archived.js";
 import { Board } from "./Board.js";
+import { ConnectionNote } from "./ConnectionNote.js";
 import { StaffContext, useDocumentTitle } from "./context.js";
 import { NewTask } from "./NewTask.js";
 import { NotFound } from "./NotFound.js";
 import { Link, RouterProvider } from "./router.js";
-import { useRouter, type Route } from "./routes.js";
+import { expectNewPage, useRouter, type Route } from "./routes.js";
 import { Staff } from "./Staff.js";
 import { useSubmit } from "./forms.js";
 import { TaskPage } from "./TaskPage.js";
-import { ErrorBoundary, ErrorNote, Loading, Notice } from "./ui.js";
+import { Button, ErrorBoundary, ErrorNote, Loading, Notice } from "./ui.js";
 
 export type BackOfficeProps = {
   /** The functions your app exports from `createBackOffice`. */
@@ -35,20 +36,40 @@ export type BackOfficeProps = {
 export function BackOffice(props: BackOfficeProps) {
   return (
     <div className="back-office" data-theme={props.theme}>
-      <RouterProvider basePath={props.basePath} fallback={<Loading />}>
-        <ErrorBoundary>
-          <Entrance api={props.api} signIn={props.signIn} />
-        </ErrorBoundary>
-      </RouterProvider>
+      {/* Apart from the element above, which takes its width from this one
+          and can't do that while it is also a size container. */}
+      <div className="bo-root">
+        <RouterProvider basePath={props.basePath} fallback={<Loading />}>
+          <ConnectionNote />
+          <ErrorBoundary>
+            <Entrance api={props.api} signIn={props.signIn} />
+          </ErrorBoundary>
+        </RouterProvider>
+      </div>
     </div>
   );
 }
 
 function Entrance(props: { api: BackOfficeApi; signIn?: ReactNode }) {
   const me = useQuery(props.api.me, {});
-  if (!me) return <Loading />;
+  const isSigningIn = useIsSigningIn();
+  if (!me || (me.status === "signed_out" && isSigningIn)) return <Loading />;
   if (me.status === "active") return <Shell api={props.api} me={me.staff} />;
   return <Outside api={props.api} me={me} signIn={props.signIn} />;
+}
+
+/**
+ * Whether the app's sign-in library is still finding out who this is. Until
+ * then the server takes everyone for signed out.
+ */
+function useIsSigningIn() {
+  try {
+    return useConvexAuth().isLoading;
+  } catch {
+    // It throws in an app that has a plain ConvexProvider and sets the session
+    // on the client itself. There is nothing to wait for that we know of.
+    return false;
+  }
 }
 
 /** For everyone who can't come in, or not yet. */
@@ -66,7 +87,8 @@ function Outside(props: {
     return (
       <Notice title="Sign in to continue">
         <p>The Back Office is for staff only.</p>
-        {props.signIn}
+        {/* The app's own, so our styles leave it alone. */}
+        <div className="bo-host">{props.signIn}</div>
       </Notice>
     );
   }
@@ -78,14 +100,16 @@ function Outside(props: {
           {me.role === "owner" ? "an owner" : "a member"}, with {me.email}.
         </p>
         <ErrorNote>{error}</ErrorNote>
-        <button
-          type="button"
+        <Button
           className="bo-button bo-button-primary"
-          disabled={pending}
-          onClick={() => void submit(() => join({}))}
+          inactive={pending}
+          onClick={() => {
+            expectNewPage();
+            void submit(() => join({}));
+          }}
         >
           {pending ? "Joining…" : "Join"}
-        </button>
+        </Button>
       </Notice>
     );
   }

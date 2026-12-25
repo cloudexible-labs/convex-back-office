@@ -1,4 +1,5 @@
 import { forwardRef } from "react";
+import { Button } from "./ui.js";
 
 export const EditButton = forwardRef<
   HTMLButtonElement,
@@ -20,16 +21,26 @@ export const EditButton = forwardRef<
 export function FormActions(props: { pending: boolean; onCancel: () => void }) {
   return (
     <div className="bo-actions">
-      <button
+      <Button
         type="submit"
         className="bo-button bo-button-primary"
-        disabled={props.pending}
+        inactive={props.pending}
       >
         {props.pending ? "Saving…" : "Save"}
-      </button>
+      </Button>
       <button type="button" className="bo-button" onClick={props.onCancel}>
         Cancel
       </button>
     </div>
+  );
+}
+
+/** `what` is the name of the field, such as "title". */
+export function ChangedMeanwhile({ what }: { what: string }) {
+  return (
+    <p className="bo-warning" role="status">
+      Someone changed the {what} while you were editing. Saving replaces their
+      version with yours.
+    </p>
   );
 }

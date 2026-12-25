@@ -458,9 +458,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             userId: string;
             via: "app" | "mcp";
           };
+          addLabels?: Array<string>;
           assigneeId?: string | null;
           description?: string;
-          labels?: Array<string>;
+          removeLabels?: Array<string>;
           taskId: string;
           title?: string;
         },

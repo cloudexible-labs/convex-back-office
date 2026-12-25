@@ -1,7 +1,9 @@
 import { useMutation } from "convex/react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, type FormEvent } from "react";
 import type { Status } from "../shared.js";
+import { changeLabels, splitLabels } from "./columns.js";
 import { useDocumentTitle, useStaff } from "./context.js";
+import { useDraft } from "./drafts.js";
 import {
   AssigneeSelect,
   Field,
@@ -12,81 +14,87 @@ import {
 import { Link } from "./router.js";
 import { navigate, useRouter } from "./routes.js";
 import { useSubmit } from "./forms.js";
-import { ErrorNote, PageHeading } from "./ui.js";
+import { Button, ErrorNote, PageHeading } from "./ui.js";
+
+const EMPTY = {
+  title: "",
+  description: "",
+  status: "open" as Status,
+  assigneeId: null as string | null,
+  labels: [] as string[],
+};
 
 export function NewTask() {
   const { api, announce } = useStaff();
   const { href } = useRouter();
   const create = useMutation(api.createTask);
   const { pending, error, submit } = useSubmit();
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [status, setStatus] = useState<Status>("open");
-  const [assigneeId, setAssigneeId] = useState<string | null>(null);
-  const [labels, setLabels] = useState<string[]>([]);
+  const draft = useDraft("new task", EMPTY);
+  const task = draft.value;
+  const change = (fields: Partial<typeof EMPTY>) =>
+    draft.change({ ...task, ...fields });
+  const form = useRef<HTMLFormElement>(null);
   const id = useId();
   useDocumentTitle("New task");
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const typedLabel = new FormData(event.currentTarget).get("label");
+    const typed = new FormData(event.currentTarget).get("label");
+    const add = splitLabels(String(typed ?? ""));
+    const labels = changeLabels(task.labels, { add, remove: [] });
     void submit(async () => {
-      const { number } = await create({
-        title,
-        description,
-        status,
-        assigneeId,
-        // Blank and repeated labels are dropped when it's saved.
-        labels: [...labels, String(typedLabel ?? "")],
-      });
+      const { number } = await create({ ...task, labels });
+      draft.discard();
       announce(`Created #${number}.`);
+      // Not when they went to another page while it was being saved.
+      if (!form.current) return;
       // Replaced, so Back goes to the board and not to an empty form.
       navigate(href(`/tasks/${number}`), { replace: true });
     });
   }
 
   return (
-    <form className="bo-new-task bo-form" onSubmit={onSubmit}>
+    <form ref={form} className="bo-new-task bo-form" onSubmit={onSubmit}>
       <PageHeading>New task</PageHeading>
       <Field id={`${id}-title`} label="Title">
         <input
           id={`${id}-title`}
           className="bo-input"
-          value={title}
+          value={task.title}
           required
           autoComplete="off"
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => change({ title: event.target.value })}
         />
       </Field>
       <MarkdownField
         id={`${id}-description`}
         label="Description"
         rows={8}
-        value={description}
-        onChange={setDescription}
+        value={task.description}
+        onChange={(description) => change({ description })}
       />
       <div className="bo-field-row">
         <Field id={`${id}-status`} label="Status">
           <StatusSelect
             id={`${id}-status`}
-            value={status}
-            onChange={setStatus}
+            value={task.status}
+            onChange={(status) => change({ status })}
           />
         </Field>
         <Field id={`${id}-assignee`} label="Assignee">
           <AssigneeSelect
             id={`${id}-assignee`}
-            value={assigneeId}
-            onChange={setAssigneeId}
+            value={task.assigneeId}
+            onChange={(assigneeId) => change({ assigneeId })}
           />
         </Field>
         <Field id={`${id}-labels`} label="Labels">
           <LabelsField
             id={`${id}-labels`}
             name="label"
-            labels={labels}
-            onChange={async (next) => {
-              setLabels(next);
+            labels={task.labels}
+            onChange={async (labels) => {
+              change({ labels: changeLabels(task.labels, labels) });
               return true;
             }}
           />
@@ -94,14 +102,14 @@ export function NewTask() {
       </div>
       <ErrorNote>{error}</ErrorNote>
       <div className="bo-actions">
-        <button
+        <Button
           type="submit"
           className="bo-button bo-button-primary"
-          disabled={pending}
+          inactive={pending}
         >
           {pending ? "Creating…" : "Create task"}
-        </button>
-        <Link to="" className="bo-button">
+        </Button>
+        <Link to="" className="bo-button" onClick={() => draft.discard()}>
           Cancel
         </Link>
       </div>

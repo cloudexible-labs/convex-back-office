@@ -1,5 +1,5 @@
 import { useMutation, usePaginatedQuery } from "convex/react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   LIMITS,
   type Comment,
@@ -8,11 +8,20 @@ import {
 } from "../shared.js";
 import { STATUS_NAMES } from "./columns.js";
 import { useStaff } from "./context.js";
+import { useDraft } from "./drafts.js";
 import { EditButton, FormActions } from "./editing.js";
 import { MarkdownField } from "./fields.js";
+import { useFocusNext } from "./focus.js";
 import { Markdown } from "./Markdown.js";
 import { useEditing, useSubmit } from "./forms.js";
-import { Avatar, ConfirmDialog, ErrorNote, Loading, TimeAgo } from "./ui.js";
+import {
+  Avatar,
+  Button,
+  ConfirmDialog,
+  ErrorNote,
+  Loading,
+  TimeAgo,
+} from "./ui.js";
 
 /** Comments and changes in the order they happened, then a box to reply. */
 export function Timeline({ taskId }: { taskId: string }) {
@@ -23,23 +32,31 @@ export function Timeline({ taskId }: { taskId: string }) {
     { initialNumItems: LIMITS.page },
   );
   const isLoadingMore = status === "LoadingMore";
+  const container = useRef<HTMLElement>(null);
+  const focusNext = useFocusNext(container);
   return (
-    <section className="bo-activity">
+    <section ref={container} className="bo-activity">
       <h2 className="bo-subheading">Activity</h2>
       {status === "LoadingFirstPage" && <Loading />}
       {(status === "CanLoadMore" || isLoadingMore) && (
-        <button
-          type="button"
+        <Button
           className="bo-button"
-          disabled={isLoadingMore}
-          onClick={() => loadMore(LIMITS.page)}
+          inactive={isLoadingMore}
+          onClick={() => {
+            focusNext("[data-entry]");
+            loadMore(LIMITS.page);
+          }}
         >
           {isLoadingMore ? "Loading…" : "Show earlier activity"}
-        </button>
+        </Button>
       )}
       <ol className="bo-timeline">
         {[...results].reverse().map((entry) => (
-          <Entry key={entry.id} entry={entry} />
+          <Entry
+            key={entry.id}
+            entry={entry}
+            onDelete={() => focusNext(`[data-entry="${entry.id}"]`)}
+          />
         ))}
       </ol>
       <NewComment taskId={taskId} />
@@ -47,13 +64,14 @@ export function Timeline({ taskId }: { taskId: string }) {
   );
 }
 
-function Entry({ entry }: { entry: TimelineEntry }) {
+function Entry(props: { entry: TimelineEntry; onDelete: () => void }) {
+  const { entry } = props;
   const { by, change } = entry;
   if (change.type === "commented" && change.comment) {
-    return <CommentEntry entry={entry} comment={change.comment} />;
+    return <CommentEntry {...props} comment={change.comment} />;
   }
   return (
-    <li className="bo-event">
+    <li className="bo-event" data-entry={entry.id} tabIndex={-1}>
       <Avatar name={by.name} image={by.image} />
       <p>
         <strong>{by.name}</strong> {describe(change, by)} <When entry={entry} />
@@ -150,15 +168,20 @@ function labelList(labels: string[]) {
   );
 }
 
-function CommentEntry(props: { entry: TimelineEntry; comment: Comment }) {
+function CommentEntry(props: {
+  entry: TimelineEntry;
+  comment: Comment;
+  onDelete: () => void;
+}) {
   const { entry, comment } = props;
-  const { api } = useStaff();
+  const { api, announce } = useStaff();
   const remove = useMutation(api.deleteComment);
   const removing = useSubmit();
   const [isDeleting, setIsDeleting] = useState(false);
-  const { isEditing, setIsEditing, button } = useEditing();
+  const draftName = `edit ${comment.id}`;
+  const { isEditing, isResumed, setIsEditing, button } = useEditing(draftName);
   return (
-    <li className="bo-box">
+    <li className="bo-box" data-entry={entry.id} tabIndex={-1}>
       <div className="bo-box-head">
         <Avatar name={entry.by.name} image={entry.by.image} />
         <p>
@@ -190,7 +213,12 @@ function CommentEntry(props: { entry: TimelineEntry; comment: Comment }) {
       </div>
       <div className="bo-box-body">
         {isEditing ? (
-          <EditComment comment={comment} onDone={() => setIsEditing(false)} />
+          <EditComment
+            comment={comment}
+            draftName={draftName}
+            autoFocus={!isResumed}
+            onDone={() => setIsEditing(false)}
+          />
         ) : (
           <Markdown text={comment.body} />
         )}
@@ -201,9 +229,13 @@ function CommentEntry(props: { entry: TimelineEntry; comment: Comment }) {
           action="Delete"
           pending={removing.pending}
           error={removing.error}
-          onConfirm={() =>
-            void removing.submit(() => remove({ commentId: comment.id }))
-          }
+          onConfirm={() => {
+            props.onDelete();
+            void removing.submit(async () => {
+              await remove({ commentId: comment.id });
+              announce("Comment deleted.");
+            });
+          }}
           onClose={() => setIsDeleting(false)}
         >
           The text can’t be brought back.
@@ -213,17 +245,28 @@ function CommentEntry(props: { entry: TimelineEntry; comment: Comment }) {
   );
 }
 
-function EditComment(props: { comment: Comment; onDone: () => void }) {
-  const { comment, onDone } = props;
+function EditComment(props: {
+  comment: Comment;
+  draftName: string;
+  autoFocus: boolean;
+  onDone: () => void;
+}) {
+  const { comment } = props;
   const { api } = useStaff();
   const edit = useMutation(api.editComment);
   const { pending, error, submit } = useSubmit();
-  const [body, setBody] = useState(comment.body);
+  const draft = useDraft(props.draftName, comment.body);
+  const body = draft.value;
   const id = useId();
+
+  function close() {
+    draft.discard();
+    props.onDone();
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (await submit(() => edit({ commentId: comment.id, body }))) onDone();
+    if (await submit(() => edit({ commentId: comment.id, body }))) close();
   }
 
   return (
@@ -232,11 +275,11 @@ function EditComment(props: { comment: Comment; onDone: () => void }) {
         id={id}
         label="Edit comment"
         value={body}
-        autoFocus
-        onChange={setBody}
+        autoFocus={props.autoFocus}
+        onChange={draft.change}
       />
       <ErrorNote>{error}</ErrorNote>
-      <FormActions pending={pending} onCancel={onDone} />
+      <FormActions pending={pending} onCancel={close} />
     </form>
   );
 }
@@ -245,14 +288,15 @@ function NewComment({ taskId }: { taskId: string }) {
   const { api, announce } = useStaff();
   const add = useMutation(api.addComment);
   const { pending, error, submit } = useSubmit();
-  const [body, setBody] = useState("");
+  const draft = useDraft(`comment ${taskId}`, "");
+  const body = draft.value;
   const id = useId();
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!body.trim()) return;
     if (await submit(() => add({ taskId, body }))) {
-      // Keep anything typed since.
-      setBody((current) => (current === body ? "" : current));
+      draft.discard(body);
       announce("Comment added.");
     }
   }
@@ -263,17 +307,17 @@ function NewComment({ taskId }: { taskId: string }) {
         id={id}
         label="Add a comment"
         value={body}
-        onChange={setBody}
+        onChange={draft.change}
       />
       <ErrorNote>{error}</ErrorNote>
       <div className="bo-actions">
-        <button
+        <Button
           type="submit"
           className="bo-button bo-button-primary"
-          disabled={pending || !body.trim()}
+          inactive={pending || !body.trim()}
         >
           {pending ? "Adding…" : "Comment"}
-        </button>
+        </Button>
       </div>
     </form>
   );

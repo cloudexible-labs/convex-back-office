@@ -206,8 +206,8 @@ describe("the timeline", () => {
       });
     await update({ title: "New title" });
     await update({ description: "Details" });
-    await update({ labels: ["a", "b"] });
-    await update({ labels: ["b", "c"] });
+    await update({ addLabels: ["a", "b"] });
+    await update({ addLabels: ["c"], removeLabels: ["A"] });
     await update({ assigneeId: ids.max });
     await update({ assigneeId: null });
     await t.mutation(api.tasks.move, { ...olivia, taskId, status: "done" });
@@ -249,7 +249,8 @@ describe("the timeline", () => {
       taskId,
       title: " Same ",
       description: "",
-      labels: ["a"],
+      addLabels: ["A"],
+      removeLabels: ["b"],
       assigneeId: ids.olivia,
     });
     await t.mutation(api.tasks.move, { ...olivia, taskId, status: "open" });
@@ -268,6 +269,39 @@ describe("the timeline", () => {
     expect(
       await t.query(api.tasks.get, { userId: "olivia", number }),
     ).toMatchObject({ title: "Task", description: "", labels: ["a"] });
+  });
+});
+
+describe("labels", () => {
+  test("added by two people at once are all kept", async () => {
+    const { t } = await withStaff("max");
+    const { id: taskId, number } = await addTask(t, "Task");
+    await Promise.all(
+      ["olivia", "max"].map((name) =>
+        t.mutation(api.tasks.update, {
+          actor: actor(name),
+          taskId,
+          addLabels: [`from ${name}`],
+        }),
+      ),
+    );
+    const task = await t.query(api.tasks.get, { userId: "max", number });
+    expect(task?.labels.sort()).toEqual(["from max", "from olivia"]);
+  });
+
+  test("count towards the limit together with the ones there are", async () => {
+    const { t } = await withStaff();
+    const { id: taskId } = await addTask(t, "Task");
+    const add = (addLabels: string[], removeLabels?: string[]) =>
+      t.mutation(api.tasks.update, {
+        ...olivia,
+        taskId,
+        addLabels,
+        removeLabels,
+      });
+    await add(Array.from({ length: LIMITS.labelsPerTask }, (_, i) => `${i}`));
+    await expectError(add(["one more"]), "invalid");
+    await add(["one more"], ["0"]);
   });
 });
 

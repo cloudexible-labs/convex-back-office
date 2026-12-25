@@ -22,8 +22,10 @@ export function moveCard(columns: BoardColumn[], move: Move): BoardColumn[] {
   return columns.map((column) => {
     const tasks = column.tasks.filter((task) => task.id !== card.id);
     if (column.status === move.status) {
-      // -1 when it goes on top, which makes this 0.
-      const index = tasks.findIndex((task) => task.id === move.afterTaskId) + 1;
+      const above = tasks.findIndex((task) => task.id === move.afterTaskId);
+      // Below a card that isn't loaded here means below all of these.
+      const isFurtherDown = move.afterTaskId && above === -1;
+      const index = isFurtherDown ? tasks.length : above + 1;
       tasks.splice(index, 0, { ...card, status: move.status });
     }
     return { ...column, tasks };
@@ -86,6 +88,27 @@ export function matches(task: TaskCard, filters: Filters, myId: string) {
 
 export function sameLabel(a: string, b: string) {
   return a.toLowerCase() === b.toLowerCase();
+}
+
+export type LabelChange = { add: string[]; remove: string[] };
+
+/** The labels as they will be once a change is saved. */
+export function changeLabels(labels: string[], change: LabelChange) {
+  const next = labels.filter(
+    (label) => !change.remove.some((other) => sameLabel(other, label)),
+  );
+  for (const label of change.add) {
+    if (!next.some((other) => sameLabel(other, label))) next.push(label);
+  }
+  return next;
+}
+
+/** "bug, urgent" is two labels, however it got into the field. */
+export function splitLabels(text: string) {
+  return text
+    .split(",")
+    .map((label) => label.trim())
+    .filter(Boolean);
 }
 
 /** Every label on the board once, in alphabetical order. */

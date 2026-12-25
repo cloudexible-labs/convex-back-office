@@ -175,7 +175,8 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       taskId: v.string(),
       title: v.optional(v.string()),
       description: v.optional(v.string()),
-      labels: v.optional(v.array(v.string())),
+      addLabels: v.optional(v.array(v.string())),
+      removeLabels: v.optional(v.array(v.string())),
       assigneeId: v.optional(v.nullable(v.string())),
     }),
     /** Places a task right below `afterTaskId`, or at the top without it. */

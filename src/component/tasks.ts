@@ -177,7 +177,9 @@ export const update = mutation({
     taskId: v.string(),
     title: v.optional(v.string()),
     description: v.optional(v.string()),
-    labels: v.optional(v.array(v.string())),
+    // Changes, not the whole list, so two people can add labels at once.
+    addLabels: v.optional(v.array(v.string())),
+    removeLabels: v.optional(v.array(v.string())),
     /** Null unassigns. */
     assigneeId: v.optional(v.nullable(v.string())),
   },
@@ -207,8 +209,12 @@ export const update = mutation({
       }
     }
 
-    if (args.labels !== undefined) {
-      const labels = validLabels(args.labels);
+    if (args.addLabels || args.removeLabels) {
+      const removing = new Set(args.removeLabels?.map(labelKey));
+      const labels = validLabels([
+        ...task.labels.filter((label) => !removing.has(labelKey(label))),
+        ...(args.addLabels ?? []),
+      ]);
       const added = labels.filter((label) => !task.labels.includes(label));
       const removed = task.labels.filter((label) => !labels.includes(label));
       if (added.length > 0 || removed.length > 0) {
@@ -408,7 +414,12 @@ function validTitle(input: string) {
   return title;
 }
 
-/** Tidies labels up. "Bug" and "bug" are the same label: the first one stays. */
+/** "Bug" and "bug" are the same label. */
+function labelKey(label: string) {
+  return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** Tidies labels up. Of the same label twice, the first one stays. */
 function validLabels(input: string[]) {
   const labels = new Map<string, string>();
   for (const raw of input) {
@@ -416,7 +427,7 @@ function validLabels(input: string[]) {
     if (label.length > LIMITS.label) {
       fail("invalid", `Labels can be at most ${LIMITS.label} characters.`);
     }
-    const key = label.toLowerCase();
+    const key = labelKey(raw);
     if (label && !labels.has(key)) labels.set(key, label);
   }
   if (labels.size > LIMITS.labelsPerTask) {

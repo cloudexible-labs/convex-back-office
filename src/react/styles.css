@@ -44,10 +44,13 @@
   --bo-hover: light-dark(#eceef1, #282c32);
   --bo-code: light-dark(#eef0f2, #2a2e34);
 
-  container-type: inline-size;
-  flex: 1 1 auto;
+  /* As wide as there is room for, also where the page around it shrinks things
+     to fit, such as a centered column: this says 100vw is welcome and nothing is
+     needed. The size container inside can't, as it doesn't look at its content. */
+  display: grid;
+  grid-template-columns: minmax(0, 100vw);
+  flex: 1 1 0%;
   min-width: 0;
-  padding: 0 16px 40px;
   background: var(--bo-background);
   color: var(--bo-text);
   font: 400 14px/1.45 var(--bo-font);
@@ -55,6 +58,10 @@
   text-align: start;
   text-transform: none;
   -webkit-text-size-adjust: 100%;
+}
+.back-office .bo-root {
+  container-type: inline-size;
+  padding: 0 16px 40px;
 }
 .back-office[data-theme="light"] {
   color-scheme: light;
@@ -66,15 +73,20 @@
   color-scheme: light dark;
 }
 
-/* Elements */
+/*
+ * Elements. "revert" undoes what the app's own rules for elements do, such as
+ * h1 { letter-spacing: -1px } or header { position: fixed }.
+ *
+ * .bo-host holds what the app passes in, so nothing here applies to it.
+ */
 
-.back-office,
-.back-office *,
-.back-office *::before,
-.back-office *::after {
+.back-office :where(:not(.bo-host, .bo-host *)),
+.back-office :where(:not(.bo-host, .bo-host *))::before,
+.back-office :where(:not(.bo-host, .bo-host *))::after {
+  all: revert;
   box-sizing: border-box;
 }
-.back-office * {
+.back-office :where(:not(.bo-host, .bo-host *)) {
   margin: 0;
   padding: 0;
   color: inherit;
@@ -83,23 +95,16 @@
 .back-office [hidden] {
   display: none;
 }
-.back-office ul,
-.back-office ol {
+.back-office :where(ul, ol):where(:not(.bo-host *)) {
   list-style: none;
 }
-.back-office strong {
+.back-office strong:where(:not(.bo-host *)) {
   font-weight: 600;
 }
-.back-office q {
+.back-office q:where(:not(.bo-host *)) {
   quotes: "“" "”";
 }
-.back-office a:focus-visible,
-.back-office button:focus-visible,
-.back-office input:focus-visible,
-.back-office select:focus-visible,
-.back-office textarea:focus-visible,
-.back-office pre:focus-visible,
-.back-office .bo-board:focus-visible {
+.back-office :where(:not(.bo-host *)):focus-visible {
   outline: 2px solid var(--bo-accent);
   outline-offset: 1px;
 }
@@ -155,6 +160,32 @@
   color: var(--bo-danger);
   font-weight: 500;
 }
+.back-office .bo-connection {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -16px;
+  padding: 6px 16px;
+  background: var(--bo-needs-you);
+  color: light-dark(#ffffff, #1d1200);
+  font-weight: 500;
+}
+/* Stays at the bottom of the screen until the end of the page. */
+.back-office .bo-floating {
+  position: sticky;
+  bottom: 16px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 12px auto 0;
+  padding: 6px 12px;
+  border: 1px solid var(--bo-field-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+}
 .back-office .bo-warning {
   padding: 8px 10px;
   border-inline-start: 3px solid var(--bo-needs-you);
@@ -196,8 +227,8 @@
   border-color: var(--bo-danger);
   color: var(--bo-danger);
 }
-.back-office .bo-button:disabled,
-.back-office .bo-text-button:disabled {
+.back-office .bo-button[aria-disabled="true"],
+.back-office .bo-text-button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.55;
 }
@@ -463,11 +494,17 @@
   color: var(--bo-muted);
   font-size: 13px;
 }
+.back-office .bo-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-inline-end: 8px;
+}
 .back-office .bo-filters .bo-input {
   width: auto;
   max-width: 180px;
   height: 28px;
-  margin-inline-end: 8px;
   font-size: 13px;
 }
 .back-office .bo-first-run {
@@ -747,7 +784,7 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.back-office .bo-row > .bo-input {
+.back-office .bo-role {
   flex: none;
   width: 104px;
 }
@@ -981,9 +1018,15 @@
   .back-office .bo-staff-row .bo-row-main + * {
     margin-inline-start: 30px;
   }
-  .back-office .bo-filters .bo-input {
-    max-width: 130px;
-    margin-inline-end: 4px;
+  /* The two share the row, however long a label is. */
+  .back-office .bo-filter {
+    flex: 1 1 140px;
+    margin-inline-end: 0;
+  }
+  .back-office .bo-filter .bo-input {
+    flex: 1;
+    width: 0;
+    max-width: none;
   }
 }
 
