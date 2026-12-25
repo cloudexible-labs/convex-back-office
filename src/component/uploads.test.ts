@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { LIMITS } from "../shared.js";
-import { api } from "./_generated/api.js";
+import { api, internal } from "./_generated/api.js";
 import {
   actor,
   expectError,
@@ -122,6 +122,12 @@ test("a file has to arrive, have something in it, and not be too large", async (
   await expectError(finish(t, "nonsense", fits), "not_found");
 });
 
+/** What the cron job does, and whatever it still schedules after that. */
+async function sweep(t: TestBackend) {
+  await t.mutation(internal.uploads.sweep, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+}
+
 test("what nobody uses is deleted a day later, and nothing else", async () => {
   vi.useFakeTimers();
   const { t } = await withStaff("max");
@@ -146,24 +152,42 @@ test("what nobody uses is deleted a day later, and nothing else", async () => {
   await send(t, "unnamed", "text/html");
   // More than one go gets through.
   for (let i = 0; i < 120; i++) await send(t, "more", contentType);
+  for (let i = 0; i < 120; i++) await start();
   vi.advanceTimersByTime(HOUR / 2);
   const later = await start();
   await send(t, "later", later.contentType);
 
   vi.advanceTimersByTime(23 * HOUR);
-  await t.finishInProgressScheduledFunctions();
+  await sweep(t);
   expect(await text()).toHaveLength(125);
 
   vi.advanceTimersByTime(HOUR * 0.6);
-  await t.finishInProgressScheduledFunctions();
-  vi.advanceTimersByTime(1);
-  await t.finishInProgressScheduledFunctions();
+  await sweep(t);
   expect(await text()).toEqual(["later", "used"]);
   await expectError(finish(t, uploadId, "any"), "not_found");
 
-  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  vi.advanceTimersByTime(HOUR);
+  await sweep(t);
   expect(await text()).toEqual(["used"]);
   expect(
     await t.run(async (ctx) => await ctx.db.query("uploads").first()),
   ).toBeNull();
+});
+
+test("uploads that are used leave nothing to do later", async () => {
+  vi.useFakeTimers();
+  const { t } = await withStaff("max");
+  for (let i = 0; i < 5; i++) {
+    const uploadId = await upload(t, max);
+    await t.mutation(api.files.add, { actor: max, uploadId });
+  }
+  const scheduled = async () =>
+    await t.run(
+      async (ctx) => await ctx.db.system.query("_scheduled_functions").take(10),
+    );
+  expect(await scheduled()).toEqual([]);
+  vi.advanceTimersByTime(25 * HOUR);
+  await t.mutation(internal.uploads.sweep, {});
+  expect(await scheduled()).toEqual([]);
+  expect(await storedFiles(t)).toHaveLength(5);
 });

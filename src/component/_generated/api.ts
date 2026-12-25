@@ -11,7 +11,9 @@
 import type * as approvals from "../approvals.js";
 import type * as calendar from "../calendar.js";
 import type * as comments from "../comments.js";
+import type * as crons from "../crons.js";
 import type * as files from "../files.js";
+import type * as helpers_counters from "../helpers/counters.js";
 import type * as helpers_errors from "../helpers/errors.js";
 import type * as helpers_fileType from "../helpers/fileType.js";
 import type * as helpers_files from "../helpers/files.js";
@@ -39,7 +41,9 @@ const fullApi: ApiFromModules<{
   approvals: typeof approvals;
   calendar: typeof calendar;
   comments: typeof comments;
+  crons: typeof crons;
   files: typeof files;
+  "helpers/counters": typeof helpers_counters;
   "helpers/errors": typeof helpers_errors;
   "helpers/fileType": typeof helpers_fileType;
   "helpers/files": typeof helpers_files;

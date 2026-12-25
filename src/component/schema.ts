@@ -231,10 +231,15 @@ export default defineSchema({
     .index("by_taskId", ["taskId"])
     .index("by_source", ["taskId", "fromSchedule"]),
 
-  // One row per name. Changing it makes two tasks created at once conflict, so
-  // one of them is retried and gets the next number.
+  // One row per name.
   counters: defineTable({
-    name: v.literal("tasks"),
+    name: v.union(
+      // The last number given. Changing it makes two tasks created at once
+      // conflict, so one of them is retried and gets the next number.
+      v.literal("tasks"),
+      // When the last stored file arrived that `uploads.sweep` has looked at.
+      v.literal("swept"),
+    ),
     value: v.number(),
   }).index("by_name", ["name"]),
 });

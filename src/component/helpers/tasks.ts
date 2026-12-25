@@ -7,6 +7,7 @@ import {
 } from "../../shared.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "../_generated/server.js";
+import { readCounter, setCounter } from "./counters.js";
 import { fail } from "./errors.js";
 import { rankBetween } from "./rank.js";
 
@@ -195,16 +196,8 @@ export async function descriptionRow(
 }
 
 async function nextNumber(ctx: MutationCtx) {
-  const counter = await ctx.db
-    .query("counters")
-    .withIndex("by_name", (q) => q.eq("name", "tasks"))
-    .unique();
-  const value = (counter?.value ?? 0) + 1;
-  if (counter) {
-    await ctx.db.patch("counters", counter._id, { value });
-  } else {
-    await ctx.db.insert("counters", { name: "tasks", value });
-  }
+  const value = (await readCounter(ctx, "tasks")) + 1;
+  await setCounter(ctx, "tasks", value);
   return value;
 }
 
