@@ -295,11 +295,12 @@ test("files in a comment", async () => {
       uploadIds: await Promise.all(names.map((name) => upload(t, by, name))),
     });
   const commentId = await comment("", ["a.html", "b.md"]);
-  // The comment says it, so there is no second line for each file.
   const [{ id: a }, { id: b }] = await t.run(async (ctx) =>
     (await ctx.db.query("files").take(5)).map(({ _id }) => ({ id: _id })),
   );
   expect(await changes(t, taskId)).toMatchObject([
+    { type: "file_added", file: { id: b, name: "b.md" } },
+    { type: "file_added", file: { id: a, name: "a.html" } },
     {
       type: "commented",
       comment: {
@@ -314,7 +315,7 @@ test("files in a comment", async () => {
   // Off the task is out of the comment.
   await t.mutation(api.files.move, { actor: max, fileId: b, taskId: null });
   await t.mutation(api.files.move, { actor: max, fileId: b, taskId });
-  expect((await changes(t, taskId))[2]).toMatchObject({
+  expect((await changes(t, taskId))[4]).toMatchObject({
     comment: { files: [{ id: a }] },
   });
 
@@ -322,6 +323,11 @@ test("files in a comment", async () => {
   await t.mutation(api.comments.edit, { actor: max, commentId, body: "" });
   await t.mutation(api.comments.remove, { actor: max, commentId });
   expect(await list({ taskId })).toEqual(["b.md", "a.html"]);
+  expect((await changes(t, taskId)).slice(3)).toMatchObject([
+    { type: "file_added", file: { id: a } },
+    { type: "commented", comment: null },
+    { type: "created" },
+  ]);
   expect(
     (await t.run(async (ctx) => await ctx.db.get("files", a as Id<"files">)))
       ?.commentId,

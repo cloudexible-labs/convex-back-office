@@ -245,10 +245,16 @@ test("a file stays put while it waits, and for good once approved", async () => 
   const remove = () => t.mutation(api.files.remove, { actor: max, fileId });
   const detach = () =>
     t.mutation(api.files.move, { actor: max, fileId, taskId: null });
+  const rename = (name: string) =>
+    t.mutation(api.files.rename, { actor: agent, fileId, name });
   const id = await request();
   await expectError(remove(), "conflict");
   await expectError(detach(), "conflict");
+  // Whoever approves it has the old name on screen.
+  await expectError(rename("final contract.html"), "conflict");
+  await rename("letter.html");
   await approve(id);
+  await rename("final contract.html");
   await expectError(remove(), "conflict");
   // Also when the approved version isn't the latest.
   await addVersion();

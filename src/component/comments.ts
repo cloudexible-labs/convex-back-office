@@ -34,11 +34,14 @@ export const add = mutation({
       via: args.actor.via,
       body: args.body,
     });
+    await addEvent(ctx, by, task._id, { type: "commented", commentId });
     for (const uploadId of uploadIds) {
       const content = await takeUpload(ctx, staff._id, uploadId);
-      await insertFile(ctx, by, content, { taskId: task._id, commentId });
+      const place = { taskId: task._id, commentId };
+      const file = await insertFile(ctx, by, content, place);
+      // The comment may be deleted later, and the file stays.
+      await addEvent(ctx, by, task._id, { type: "file_added", file });
     }
-    await addEvent(ctx, by, task._id, { type: "commented", commentId });
     return commentId;
   },
 });

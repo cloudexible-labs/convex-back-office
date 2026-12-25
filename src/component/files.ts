@@ -270,6 +270,8 @@ export const rename = mutation({
     const file = await requireFile(ctx, args.fileId);
     const name = validFileName(args.name);
     if (name === file.name) return null;
+    // Or an approval would be of a name that the person didn't see.
+    if (await requestFor(ctx, file)) failWhileWaiting();
     await ctx.db.patch("files", file._id, { name });
     if (file.taskId) {
       await addEvent(ctx, by, file.taskId, {
