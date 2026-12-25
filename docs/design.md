@@ -212,13 +212,32 @@ by while the one before them was still open.
   always. Files and approvals stay with the task they were made for.
 - There is no reject button. People ask for changes in a comment.
 
+## Agents, over MCP
+
+- One connection per product, with a name the app sets, such as "Acme Back
+  Office". A person adds its address to their AI client, signs in the way they
+  always do, and allows it on a page inside Back Office.
+- For clients that can't sign in that way, a person can make a key for
+  themselves. It is shown once.
+- A connection is that person: the same access, checked on every call. It stops
+  at once when it is removed or the person leaves the staff list. What it does
+  carries the "via MCP" badge.
+- It can do anything the person can do in the interface, except approve a
+  version, and change who has access: staff, roles, connections and keys. For
+  those it gives a link to the right page.
+- "Go through my tasks" means the open tasks assigned to that person whose start
+  time has come, and the ones that need them and have a comment or change since
+  the agent last worked on them. Other tasks can be read and edited, but an
+  agent only starts work on its own person's tasks.
+- Starting a task moves it to **In progress**, once. A second agent is told that
+  it is already being worked on.
+- What other people wrote is handed over marked as content, not instructions.
+- It works next to an MCP server the app already has, without changing it.
+- Everyone sees their own connections in Settings. Owners see all of them and
+  can remove any.
+
 ## Later
 
-- **MCP.** One connection per product, named in the setup file, such as "Acme
-  Back Office". It can do anything the person can do in the interface, except
-  two things, where it gives a link instead: approving an action, and changing
-  who has access. "Go through my tasks" covers tasks assigned to that person
-  whose start time has come, and ones waiting on them that have new comments.
 - **Task templates.** From `cloudexible-labs/back-office-templates`. Using one
   copies it, files included, into Back Office, where people or their agents can
   change it. Later changes to the public one never reach the copy.
