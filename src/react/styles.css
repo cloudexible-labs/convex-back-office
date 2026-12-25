@@ -438,6 +438,7 @@
   object-fit: cover;
 }
 .back-office .bo-person {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1291,6 +1292,8 @@
     width: auto;
   }
   .back-office .bo-schedule-person {
+    flex: 0 1 auto;
+    min-width: 0;
     margin-inline-start: auto;
   }
 
@@ -1370,6 +1373,7 @@
   .back-office .bo-nav {
     order: 1;
     flex: 1 0 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 0;
     margin-inline: -8px;

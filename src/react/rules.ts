@@ -148,6 +148,21 @@ export function upcoming(
   );
 }
 
+/** Whether the schedule may still move its task, or take it back. */
+export function hasWaitingTask(schedule: Schedule, now: number) {
+  const { task, isTaskUntouched } = schedule;
+  return task !== null && isTaskUntouched && task.startAt >= now + MINUTE;
+}
+
+/** The latest date that is finished, or that the schedule's task has now. */
+export function takenDate(schedule: Schedule, timeZone: string) {
+  const { task, finishedDate } = schedule;
+  const date = task && toLocal(task.startAt, timeZone).date;
+  return [date, finishedDate].reduce((a, b) =>
+    a && b && a > b ? a : (b ?? a),
+  );
+}
+
 /**
  * What saving a change to a schedule does, in sentences. `rule` is only given
  * when it is different.

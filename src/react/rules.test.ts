@@ -5,6 +5,7 @@ import {
   editEffects,
   ruleWords,
   suggestedStart,
+  takenDate,
   toDraft,
   toRule,
   upcoming,
@@ -91,6 +92,22 @@ test("what comes next leaves out what was finished", () => {
   expect(
     upcoming(mondays, "UTC", now, 2, "2027-01-04").map(({ date }) => date),
   ).toEqual(["2027-01-11", "2027-01-18"]);
+});
+
+test("the task there is now counts as taken, unless a later one is done", () => {
+  const taken = (startAt: string | null, finishedDate: string | null) =>
+    takenDate(
+      {
+        task: startAt && { startAt: Date.parse(startAt) },
+        finishedDate,
+      } as Schedule,
+      "Europe/Paris",
+    );
+  expect(taken(null, null)).toBeNull();
+  expect(taken(null, "2027-01-04")).toBe("2027-01-04");
+  expect(taken("2027-01-04T23:30Z", null)).toBe("2027-01-05");
+  expect(taken("2027-01-04T08:00Z", "2027-01-11")).toBe("2027-01-11");
+  expect(taken("2027-01-18T08:00Z", "2027-01-11")).toBe("2027-01-18");
 });
 
 test("says what an edit will do before it is saved", () => {

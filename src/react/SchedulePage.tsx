@@ -1,6 +1,5 @@
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { toLocal } from "../recurrence.js";
 import { LIMITS, type Schedule } from "../shared.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { useDraft } from "./drafts.js";
@@ -13,7 +12,9 @@ import { Link } from "./router.js";
 import { RuleFields } from "./RuleFields.js";
 import {
   editEffects,
+  hasWaitingTask,
   ruleWords,
+  takenDate,
   toDraft,
   toRule,
   upcoming,
@@ -21,7 +22,7 @@ import {
 } from "./rules.js";
 import { ZoneHint } from "./StartFields.js";
 import { TaskFields, type TaskContent } from "./TaskFields.js";
-import { MINUTE, useNow } from "./time.js";
+import { useNow } from "./time.js";
 import {
   Button,
   ConfirmDialog,
@@ -120,8 +121,6 @@ function Details(props: { schedule: Schedule; onChange: () => void }) {
   const now = useNow();
   const scheduleId = schedule.id;
   const { task } = schedule;
-  const isTakenBack =
-    task && schedule.isTaskUntouched && task.startAt >= now + MINUTE;
 
   return (
     <section className="bo-details" aria-label="Details">
@@ -207,7 +206,7 @@ function Details(props: { schedule: Schedule; onChange: () => void }) {
           onClose={() => setIsEnding(false)}
         >
           {task &&
-            (isTakenBack
+            (hasWaitingTask(schedule, now)
               ? `#${task.number} is removed, as nobody has started on it. `
               : `#${task.number} stays until someone finishes it. `)}
           No more tasks are made, and it can’t be started again. To stop for a
@@ -222,10 +221,8 @@ function Details(props: { schedule: Schedule; onChange: () => void }) {
 function ComingAfter({ schedule }: { schedule: Schedule }) {
   const { timeZone } = useStaff().settings;
   const now = useNow();
-  const { task, rule, finishedDate } = schedule;
-  const dates = [finishedDate, task && toLocal(task.startAt, timeZone).date];
-  const after = dates.filter((date) => date !== null).sort();
-  const next = upcoming(rule, timeZone, now, 3, after[after.length - 1]);
+  const after = takenDate(schedule, timeZone);
+  const next = upcoming(schedule.rule, timeZone, now, 3, after);
   return (
     <div className="bo-field">
       <h2 className="bo-field-label">After that</h2>
@@ -416,7 +413,11 @@ function EditSchedule(props: {
       <RuleFields
         id={`${id}-rule`}
         value={edit.rule}
-        afterDate={schedule.finishedDate}
+        afterDate={
+          hasWaitingTask(schedule, now)
+            ? schedule.finishedDate
+            : takenDate(schedule, settings.timeZone)
+        }
         onChange={(rule) => change({ rule })}
       />
       <section className="bo-effects" aria-label="What saving does">
