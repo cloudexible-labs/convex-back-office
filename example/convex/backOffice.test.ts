@@ -34,7 +34,7 @@ test("sample tasks are added once", async () => {
   // Signed in the way the demo does it, to check that the seed uses the same id.
   const olivia = t.withIdentity({ subject: "olivia", issuer });
   const board = await olivia.query(api.backOffice.getBoard, {});
-  expect(board.map((column) => column.tasks.length)).toEqual([5, 2, 2, 3]);
+  expect(board.map((column) => column.tasks.length)).toEqual([8, 2, 2, 3]);
 });
 
 test("the exported functions are what the interface expects", () => {

@@ -126,10 +126,12 @@ type Sample = {
   status: "open" | "in_progress" | "needs_you" | "done";
   labels: string[];
   assignee?: "olivia" | "max";
+  /** From now. Without it, now. Before now makes an open task overdue. */
+  startsInDays?: number;
   comments?: { by: "olivia" | "max"; via: "app" | "mcp"; body: string }[];
 };
 
-/** The last one ends up on top of its column. */
+/** The last one ends up on top of its column, except in Open. */
 const SAMPLES: Sample[] = [
   {
     title: "Write the welcome guide for new customers",
@@ -153,6 +155,7 @@ const SAMPLES: Sample[] = [
   {
     title: "Update the photos on the about page",
     status: "open",
+    startsInDays: -3,
     labels: ["website", "marketing"],
   },
   {
@@ -160,6 +163,7 @@ const SAMPLES: Sample[] = [
     description:
       "Short calls, fifteen minutes each. Write down their own words rather than a summary.",
     status: "open",
+    startsInDays: 1,
     labels: ["research"],
   },
   {
@@ -172,6 +176,7 @@ const SAMPLES: Sample[] = [
   {
     title: "Tidy up old discount codes",
     status: "open",
+    startsInDays: 9,
     labels: ["billing", "admin"],
   },
   {
@@ -264,12 +269,58 @@ Log line from the first one:
   },
 ];
 
+const DAY = 24 * 60 * 60 * 1000;
+
+type Repeating = {
+  title: string;
+  description?: string;
+  labels: string[];
+  assignee?: "olivia" | "max";
+  /** All of them start today. */
+  rule:
+    | { unit: "week"; weekdays: ("mon" | "thu")[]; interval: number }
+    | { unit: "day" | "month" | "year"; interval: number };
+  time: string;
+  paused?: true;
+};
+
+const SCHEDULES: Repeating[] = [
+  {
+    title: "Send the weekly numbers",
+    description: "Sign-ups, sales and open support emails, to everyone.",
+    labels: ["reports"],
+    assignee: "olivia",
+    rule: { unit: "week", weekdays: ["mon"], interval: 1 },
+    time: "09:00",
+  },
+  {
+    title: "Check that a backup can be restored",
+    labels: ["admin"],
+    assignee: "max",
+    rule: { unit: "day", interval: 10 },
+    time: "14:30",
+  },
+  {
+    title: "Pay the office rent",
+    labels: ["billing"],
+    rule: { unit: "month", interval: 1 },
+    time: "10:00",
+  },
+  {
+    title: "Post something new on social media",
+    labels: ["marketing"],
+    rule: { unit: "week", weekdays: ["mon", "thu"], interval: 2 },
+    time: "12:00",
+    paused: true,
+  },
+];
+
 /** Fills an empty Back Office. Run `npm run seed`, which adds Olivia first. */
 export const seed = internalMutation({
   args: {},
   returns: v.string(),
   handler: async (ctx) => {
-    const { staff, tasks, comments } = components.backOffice;
+    const { staff, tasks, comments, schedules } = components.backOffice;
     // The same id that backOffice.ts gets once this person signs in.
     const idOf = (person: "olivia" | "max") =>
       `${process.env.CONVEX_SITE_URL}|${person}`;
@@ -303,13 +354,15 @@ export const seed = internalMutation({
       });
     }
 
-    for (const { labels, assignee, comments: replies, ...task } of SAMPLES) {
+    const assigneeIds = { olivia: oliviaId, max: maxId };
+    for (const sample of SAMPLES) {
+      const { assignee, startsInDays = 0, comments: replies, ...task } = sample;
       const { id } = await ctx.runMutation(tasks.create, {
         actor: olivia,
         ...task,
         status: "open",
-        labels: [...labels],
-        assigneeId: assignee && { olivia: oliviaId, max: maxId }[assignee],
+        startAt: Date.now() + startsInDays * DAY,
+        assigneeId: assignee && assigneeIds[assignee],
       });
       for (const { by, via, body } of replies ?? []) {
         await ctx.runMutation(comments.add, {
@@ -326,6 +379,20 @@ export const seed = internalMutation({
         });
       }
     }
-    return "Added sample staff and tasks.";
+
+    // The time zone stays unset, as it is for a new Back Office.
+    const startDate = new Date().toISOString().slice(0, 10);
+    for (const { assignee, rule, time, paused, ...fields } of SCHEDULES) {
+      const scheduleId = await ctx.runMutation(schedules.create, {
+        actor: olivia,
+        ...fields,
+        assigneeId: assignee && assigneeIds[assignee],
+        rule: { ...rule, time, startDate, endDate: null },
+      });
+      if (paused) {
+        await ctx.runMutation(schedules.pause, { actor: olivia, scheduleId });
+      }
+    }
+    return "Added sample staff, tasks and schedules.";
   },
 });
