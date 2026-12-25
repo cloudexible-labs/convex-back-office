@@ -1,120 +1,231 @@
-import { actionGeneric, mutationGeneric, queryGeneric } from "convex/server";
-import type {
-  Auth,
-  GenericActionCtx,
-  GenericDataModel,
-  GenericMutationCtx,
-  GenericQueryCtx,
+import {
+  mutationGeneric,
+  paginationOptsValidator,
+  queryGeneric,
+  type ApiFromModules,
+  type FunctionArgs,
+  type FunctionReference,
+  type FunctionReturnType,
+  type GenericDataModel,
+  type GenericMutationCtx,
+  type GenericQueryCtx,
+  type RegisteredMutation,
+  type RegisteredQuery,
 } from "convex/server";
-import { v } from "convex/values";
+import { ConvexError, v, type ObjectType, type Validator } from "convex/values";
 import type { ComponentApi } from "../component/_generated/component.js";
+import {
+  vRole,
+  vStatus,
+  type BackOfficeError,
+  type BackOfficeUser,
+  type Me,
+} from "../shared.js";
 
-// See the example/convex/example.ts file for how to use this component.
+export type * from "../shared.js";
+export type { ComponentApi };
+
+export type BackOfficeOptions<DataModel extends GenericDataModel> = {
+  /**
+   * Says who is signed in, or null when nobody is. This is the only thing Back
+   * Office trusts, so read it from the session and never from an argument.
+   *
+   * It runs in queries and in mutations, with the app's own `ctx`.
+   */
+  getUser: (
+    ctx: GenericQueryCtx<DataModel>,
+  ) => Promise<BackOfficeUser | null> | BackOfficeUser | null;
+};
 
 /**
+ * Makes the functions the app exports for `<BackOffice />`:
  *
- * @param ctx
- * @param targetId
+ * ```ts
+ * // convex/backOffice.ts
+ * export const { me, join, listStaff } = createBackOffice(
+ *   components.backOffice,
+ *   { getUser: async (ctx: QueryCtx) => { ... } },
+ * );
+ * ```
+ *
+ * All of them except `me` and `join` refuse anyone who isn't active staff.
  */
-export function translate(
-  ctx: ActionCtx,
+export function createBackOffice<DataModel extends GenericDataModel>(
   component: ComponentApi,
-  commentId: string,
+  options: BackOfficeOptions<DataModel>,
 ) {
-  // By wrapping the function call, we can read from environment variables.
-  const baseUrl = getDefaultBaseUrlUsingEnv();
-  return ctx.runAction(component.lib.translate, { commentId, baseUrl });
-}
+  async function signedInUser(ctx: AppCtx<DataModel>) {
+    const user = await options.getUser(ctx as GenericQueryCtx<DataModel>);
+    if (!user) {
+      throw new ConvexError<BackOfficeError>({
+        code: "signed_out",
+        message: "Sign in to use the Back Office.",
+      });
+    }
+    return pickUser(user);
+  }
 
-/**
- * For re-exporting of an API accessible from React clients.
- * e.g. `export const { list, add, translate } =
- * exposeApi(components.backOffice, {
- *   auth: async (ctx, operation) => { ... },
- * });`
- * See example/convex/example.ts.
- */
-export function exposeApi(
-  component: ComponentApi,
-  options: {
-    /**
-     * It's very important to authenticate any functions that users will export.
-     * This function should return the authorized user's ID.
-     */
-    auth: (
-      ctx: { auth: Auth },
-      operation:
-        | { type: "read"; targetId: string }
-        | { type: "create"; targetId: string }
-        | { type: "update"; commentId: string },
-    ) => Promise<string>;
-    baseUrl?: string;
-  },
-) {
-  const baseUrl = options.baseUrl ?? getDefaultBaseUrlUsingEnv();
+  // The only two ways to make a staff function. Both take the caller from
+  // `getUser` and hand it to the component, which checks the staff list before
+  // it does anything else. The caller is spread last, and Convex refuses
+  // arguments that aren't declared, so a browser can't choose either.
+  function staffQuery<
+    Ref extends FunctionReference<"query", "internal", any, any>,
+    Args extends ArgsFor<Ref, "userId">,
+  >(ref: Ref, args: Args) {
+    return queryGeneric({
+      args,
+      handler: async (ctx: any, input: any) => {
+        const { id: userId } = await signedInUser(ctx);
+        return await ctx.runQuery(ref, { ...input, userId });
+      },
+    }) as unknown as RegisteredQuery<
+      "public",
+      ObjectType<Args>,
+      Promise<FunctionReturnType<Ref>>
+    >;
+  }
+
+  function staffMutation<
+    Ref extends FunctionReference<"mutation", "internal", any, any>,
+    Args extends ArgsFor<Ref, "actor">,
+  >(ref: Ref, args: Args) {
+    return mutationGeneric({
+      args,
+      handler: async (ctx: any, input: any) => {
+        const user = await signedInUser(ctx);
+        // Always "app": only a server that has checked an agent's token may
+        // say "mcp".
+        const actor = { userId: user.id, via: "app", user };
+        return await ctx.runMutation(ref, { ...input, actor });
+      },
+    }) as unknown as RegisteredMutation<
+      "public",
+      ObjectType<Args>,
+      Promise<FunctionReturnType<Ref>>
+    >;
+  }
+
+  const { staff, tasks, comments, timeline } = component;
+
   return {
-    list: queryGeneric({
-      args: { targetId: v.string() },
-      handler: async (ctx, args) => {
-        await options.auth(ctx, { type: "read", targetId: args.targetId });
-        return await ctx.runQuery(component.lib.list, {
-          targetId: args.targetId,
-        });
+    /** Where the caller stands: signed out, not staff, invited or active. */
+    me: queryGeneric({
+      args: {},
+      handler: async (ctx: any): Promise<Me> => {
+        const user = await options.getUser(ctx);
+        if (!user) return { status: "signed_out" };
+        return await ctx.runQuery(staff.me, { user: pickUser(user) });
       },
     }),
-    add: mutationGeneric({
-      args: { text: v.string(), targetId: v.string() },
-      handler: async (ctx, args) => {
-        const userId = await options.auth(ctx, {
-          type: "create",
-          targetId: args.targetId,
-        });
-        return await ctx.runMutation(component.lib.add, {
-          text: args.text,
-          userId: userId,
-          targetId: args.targetId,
-        });
+    /** Claims the caller's invitation. Safe to call twice. */
+    join: mutationGeneric({
+      args: {},
+      handler: async (ctx: any): Promise<null> => {
+        const user = await signedInUser(ctx);
+        return await ctx.runMutation(staff.join, { user });
       },
     }),
-    translate: actionGeneric({
-      args: { commentId: v.string() },
-      handler: async (ctx, args) => {
-        await options.auth(ctx, {
-          type: "update",
-          commentId: args.commentId,
-        });
-        return await ctx.runAction(component.lib.translate, {
-          commentId: args.commentId,
-          baseUrl,
-        });
-      },
+
+    /** Active staff by name, then open invitations. */
+    listStaff: staffQuery(staff.list, {}),
+    /** Owners only. Invites someone by email. Returns their staff id. */
+    addStaff: staffMutation(staff.add, { email: v.string(), role: vRole }),
+    /** Owners only. */
+    setStaffRole: staffMutation(staff.setRole, {
+      staffId: v.string(),
+      role: vRole,
     }),
+    /** Owners only. Takes away access, or withdraws an invitation. */
+    removeStaff: staffMutation(staff.remove, { staffId: v.string() }),
+
+    /** Every column, in order. `hasMore` marks the ones that are cut off. */
+    getBoard: staffQuery(tasks.board, {}),
+    /** One whole column, for `usePaginatedQuery`. */
+    listColumn: staffQuery(tasks.column, {
+      status: vStatus,
+      paginationOpts: paginationOptsValidator,
+    }),
+    /** Archived tasks, latest first, for `usePaginatedQuery`. */
+    listArchived: staffQuery(tasks.archived, {
+      paginationOpts: paginationOptsValidator,
+    }),
+    /** Finds tasks by title or number, archived ones included. */
+    searchTasks: staffQuery(tasks.search, { text: v.string() }),
+    /** The task with this number, or null. */
+    getTask: staffQuery(tasks.get, { number: v.number() }),
+    /**
+     * A task's comments and changes, newest first, for `usePaginatedQuery`.
+     */
+    listTimeline: staffQuery(timeline.list, {
+      taskId: v.string(),
+      paginationOpts: paginationOptsValidator,
+    }),
+
+    /** Adds a task at the top of its column, which is Open unless given. */
+    createTask: staffMutation(tasks.create, {
+      title: v.string(),
+      description: v.optional(v.string()),
+      status: v.optional(vStatus),
+      labels: v.optional(v.array(v.string())),
+      assigneeId: v.optional(v.nullable(v.string())),
+    }),
+    /** Changes the fields that are given. A null assignee unassigns. */
+    updateTask: staffMutation(tasks.update, {
+      taskId: v.string(),
+      title: v.optional(v.string()),
+      description: v.optional(v.string()),
+      labels: v.optional(v.array(v.string())),
+      assigneeId: v.optional(v.nullable(v.string())),
+    }),
+    /** Places a task right below `afterTaskId`, or at the top without it. */
+    moveTask: staffMutation(tasks.move, {
+      taskId: v.string(),
+      status: vStatus,
+      afterTaskId: v.optional(v.nullable(v.string())),
+    }),
+    /** Takes a task in Done off the board. */
+    archiveTask: staffMutation(tasks.archive, { taskId: v.string() }),
+    /** Puts an archived task back at the top of Done. */
+    restoreTask: staffMutation(tasks.restore, { taskId: v.string() }),
+
+    /** Returns the comment's id. */
+    addComment: staffMutation(comments.add, {
+      taskId: v.string(),
+      body: v.string(),
+    }),
+    /** The author only. */
+    editComment: staffMutation(comments.edit, {
+      commentId: v.string(),
+      body: v.string(),
+    }),
+    /** The author only. */
+    deleteComment: staffMutation(comments.remove, { commentId: v.string() }),
   };
 }
 
-export async function list(
-  // When a function only needs runQuery, they can pass in any of these for ctx.
-  ctx: QueryCtx | MutationCtx | ActionCtx,
-  component: ComponentApi,
-  args: { targetId: string },
-) {
-  return await ctx.runQuery(component.lib.list, {
-    targetId: args.targetId,
-  });
+/** The type of `api.backOffice` in an app that exports these functions. */
+export type BackOfficeApi = ApiFromModules<{
+  backOffice: ReturnType<typeof createBackOffice>;
+}>["backOffice"];
+
+/** Apps may return a whole user document. Only these fields are passed on. */
+function pickUser(user: BackOfficeUser): BackOfficeUser {
+  const { id, name, email, emailVerified, image } = user;
+  return { id, name, email, emailVerified, image };
 }
 
-function getDefaultBaseUrlUsingEnv() {
-  return process.env.BASE_URL ?? "https://pirate.monkeyness.com";
-}
+type AppCtx<DataModel extends GenericDataModel> =
+  GenericQueryCtx<DataModel> | GenericMutationCtx<DataModel>;
 
-// Convenient types for `ctx` args, that only include the bare minimum.
-
-type QueryCtx = Pick<GenericQueryCtx<GenericDataModel>, "runQuery">;
-type MutationCtx = Pick<
-  GenericMutationCtx<GenericDataModel>,
-  "runQuery" | "runMutation"
->;
-type ActionCtx = Pick<
-  GenericActionCtx<GenericDataModel>,
-  "runQuery" | "runMutation" | "runAction"
->;
+/** Validators for a component function's arguments, except the caller. */
+type ArgsFor<
+  Ref extends FunctionReference<any, any, any, any>,
+  Caller extends string,
+> = {
+  [Name in keyof Omit<FunctionArgs<Ref>, Caller>]-?: Validator<
+    FunctionArgs<Ref>[Name],
+    "optional" | "required",
+    any
+  >;
+};
