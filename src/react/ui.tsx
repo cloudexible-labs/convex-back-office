@@ -34,11 +34,19 @@ export function Loading() {
  * The title of a page. Moving to a page focuses it, so that keyboard and
  * screen reader users start there and not where the last page left them.
  */
-export function PageHeading(props: { children: ReactNode; hidden?: boolean }) {
+export function PageHeading(props: {
+  children: ReactNode;
+  hidden?: boolean;
+  /** For a page that takes the place of another one by itself. */
+  autoFocus?: boolean;
+}) {
   const ref = useRef<HTMLHeadingElement>(null);
+  const { autoFocus = false } = props;
   useEffect(() => {
-    if (hasNavigated()) ref.current?.focus({ preventScroll: true });
-  }, []);
+    if (autoFocus || hasNavigated()) {
+      ref.current?.focus({ preventScroll: true });
+    }
+  }, [autoFocus]);
   return (
     <h1
       ref={ref}
@@ -51,10 +59,14 @@ export function PageHeading(props: { children: ReactNode; hidden?: boolean }) {
 }
 
 /** A page with nothing on it but a message. */
-export function Notice(props: { title: string; children?: ReactNode }) {
+export function Notice(props: {
+  title: string;
+  autoFocus?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <section className="bo-notice">
-      <PageHeading>{props.title}</PageHeading>
+      <PageHeading autoFocus={props.autoFocus}>{props.title}</PageHeading>
       {props.children}
     </section>
   );
@@ -297,13 +309,16 @@ export function Moment({ at }: { at: number }) {
   );
 }
 
-/** Where a task stands and when it starts, such as "Overdue Mon, Jan 4". */
+/**
+ * Where a task stands and when it starts, such as "Overdue Mon, Jan 4". Past
+ * Open that would read as when it was done, so then it's "Done · for Mon, Jan 4".
+ */
 export function TaskState({ task }: { task: TaskCard }) {
   const now = useNow();
   if (task.status !== "open") {
     return (
       <span className="bo-start">
-        <StatusName status={task.status} /> <Moment at={task.startAt} />
+        <StatusName status={task.status} /> · for <Moment at={task.startAt} />
       </span>
     );
   }

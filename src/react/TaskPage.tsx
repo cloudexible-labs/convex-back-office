@@ -18,6 +18,7 @@ import { Markdown } from "./Markdown.js";
 import { NotFound } from "./NotFound.js";
 import { useEditing, useSavedValue, useSaves, useSubmit } from "./forms.js";
 import { Repeats } from "./Repeats.js";
+import { Link } from "./router.js";
 import { StartFields, ZoneHint } from "./StartFields.js";
 import { Timeline } from "./Timeline.js";
 import {
@@ -25,6 +26,7 @@ import {
   ErrorNote,
   Loading,
   Moment,
+  Notice,
   PageHeading,
   SaveNote,
   TaskState,
@@ -34,8 +36,12 @@ import {
 export function TaskPage({ number }: { number: number }) {
   const { api } = useStaff();
   const task = useQuery(api.getTask, { number });
+  // While it was on screen, its schedule may take it back.
+  const [last, setLast] = useState<Task | null>(null);
+  if (task && task !== last) setLast(task);
   if (task === undefined) return <Loading />;
   if (task === null) {
+    if (last) return <TakenBack task={last} />;
     return (
       <NotFound title={`There is no task #${number}`}>
         Check the number, or look for it on the board.
@@ -43,6 +49,49 @@ export function TaskPage({ number }: { number: number }) {
     );
   }
   return <LoadedTask task={task} />;
+}
+
+/** Only a schedule ever removes a task, and only one that nobody worked on. */
+function TakenBack({ task }: { task: Task }) {
+  const comment = useDraft(`comment ${task.id}`, "");
+  const description = useDraft(`description ${task.id}`, {
+    text: "",
+    original: "",
+  });
+  const unsaved = [
+    { label: "Your comment", text: comment.value },
+    { label: "Your description", text: description.value.text },
+  ].filter(({ text }) => text.trim());
+  const id = useId();
+  useDocumentTitle(`#${task.number} was removed`);
+  return (
+    <Notice title={`#${task.number} was removed`} autoFocus>
+      <p>
+        Its schedule took this task back. That happens when the schedule is
+        paused or ended, or when the task before this one is moved out of Done.
+        The next task it makes has a new number.
+      </p>
+      {unsaved.map(({ label, text }, index) => (
+        <Field
+          key={label}
+          id={`${id}-${index}`}
+          label={`${label}, which wasn’t saved`}
+        >
+          <textarea
+            id={`${id}-${index}`}
+            className="bo-input bo-textarea"
+            readOnly
+            rows={5}
+            value={text}
+          />
+        </Field>
+      ))}
+      {unsaved.length > 0 && <p>Copy your text before you leave this page.</p>}
+      <Link to={`/schedules/${task.scheduleId}`} className="bo-button">
+        Go to its schedule
+      </Link>
+    </Notice>
+  );
 }
 
 function LoadedTask({ task }: { task: Task }) {
@@ -318,7 +367,8 @@ function StartForm({ task, onDone }: { task: Task; onDone: () => void }) {
   const { timeZone } = settings;
   const update = useMutation(api.updateTask);
   const { pending, error, submit } = useSubmit();
-  const [original] = useState(() => toLocal(task.startAt, timeZone));
+  const [openedAt] = useState(task.startAt);
+  const original = toLocal(openedAt, timeZone);
   const [{ date, time }, setStart] = useState(original);
   const id = useId();
 
@@ -355,6 +405,9 @@ function StartForm({ task, onDone }: { task: Task; onDone: () => void }) {
           Only this task moves. To move the ones after it too, edit its
           schedule.
         </p>
+      )}
+      {task.startAt !== openedAt && !pending && (
+        <ChangedMeanwhile what="start time" />
       )}
       <ErrorNote>{error}</ErrorNote>
       <FormActions pending={pending} onCancel={onDone}>
