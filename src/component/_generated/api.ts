@@ -8,8 +8,14 @@
  * @module
  */
 
-import type * as http from "../http.js";
-import type * as lib from "../lib.js";
+import type * as comments from "../comments.js";
+import type * as helpers_errors from "../helpers/errors.js";
+import type * as helpers_rank from "../helpers/rank.js";
+import type * as helpers_staff from "../helpers/staff.js";
+import type * as helpers_tasks from "../helpers/tasks.js";
+import type * as staff from "../staff.js";
+import type * as tasks from "../tasks.js";
+import type * as timeline from "../timeline.js";
 
 import type {
   ApiFromModules,
@@ -19,8 +25,14 @@ import type {
 import { anyApi, componentsGeneric } from "convex/server";
 
 const fullApi: ApiFromModules<{
-  http: typeof http;
-  lib: typeof lib;
+  comments: typeof comments;
+  "helpers/errors": typeof helpers_errors;
+  "helpers/rank": typeof helpers_rank;
+  "helpers/staff": typeof helpers_staff;
+  "helpers/tasks": typeof helpers_tasks;
+  staff: typeof staff;
+  tasks: typeof tasks;
+  timeline: typeof timeline;
 }> = anyApi as any;
 
 /**

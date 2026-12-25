@@ -1,0 +1,77 @@
+import { v } from "convex/values";
+import { vActor } from "../shared.js";
+import type { Doc } from "./_generated/dataModel.js";
+import { mutation, type QueryCtx } from "./_generated/server.js";
+import { fail } from "./helpers/errors.js";
+import { requireActor } from "./helpers/staff.js";
+import { addEvent, checkLength, requireTask } from "./helpers/tasks.js";
+
+export const add = mutation({
+  args: { actor: vActor, taskId: v.string(), body: v.string() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const staff = await requireActor(ctx, args.actor);
+    const task = await requireTask(ctx, args.taskId);
+    checkBody(args.body);
+    const commentId = await ctx.db.insert("comments", {
+      taskId: task._id,
+      authorId: staff._id,
+      via: args.actor.via,
+      body: args.body,
+    });
+    await addEvent(ctx, { staff, via: args.actor.via }, task._id, {
+      type: "commented",
+      commentId,
+    });
+    return commentId;
+  },
+});
+
+export const edit = mutation({
+  args: { actor: vActor, commentId: v.string(), body: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const staff = await requireActor(ctx, args.actor);
+    const comment = await requireOwnComment(ctx, staff, args.commentId);
+    checkBody(args.body);
+    if (args.body !== comment.body) {
+      await ctx.db.patch("comments", comment._id, {
+        body: args.body,
+        editedAt: Date.now(),
+      });
+    }
+    return null;
+  },
+});
+
+/** Deletes the text for good. The timeline still shows there was a comment. */
+export const remove = mutation({
+  args: { actor: vActor, commentId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const staff = await requireActor(ctx, args.actor);
+    const comment = await requireOwnComment(ctx, staff, args.commentId);
+    await ctx.db.delete("comments", comment._id);
+    return null;
+  },
+});
+
+/** Not even an owner may change what someone else wrote. */
+async function requireOwnComment(
+  ctx: QueryCtx,
+  staff: Doc<"staff">,
+  commentId: string,
+) {
+  const id = ctx.db.normalizeId("comments", commentId);
+  const comment = id && (await ctx.db.get("comments", id));
+  if (!comment) fail("not_found", "That comment doesn't exist.");
+  if (comment.authorId !== staff._id) {
+    fail("not_author", "Only the person who wrote a comment can change it.");
+  }
+  return comment;
+}
+
+function checkBody(body: string) {
+  if (!body.trim()) fail("invalid", "Write something first.");
+  checkLength(body);
+}

@@ -1,0 +1,173 @@
+import { v, type Infer } from "convex/values";
+
+// The words and shapes that the component, the server factory and the React
+// interface agree on. Ids are plain strings here, because a component's ids
+// mean nothing outside of it.
+
+/** The board's columns, in order. Agents rely on them, so they are fixed. */
+export const STATUSES = ["open", "in_progress", "needs_you", "done"] as const;
+export const vStatus = v.union(
+  v.literal("open"),
+  v.literal("in_progress"),
+  v.literal("needs_you"),
+  v.literal("done"),
+);
+export type Status = Infer<typeof vStatus>;
+
+export const vRole = v.union(v.literal("owner"), v.literal("member"));
+export type Role = Infer<typeof vRole>;
+
+/** How something was done: in the interface, or through the person's agent. */
+export const vVia = v.union(v.literal("app"), v.literal("mcp"));
+export type Via = Infer<typeof vVia>;
+
+export const LIMITS = {
+  title: 200,
+  /** Task descriptions and comments, in characters. */
+  text: 50_000,
+  label: 50,
+  labelsPerTask: 20,
+  /** Active staff and open invitations together. */
+  staff: 200,
+  /** Cards the board loads per column. The rest come from `listColumn`. */
+  boardColumn: 200,
+  boardDone: 30,
+  /** The most items one page of a paginated list returns. */
+  page: 50,
+  searchResults: 20,
+} as const;
+
+/** The signed-in person, as the app describes them. */
+export const vUser = v.object({
+  /** Must never change for a person, and never be given to someone else. */
+  id: v.string(),
+  name: v.string(),
+  email: v.string(),
+  emailVerified: v.boolean(),
+  image: v.optional(v.union(v.string(), v.null())),
+});
+export type BackOfficeUser = Infer<typeof vUser>;
+
+/** Who is making a change, and how. */
+export const vActor = v.object({
+  userId: v.string(),
+  via: vVia,
+  /** When given, the staff list picks up a changed name, picture or email. */
+  user: v.optional(vUser),
+});
+
+export type ErrorCode =
+  | "signed_out"
+  | "not_staff"
+  | "not_owner"
+  | "not_author"
+  | "not_found"
+  /** The input breaks a rule. The message says which. */
+  | "invalid"
+  /** The input was fine, but not for how things are now. */
+  | "conflict";
+/** The `data` of every ConvexError thrown by Back Office. */
+export type BackOfficeError = { code: ErrorCode; message: string };
+
+/** Someone as shown next to their work. */
+export const vPerson = v.object({
+  id: v.string(),
+  name: v.string(),
+  image: v.nullable(v.string()),
+  /** True once they no longer have access. */
+  removed: v.boolean(),
+});
+export type Person = Infer<typeof vPerson>;
+
+export const vStaffMember = v.object({
+  id: v.string(),
+  status: v.union(v.literal("invited"), v.literal("active")),
+  role: vRole,
+  email: v.string(),
+  /** Null until they join. */
+  name: v.nullable(v.string()),
+  image: v.nullable(v.string()),
+});
+export type StaffMember = Infer<typeof vStaffMember>;
+
+export const vMe = v.union(
+  v.object({
+    status: v.literal("not_staff"),
+    email: v.string(),
+    /** An invitation can't be seen or claimed until this is true. */
+    emailVerified: v.boolean(),
+  }),
+  v.object({ status: v.literal("invited"), email: v.string(), role: vRole }),
+  v.object({ status: v.literal("active"), staff: vStaffMember }),
+);
+export type Me = Infer<typeof vMe> | { status: "signed_out" };
+
+/** A task as shown on the board and in lists. */
+const cardFields = {
+  id: v.string(),
+  number: v.number(),
+  title: v.string(),
+  status: vStatus,
+  labels: v.array(v.string()),
+  assignee: v.nullable(vPerson),
+  createdAt: v.number(),
+  /** Null while the task is on the board. */
+  archivedAt: v.nullable(v.number()),
+};
+export const vTaskCard = v.object(cardFields);
+export type TaskCard = Infer<typeof vTaskCard>;
+
+/** Everything on the task page except its timeline. */
+export const vTask = v.object({
+  ...cardFields,
+  /** Markdown. */
+  description: v.string(),
+  createdBy: vPerson,
+});
+export type Task = Infer<typeof vTask>;
+
+export const vBoardColumn = v.object({
+  status: vStatus,
+  tasks: v.array(vTaskCard),
+  /** True when the column has more tasks than the board loads. */
+  hasMore: v.boolean(),
+});
+export type BoardColumn = Infer<typeof vBoardColumn>;
+
+export const vComment = v.object({
+  id: v.string(),
+  /** Markdown. */
+  body: v.string(),
+  editedAt: v.nullable(v.number()),
+  /** Whether the reader wrote it, and so may edit or delete it. */
+  mine: v.boolean(),
+});
+export type Comment = Infer<typeof vComment>;
+
+export const vTimelineEntry = v.object({
+  id: v.string(),
+  at: v.number(),
+  by: vPerson,
+  via: vVia,
+  change: v.union(
+    v.object({ type: v.literal("created") }),
+    // Null once its author deletes the comment.
+    v.object({ type: v.literal("commented"), comment: v.nullable(vComment) }),
+    v.object({ type: v.literal("moved"), from: vStatus, to: vStatus }),
+    v.object({ type: v.literal("renamed"), from: v.string(), to: v.string() }),
+    v.object({ type: v.literal("described") }),
+    v.object({
+      type: v.literal("labeled"),
+      added: v.array(v.string()),
+      removed: v.array(v.string()),
+    }),
+    v.object({
+      type: v.literal("assigned"),
+      from: v.nullable(vPerson),
+      to: v.nullable(vPerson),
+    }),
+    v.object({ type: v.literal("archived") }),
+    v.object({ type: v.literal("restored") }),
+  ),
+});
+export type TimelineEntry = Infer<typeof vTimelineEntry>;
