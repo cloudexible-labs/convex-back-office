@@ -31,14 +31,13 @@ export function weekOf(date: string) {
 
 /** Every week that has a day of this month in it, as one list of days. */
 export function monthOf(date: string) {
-  const last = addDays(addMonths(date, 1), -1);
-  const days: string[] = [];
-  let [day] = weekOf(addMonths(date, 0));
-  while (day <= last) {
-    days.push(...weekOf(day));
-    day = addDays(day, 7);
-  }
-  return days;
+  const [year, month] = date.split("-").map(Number);
+  const [monday] = weekOf(addMonths(date, 0));
+  const nextMonth = Date.UTC(year, month);
+  const weeks = Math.ceil((nextMonth - Date.parse(monday)) / (7 * DAY));
+  return Array.from({ length: weeks * 7 }, (_, index) =>
+    addDays(monday, index),
+  );
 }
 
 /** Null outside of the years with four digits. */

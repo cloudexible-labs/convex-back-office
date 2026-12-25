@@ -3,12 +3,18 @@ import { formatDate } from "./time.js";
 
 export type View = "month" | "week";
 
-/** Kept in the address, so a week can be shared. Without a date it's today. */
+// A month also shows days of the ones around it, and the server has no moments
+// before 1970 or after 9999.
+const FIRST = "1970-02-01";
+const LAST = "9999-11-30";
+
+/** Kept in the address, so a week can be shared. Without a good date it's today. */
 export function readView(search: string, today: string) {
   const params = new URLSearchParams(search);
   const date = params.get("date") ?? "";
   const view: View = params.get("view") === "week" ? "week" : "month";
-  return { view, date: isDate(date) ? date : today };
+  const canShow = isDate(date) && date >= FIRST && date <= LAST;
+  return { view, date: canShow ? date : today };
 }
 
 export function viewPath(view: View, date: string) {

@@ -523,6 +523,9 @@
   margin: 0 auto;
   padding: 64px 0;
 }
+.back-office .bo-notice .bo-field {
+  justify-self: stretch;
+}
 
 /* Board */
 
@@ -1038,7 +1041,7 @@
   display: grid;
   gap: 3px;
 }
-.back-office [data-view="month"] .bo-day-items > li:nth-child(n + 4) {
+.back-office .bo-day-items > li[data-left-out] {
   display: none;
 }
 .back-office .bo-day-item {
@@ -1343,7 +1346,7 @@
   .back-office .bo-day-items {
     gap: 6px;
   }
-  .back-office [data-view="month"] .bo-day-items > li:nth-child(n + 4) {
+  .back-office .bo-day-items > li[data-left-out] {
     display: block;
   }
   .back-office .bo-day-item {

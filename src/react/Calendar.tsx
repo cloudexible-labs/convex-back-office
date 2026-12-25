@@ -20,7 +20,7 @@ import {
 } from "./time.js";
 import { Loading, PageHeading } from "./ui.js";
 
-/** Cells of a month show this many. The week view has them all. */
+/** Cells of a month show this many. The week view and phones have them all. */
 const PER_CELL = 3;
 
 export function Calendar() {
@@ -40,6 +40,8 @@ export function Calendar() {
     now: openedAt,
   });
   const byDay = groupByDay(calendar, timeZone, now);
+  const container = useRef<HTMLDivElement>(null);
+  const focusNext = useFocusNext(container);
   const title = titleOf(view, date);
   useDocumentTitle(title);
 
@@ -49,7 +51,7 @@ export function Calendar() {
       : addDays(date, 7 * direction);
 
   return (
-    <div className="bo-calendar-page">
+    <div ref={container} className="bo-calendar-page">
       <div className="bo-calendar-head">
         <PageHeading>{title}</PageHeading>
         <nav className="bo-calendar-nav" aria-label="Dates">
@@ -106,6 +108,10 @@ export function Calendar() {
         today={today}
         byDay={byDay}
         isLoading={!calendar}
+        onOpenWeek={(day) => {
+          focusNext(`[data-day="${day}"] h2`);
+          announce(titleOf("week", day));
+        }}
       />
     </div>
   );
@@ -183,6 +189,7 @@ function Days(props: {
   today: string;
   byDay: Map<string, Item[]>;
   isLoading: boolean;
+  onOpenWeek: (day: string) => void;
 }) {
   const { view, days, today, byDay } = props;
   const container = useRef<HTMLDivElement>(null);
@@ -214,7 +221,8 @@ function Days(props: {
           type="button"
           className="bo-button bo-earlier"
           onClick={() => {
-            focusNext(".bo-day h2");
+            // The first one that the list doesn't hide.
+            focusNext(".bo-day:not([data-empty], [data-outside]) h2");
             setShowsEarlier(true);
           }}
         >
@@ -237,6 +245,7 @@ function Days(props: {
             isToday={day === today}
             isPast={day < today}
             isOutside={isOutside(day)}
+            onOpenWeek={() => props.onOpenWeek(day)}
           />
         ))}
       </ol>
@@ -249,6 +258,15 @@ function Days(props: {
   );
 }
 
+/** What doesn't fit in a cell. Tasks go before what isn't created yet. */
+function leftOut(items: Item[]) {
+  const isComing = (item: Item) => item.look === "coming";
+  return [
+    ...items.filter((item) => !isComing(item)),
+    ...items.filter(isComing),
+  ].slice(PER_CELL);
+}
+
 function Day(props: {
   day: string;
   view: View;
@@ -256,13 +274,15 @@ function Day(props: {
   isToday: boolean;
   isPast: boolean;
   isOutside: boolean;
+  onOpenWeek: () => void;
 }) {
   const { day, view, items, isToday } = props;
   const { timeZone } = useStaff().settings;
-  const hidden = view === "month" ? items.length - PER_CELL : 0;
+  const hidden = new Set(view === "month" ? leftOut(items) : []);
   return (
     <li
       className="bo-day"
+      data-day={day}
       data-today={isToday || undefined}
       data-past={props.isPast || undefined}
       data-outside={props.isOutside || undefined}
@@ -285,7 +305,7 @@ function Day(props: {
       </h2>
       <ul className="bo-day-items">
         {items.map((item) => (
-          <li key={item.key}>
+          <li key={item.key} data-left-out={hidden.has(item) || undefined}>
             <Link
               to={item.to}
               className="bo-day-item"
@@ -307,9 +327,13 @@ function Day(props: {
       {items.length === 0 && isToday && (
         <p className="bo-muted bo-day-none">Nothing starts today.</p>
       )}
-      {hidden > 0 && (
-        <Link to={viewPath("week", day)} className="bo-day-more">
-          {hidden} more
+      {hidden.size > 0 && (
+        <Link
+          to={viewPath("week", day)}
+          className="bo-day-more"
+          onClick={props.onOpenWeek}
+        >
+          {hidden.size} more
           <span className="bo-visually-hidden">
             {" "}
             on {formatDate(day, { month: "long", day: "numeric" })}
