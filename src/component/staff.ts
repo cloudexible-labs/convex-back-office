@@ -18,10 +18,13 @@ import {
 } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
 import {
+  claimableInvitation,
+  isPromotion,
   normalizeEmail,
   profile,
   requireOwner,
   requireStaff,
+  staffByEmail,
   staffByUserId,
   updateProfile,
 } from "./helpers/staff.js";
@@ -32,10 +35,13 @@ export const me = query({
   returns: vMe,
   handler: async (ctx, { user }) => {
     const staff = await staffByUserId(ctx, user.id);
-    if (staff?.status === "active") {
+    const invitation = await claimableInvitation(ctx, user, staff);
+    if (
+      staff?.status === "active" &&
+      !(invitation && isPromotion(staff, invitation))
+    ) {
       return { status: "active" as const, staff: toMember(staff) };
     }
-    const invitation = await claimableInvitation(ctx, user);
     if (invitation) {
       return {
         status: "invited" as const,
@@ -57,11 +63,15 @@ export const join = mutation({
   returns: v.null(),
   handler: async (ctx, { user }) => {
     const staff = await staffByUserId(ctx, user.id);
+    const invitation = await claimableInvitation(ctx, user, staff);
     if (staff?.status === "active") {
+      if (invitation && isPromotion(staff, invitation)) {
+        await ctx.db.patch("staff", staff._id, { role: "owner" });
+        await ctx.db.delete("staff", invitation._id);
+      }
       await updateProfile(ctx, staff, user);
       return null;
     }
-    const invitation = await claimableInvitation(ctx, user);
     if (!invitation) {
       fail(
         "not_staff",
@@ -77,13 +87,14 @@ export const join = mutation({
       await ctx.db.patch("staff", staff._id, {
         status: "active",
         role: invitation.role,
-        ...profile(user),
+        removedAt: undefined,
+        ...profile(user, staff),
       });
     } else {
       await ctx.db.patch("staff", invitation._id, {
         status: "active",
         userId: user.id,
-        ...profile(user),
+        ...profile(user, invitation),
       });
     }
     return null;
@@ -114,10 +125,13 @@ export const add = mutation({
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.actor);
     const email = validEmail(args.email);
-    if (await byEmail(ctx, email, "active")) {
-      fail("conflict", `${email} is already on the staff list.`);
+    if (await staffByEmail(ctx, email, "active")) {
+      fail(
+        "conflict",
+        `${email} is already on the staff list. If they have a new account and can’t get in, remove them first.`,
+      );
     }
-    if (await byEmail(ctx, email, "invited")) {
+    if (await staffByEmail(ctx, email, "invited")) {
       fail("conflict", `${email} has already been invited.`);
     }
     await checkRoomForInvitation(ctx);
@@ -154,55 +168,43 @@ export const remove = mutation({
       return null;
     }
     await protectLastOwner(ctx, staff);
-    await ctx.db.patch("staff", staff._id, { status: "removed" });
+    await ctx.db.patch("staff", staff._id, {
+      status: "removed",
+      removedAt: Date.now(),
+    });
+    const invitation = await staffByEmail(ctx, staff.email, "invited");
+    if (invitation) await ctx.db.delete("staff", invitation._id);
     return null;
   },
 });
 
 /**
- * Adds the first owner, from the command line. Internal, so an app can't
- * expose it by accident. Also the way back in if every owner loses access to
- * their account.
+ * Invites an owner, from the command line. Internal, so an app can't expose it
+ * by accident. For the first owner, and the way back in when no owner can get
+ * in any more.
  */
 export const addOwner = internalMutation({
   args: { email: v.string() },
   returns: v.string(),
   handler: async (ctx, args) => {
     const email = validEmail(args.email);
-    const existing =
-      (await byEmail(ctx, email, "active")) ??
-      (await byEmail(ctx, email, "invited"));
-    if (existing && existing.role !== "owner") {
-      await ctx.db.patch("staff", existing._id, { role: "owner" });
-    }
-    if (existing?.status === "active") return `${email} is an owner.`;
-    if (!existing) {
+    const invitation = await staffByEmail(ctx, email, "invited");
+    if (!invitation) {
       await checkRoomForInvitation(ctx);
       await ctx.db.insert("staff", { status: "invited", email, role: "owner" });
+    } else if (invitation.role !== "owner") {
+      await ctx.db.patch("staff", invitation._id, { role: "owner" });
     }
-    return `${email} is invited as an owner. Sign in with that email to join.`;
+    const invited = `${email} is invited as an owner. Sign in with that email and open the Back Office to join.`;
+    // Whoever is on the list with this address may have lost their account, or
+    // have changed their address since. Only a sign-in shows who has it now, so
+    // that row is left as it is.
+    const active = await staffByEmail(ctx, email, "active");
+    if (!active) return invited;
+    const role = active.role === "owner" ? "an owner" : "a member";
+    return `${invited} Someone with this address is already on the staff list as ${role}, and stays there. If that is an old account, remove it after joining.`;
   },
 });
-
-/** The invitation this person may claim. It takes a verified email. */
-async function claimableInvitation(
-  ctx: QueryCtx,
-  user: { email: string; emailVerified: boolean },
-) {
-  if (!user.emailVerified) return null;
-  return await byEmail(ctx, normalizeEmail(user.email), "invited");
-}
-
-async function byEmail(
-  ctx: QueryCtx,
-  email: string,
-  status: "invited" | "active",
-) {
-  return await ctx.db
-    .query("staff")
-    .withIndex("by_email", (q) => q.eq("email", email).eq("status", status))
-    .first();
-}
 
 function withStatus(ctx: QueryCtx, status: "invited" | "active") {
   return ctx.db

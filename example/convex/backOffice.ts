@@ -28,7 +28,7 @@ export const {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
     return {
-      id: identity.subject,
+      id: identity.tokenIdentifier,
       name: identity.name ?? "",
       email: identity.email ?? "",
       // A custom JWT provider passes claims on as they are named in the token.

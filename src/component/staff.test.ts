@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { LIMITS } from "../shared.js";
 import { api, internal } from "./_generated/api.js";
 import {
@@ -10,6 +10,10 @@ import {
 } from "./setup.test.js";
 
 const asOlivia = { actor: actor("olivia") };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("the first owner", () => {
   test("is added by email, and running it again is harmless", async () => {
@@ -25,18 +29,80 @@ describe("the first owner", () => {
     });
     await t.mutation(api.staff.join, { user: user("olivia") });
     await t.mutation(internal.staff.addOwner, { email: "olivia@example.com" });
+    expect(await t.query(api.staff.me, { user: user("olivia") })).toMatchObject(
+      { status: "active" },
+    );
+    // Her next change clears up the invitation she has no use for.
+    await t.mutation(api.tasks.create, {
+      actor: { ...actor("olivia"), user: user("olivia") },
+      title: "Still here",
+    });
     const staff = await t.query(api.staff.list, { userId: "olivia" });
     expect(staff).toMatchObject([
       { status: "active", role: "owner", name: "Olivia" },
     ]);
   });
 
-  test("can be someone who is a member already", async () => {
-    const { t } = await withStaff("max");
-    await t.mutation(internal.staff.addOwner, { email: "max@example.com" });
+  test("can be someone who is a member already, once they accept", async () => {
+    const { t, ids } = await withStaff("max");
+    const message = await t.mutation(internal.staff.addOwner, {
+      email: "max@example.com",
+    });
+    expect(message).toMatch(/already on the staff list as a member/);
+    expect(await t.query(api.staff.me, { user: user("max") })).toMatchObject({
+      status: "invited",
+      role: "owner",
+    });
+    await t.mutation(api.staff.join, { user: user("max") });
     expect(await t.query(api.staff.me, { user: user("max") })).toMatchObject({
       status: "active",
+      staff: { id: ids.max, role: "owner" },
+    });
+    expect(await t.query(api.staff.list, { userId: "max" })).toHaveLength(2);
+  });
+
+  test("gets back in with the same email and a new user id", async () => {
+    const { t, ids } = await withStaff();
+    const recreated = user("new-olivia", { email: "olivia@example.com" });
+    const message = await t.mutation(internal.staff.addOwner, {
+      email: "olivia@example.com",
+    });
+    expect(message).toMatch(/is invited as an owner.*already on the staff/);
+    await t.mutation(api.staff.join, { user: recreated });
+    const staff = await t.query(api.staff.list, { userId: "new-olivia" });
+    expect(staff).toMatchObject([
+      { status: "active", role: "owner", email: "olivia@example.com" },
+      { status: "active", role: "owner", email: "olivia@example.com" },
+    ]);
+    // The old entry can go, now that there is another owner.
+    await t.mutation(api.staff.remove, {
+      actor: actor("new-olivia"),
+      staffId: ids.olivia,
+    });
+    expect(await t.query(api.staff.me, { user: recreated })).toMatchObject({
+      status: "active",
       staff: { role: "owner" },
+    });
+  });
+
+  test("is whoever has the address now, not who had it before", async () => {
+    const { t, ids } = await withStaff("max");
+    // Max moved to another address, and the staff list hasn't heard yet.
+    const max = user("max", { email: "new@example.com" });
+    await t.mutation(internal.staff.addOwner, { email: "max@example.com" });
+    expect(await t.query(api.staff.me, { user: max })).toMatchObject({
+      status: "active",
+      staff: { id: ids.max, role: "member" },
+    });
+    const successor = user("successor", { email: "max@example.com" });
+    await t.mutation(api.staff.join, { user: successor });
+    expect(await t.query(api.staff.me, { user: successor })).toMatchObject({
+      status: "active",
+      staff: { role: "owner" },
+    });
+    expect(await t.query(api.staff.me, { user: max })).toMatchObject({
+      status: "active",
+      staff: { id: ids.max, role: "member" },
     });
   });
 
@@ -135,6 +201,32 @@ describe("changing email after joining", () => {
       email: "new@example.com",
       name: "Maxine",
     });
+  });
+
+  test("never shows an unverified address, not even as a name", async () => {
+    const { t, ids } = await withStaff("max");
+    const save = (changes: Parameters<typeof user>[1]) =>
+      t.mutation(api.tasks.create, {
+        actor: {
+          ...actor("max"),
+          user: user("max", { name: " ", ...changes }),
+        },
+        title: "By Max",
+      });
+    const listed = async () =>
+      (await t.query(api.staff.list, { userId: "olivia" })).find(
+        (staff) => staff.id === ids.max,
+      );
+    const unverified = { email: "olivia@example.com", emailVerified: false };
+    await save(unverified);
+    expect(await listed()).toMatchObject({
+      name: "Max",
+      email: "max@example.com",
+    });
+    await save({ email: "Max2@example.com" });
+    expect(await listed()).toMatchObject({ name: "max2@example.com" });
+    await save(unverified);
+    expect(await listed()).toMatchObject({ name: "max2@example.com" });
   });
 
   test("gives nothing to whoever gets the old address", async () => {
@@ -309,7 +401,97 @@ describe("managing staff", () => {
   });
 });
 
+describe("names and pictures", () => {
+  test("that are too big never stop anyone, and never reach a card", async () => {
+    const { t } = await withStaff();
+    await t.mutation(api.staff.add, {
+      ...asOlivia,
+      email: "max@example.com",
+      role: "member",
+    });
+    const max = (image: string, name = "Max") => user("max", { image, name });
+    const saved = async (person: ReturnType<typeof user>) => {
+      const { number } = await t.mutation(api.tasks.create, {
+        actor: { ...actor("max"), user: person },
+        title: "By Max",
+      });
+      const task = await t.query(api.tasks.get, { userId: "max", number });
+      return task!.createdBy;
+    };
+    await t.mutation(api.staff.join, {
+      user: max(`data:image/png;base64,${"A".repeat(100_000)}`),
+    });
+    expect((await t.query(api.staff.list, { userId: "max" }))[0].image).toBe(
+      null,
+    );
+
+    const picture = "https://example.com/max.png";
+    expect(await saved(max(picture))).toMatchObject({ image: picture });
+    expect(await saved(max(" DATA:image/png;base64,AAAA"))).toMatchObject({
+      image: null,
+    });
+    const long = `https://example.com/${"x".repeat(LIMITS.image)}`;
+    const person = await saved(max(long, "\u{1F98A}".repeat(LIMITS.name + 1)));
+    expect(person.image).toBeNull();
+    expect(person.name).toBe("\u{1F98A}".repeat(LIMITS.name));
+  });
+});
+
 describe("someone who was removed", () => {
+  test("can't come back through an invitation from before", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const inviteAndRemove = async (accountIsListed: boolean) => {
+      const { t, ids } = await withStaff("max");
+      // Max has a new address, which Olivia invites without knowing it's his.
+      const max = user("max", { email: "new@example.com" });
+      await t.mutation(api.staff.add, {
+        ...asOlivia,
+        email: "new@example.com",
+        role: "owner",
+      });
+      if (accountIsListed) {
+        await t.mutation(api.tasks.create, {
+          actor: { ...actor("max"), user: max },
+          title: "Now listed as new@",
+        });
+      }
+      vi.advanceTimersByTime(1000);
+      await t.mutation(api.staff.remove, { ...asOlivia, staffId: ids.max });
+      expect(await t.query(api.staff.me, { user: max })).toMatchObject({
+        status: "not_staff",
+      });
+      await expectError(t.mutation(api.staff.join, { user: max }), "not_staff");
+      return { t, max };
+    };
+    const { t } = await inviteAndRemove(true);
+    expect(await t.query(api.staff.list, { userId: "olivia" })).toHaveLength(1);
+
+    // With the address unlisted, the invitation stays for anyone else.
+    const unlisted = await inviteAndRemove(false);
+    await unlisted.t.mutation(api.staff.join, {
+      user: user("ivy", { email: "new@example.com" }),
+    });
+  });
+
+  test("leaves no invitation behind for an address in use", async () => {
+    const { t } = await withStaff("max");
+    const max = user("max", { email: "new@example.com" });
+    await t.mutation(api.staff.add, {
+      ...asOlivia,
+      email: "new@example.com",
+      role: "member",
+    });
+    await t.mutation(api.tasks.create, {
+      actor: { ...actor("max"), user: max },
+      title: "Now listed as new@",
+    });
+    const staff = await t.query(api.staff.list, { userId: "olivia" });
+    expect(staff.map((one) => [one.email, one.status])).toEqual([
+      ["new@example.com", "active"],
+      ["olivia@example.com", "active"],
+    ]);
+  });
+
   test("loses access at once, and their name stays on their work", async () => {
     const { t, ids } = await withStaff("max");
     const { id: taskId } = await t.mutation(api.tasks.create, {

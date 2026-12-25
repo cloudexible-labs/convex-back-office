@@ -64,7 +64,7 @@ export const {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null; // signed out
     return {
-      id: identity.subject,
+      id: identity.tokenIdentifier,
       name: identity.name ?? "",
       email: identity.email ?? "",
       emailVerified: identity.emailVerified ?? false,
@@ -77,7 +77,10 @@ export const {
 `getUser` runs in queries and mutations with your app's own `ctx`, so it can
 also read your users table. Back Office trusts what it returns:
 
-- `id` must never change for a person, and never be given to someone else.
+- `id` must never change for a person, and never be given to someone else. The
+  id of a document in your own users table works too. `identity.subject` alone
+  is only safe with a single sign-in provider, as two of them can use the same
+  one. Choose before people join: a different id later locks everyone out.
 - `emailVerified` must only be true when the person has proved the address is
   theirs. An invitation can't be claimed without it. Check what your sign-in
   provider sends: custom JWT providers pass claims on under the names they have
@@ -122,8 +125,12 @@ npx convex run --component backOffice staff:addOwner '{"email":"you@example.com"
 ```
 
 Add `--prod` for your production deployment. Then sign in to your app with that
-email address, open `/backoffice` and join. It is safe to run again, and also
-the way back in if the owners lose their accounts.
+email address, open `/backoffice` and join. It is safe to run again.
+
+It is also the way back in when no owner can get in any more, even with an email
+address that is on the staff list already. The entry of the old account stays,
+in case someone still uses it, so remove it once you have joined. To let other
+people in with a new account, remove their old entry and add them again.
 
 ## Making it look like yours
 

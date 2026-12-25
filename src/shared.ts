@@ -22,6 +22,9 @@ export const vVia = v.union(v.literal("app"), v.literal("mcp"));
 export type Via = Infer<typeof vVia>;
 
 export const LIMITS = {
+  /** A longer name is shortened, and a longer picture address left out. */
+  name: 100,
+  image: 2_000,
   title: 200,
   /** Task descriptions and comments, in characters. */
   text: 50_000,
@@ -44,6 +47,7 @@ export const vUser = v.object({
   name: v.string(),
   email: v.string(),
   emailVerified: v.boolean(),
+  /** The address of a picture. The picture itself, as a data: URL, is ignored. */
   image: v.optional(v.union(v.string(), v.null())),
 });
 export type BackOfficeUser = Infer<typeof vUser>;
@@ -97,6 +101,7 @@ export const vMe = v.union(
     /** An invitation can't be seen or claimed until this is true. */
     emailVerified: v.boolean(),
   }),
+  // Also for a member who is invited as an owner, until they accept.
   v.object({ status: v.literal("invited"), email: v.string(), role: vRole }),
   v.object({ status: v.literal("active"), staff: vStaffMember }),
 );

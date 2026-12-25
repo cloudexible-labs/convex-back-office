@@ -17,6 +17,8 @@ export default defineSchema({
     userId: v.optional(v.string()),
     name: v.optional(v.string()),
     image: v.optional(v.string()),
+    // Someone who was removed can't claim an invitation from before then.
+    removedAt: v.optional(v.number()),
   })
     .index("by_userId", ["userId"])
     .index("by_email", ["email", "status"])

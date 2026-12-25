@@ -270,18 +270,21 @@ export const seed = internalMutation({
   returns: v.string(),
   handler: async (ctx) => {
     const { staff, tasks, comments } = components.backOffice;
+    // The same id that backOffice.ts gets once this person signs in.
+    const idOf = (person: "olivia" | "max") =>
+      `${process.env.CONVEX_SITE_URL}|${person}`;
     const user = (person: "olivia" | "max") => ({
-      id: person,
+      id: idOf(person),
       name: PEOPLE[person].name,
       email: PEOPLE[person].email,
       emailVerified: true,
     });
     await ctx.runMutation(staff.join, { user: user("olivia") });
     const [{ id: oliviaId }] = await ctx.runQuery(staff.list, {
-      userId: "olivia",
+      userId: idOf("olivia"),
     });
-    const olivia = { userId: "olivia", via: "app" as const };
-    const board = await ctx.runQuery(tasks.board, { userId: "olivia" });
+    const olivia = { userId: idOf("olivia"), via: "app" as const };
+    const board = await ctx.runQuery(tasks.board, { userId: idOf("olivia") });
     if (board.some((column) => column.tasks.length > 0)) {
       return "There are tasks already, so nothing was added.";
     }
@@ -310,14 +313,14 @@ export const seed = internalMutation({
       });
       for (const { by, via, body } of replies ?? []) {
         await ctx.runMutation(comments.add, {
-          actor: { userId: by, via },
+          actor: { userId: idOf(by), via },
           taskId: id,
           body,
         });
       }
       if (task.status !== "open") {
         await ctx.runMutation(tasks.move, {
-          actor: { userId: assignee ?? "olivia", via: "app" },
+          actor: { userId: idOf(assignee ?? "olivia"), via: "app" },
           taskId: id,
           status: task.status,
         });

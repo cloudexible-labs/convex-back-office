@@ -1,6 +1,6 @@
 import type { BackOfficeApi } from "convex-back-office";
 import type { FunctionReference } from "convex/server";
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, expectTypeOf, test, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import { initConvexTest } from "./setup.test";
 
@@ -25,13 +25,15 @@ test("the example's sign-in decides who gets in", async () => {
 });
 
 test("sample tasks are added once", async () => {
+  const issuer = "https://example.convex.site";
+  vi.stubEnv("CONVEX_SITE_URL", issuer);
   const t = initConvexTest();
   await t.mutation(addOwner, { email: "olivia@example.com" });
   await t.mutation(internal.demo.seed, {});
   await t.mutation(internal.demo.seed, {});
-  const board = await t.query(components.backOffice.tasks.board, {
-    userId: "olivia",
-  });
+  // Signed in the way the demo does it, to check that the seed uses the same id.
+  const olivia = t.withIdentity({ subject: "olivia", issuer });
+  const board = await olivia.query(api.backOffice.getBoard, {});
   expect(board.map((column) => column.tasks.length)).toEqual([5, 2, 2, 3]);
 });
 

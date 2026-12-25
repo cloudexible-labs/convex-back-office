@@ -1,5 +1,10 @@
 import type { Infer } from "convex/values";
-import type { BackOfficeUser, Person, vActor } from "../../shared.js";
+import {
+  LIMITS,
+  type BackOfficeUser,
+  type Person,
+  type vActor,
+} from "../../shared.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "../_generated/server.js";
 import { fail } from "./errors.js";
@@ -43,21 +48,38 @@ export async function requireOwner(
   return staff;
 }
 
-export function profile(user: BackOfficeUser) {
-  return {
-    name: user.name.trim() || user.email,
-    image: user.image ?? undefined,
-    // An unverified address could be anyone's, so owners never get to see it.
-    ...(user.emailVerified && { email: normalizeEmail(user.email) }),
-  };
+/** What the staff list keeps about someone. `current` is what it has now. */
+export function profile(
+  user: BackOfficeUser,
+  current: { name?: string; email: string },
+) {
+  // An unverified address could be anyone's, so nobody gets to see it.
+  const email = user.emailVerified ? normalizeEmail(user.email) : current.email;
+  const ownName = user.name.trim();
+  const name =
+    ownName || (user.emailVerified ? email : (current.name ?? email));
+  return { name: shorten(name), image: usableImage(user.image), email };
 }
 
+// Every card with this person on it carries both, hundreds to a board. Too much
+// is cut rather than refused, so that a picture never stops anyone's work.
+function shorten(name: string) {
+  // By whole characters, as half an emoji can't be stored.
+  return [...name].slice(0, LIMITS.name).join("");
+}
+
+function usableImage(image: string | null | undefined) {
+  if (!image || image.length > LIMITS.image) return undefined;
+  return /^\s*data:/i.test(image) ? undefined : image;
+}
+
+/** Brings the staff list up to date with someone who is active. */
 export async function updateProfile(
   ctx: MutationCtx,
   staff: Doc<"staff">,
   user: BackOfficeUser,
 ) {
-  const next = { email: staff.email, ...profile(user) };
+  const next = profile(user, staff);
   if (
     next.name !== staff.name ||
     next.image !== staff.image ||
@@ -65,6 +87,47 @@ export async function updateProfile(
   ) {
     await ctx.db.patch("staff", staff._id, next);
   }
+  const invitation = await claimableInvitation(ctx, user, staff);
+  if (invitation && !isPromotion(staff, invitation)) {
+    await ctx.db.delete("staff", invitation._id);
+  }
+}
+
+/** The invitation this person may claim. It takes a verified email. */
+export async function claimableInvitation(
+  ctx: QueryCtx,
+  user: BackOfficeUser,
+  staff: Doc<"staff"> | null,
+) {
+  if (!user.emailVerified) return null;
+  const invitation = await staffByEmail(
+    ctx,
+    normalizeEmail(user.email),
+    "invited",
+  );
+  if (!invitation) return null;
+  // Removing someone also ends what they were invited to at the time.
+  const removedAt = staff?.status === "removed" ? staff.removedAt : undefined;
+  if (removedAt !== undefined && invitation._creationTime < removedAt) {
+    return null;
+  }
+  return invitation;
+}
+
+/** The only invitation someone active has any use for. */
+export function isPromotion(staff: Doc<"staff">, invitation: Doc<"staff">) {
+  return staff.role !== "owner" && invitation.role === "owner";
+}
+
+export async function staffByEmail(
+  ctx: QueryCtx,
+  email: string,
+  status: "invited" | "active",
+) {
+  return await ctx.db
+    .query("staff")
+    .withIndex("by_email", (q) => q.eq("email", email).eq("status", status))
+    .first();
 }
 
 export function normalizeEmail(email: string) {
