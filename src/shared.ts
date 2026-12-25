@@ -265,7 +265,8 @@ export const vFileContent = v.object({
   type: vFileType,
   /**
    * Safe to give a browser for these bytes: a picture's own type, plain text
-   * for all text including HTML, or a download.
+   * for all text including HTML, or a download. For text it ends with the
+   * charset to read it with, such as "; charset=utf-8".
    */
   contentType: v.string(),
   content: v.bytes(),
@@ -404,6 +405,7 @@ export const vTimelineEntry = v.object({
     }),
     v.object({ type: v.literal("archived") }),
     v.object({ type: v.literal("restored") }),
+    // Also for each file that came with a comment, right after the comment.
     v.object({ type: v.literal("file_added"), file }),
     // Taken off the task. It is still in the library.
     v.object({ type: v.literal("file_removed"), file }),

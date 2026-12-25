@@ -18,22 +18,26 @@ const TEXT_TYPES: Record<string, FileType> = {
 /**
  * What an uploaded file really is. Pictures are known by their first bytes. All
  * text looks the same, so there the name decides, once the content is found to
- * be text.
+ * be text. A file that starts like a picture and is called a page could be seen
+ * as the one and used as the other, so it only downloads.
  *
  * `contentType` is safe for a browser to open, also from the app's own address:
- * it never says HTML, or SVG, which can run scripts too.
+ * it never says HTML, or SVG, which can run scripts too. For text it says how to
+ * read the bytes.
  */
 export function detectType(
   fileName: string,
   bytes: Uint8Array,
 ): { type: FileType; contentType: string } {
-  const picture = pictureType(bytes);
-  if (picture) return { type: "image", contentType: picture };
   const extension = /\.([^.]+)$/.exec(fileName)?.[1].toLowerCase() ?? "";
-  if (Object.hasOwn(TEXT_TYPES, extension) && isText(bytes)) {
+  const isCalledText = Object.hasOwn(TEXT_TYPES, extension);
+  const picture = pictureType(bytes);
+  if (picture && !isCalledText) return { type: "image", contentType: picture };
+  const charset = !picture && isCalledText && charsetOf(bytes);
+  if (charset) {
     return {
       type: TEXT_TYPES[extension],
-      contentType: "text/plain; charset=utf-8",
+      contentType: `text/plain; charset=${charset}`,
     };
   }
   return { type: "other", contentType: "application/octet-stream" };
@@ -49,12 +53,28 @@ function pictureType(bytes: Uint8Array) {
   return null;
 }
 
-function isText(bytes: Uint8Array) {
-  if (bytes.includes(0)) return false;
+/** Null when it isn't text. */
+function charsetOf(bytes: Uint8Array) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return utf16(bytes, "utf-16le");
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return utf16(bytes, "utf-16be");
+  if (bytes.includes(0)) return null;
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return true;
+    return "utf-8";
   } catch {
-    return false;
+    // Older programs save this way, and spreadsheets still do. It has a letter
+    // for every byte, so the control characters give away what isn't text.
+    return bytes.some(isControl) ? null : "windows-1252";
   }
 }
+
+function utf16(bytes: Uint8Array, charset: string) {
+  if (bytes.length % 2 === 1) return null;
+  for (let i = 0; i < bytes.length; i += 2) {
+    if (bytes[i] === 0 && bytes[i + 1] === 0) return null;
+  }
+  return charset;
+}
+
+/** Not the ones for a tab, a new line and a new page. */
+const isControl = (byte: number) => byte < 0x20 && (byte < 0x09 || byte > 0x0d);

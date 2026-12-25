@@ -17,7 +17,9 @@ test("pictures are known by their content, whatever they are called", () => {
   for (const [contentType, bytes] of Object.entries(pictures)) {
     const image = { type: "image", contentType };
     expect(detectType("photo.png", bytes)).toEqual(image);
-    expect(detectType("page.html", bytes)).toEqual(image);
+    expect(detectType("photo", bytes)).toEqual(image);
+    // Seen as a picture, and later used as the page it says it is.
+    expect(detectType("page.html", bytes).type).toBe("other");
   }
 });
 
@@ -34,11 +36,26 @@ test("text is known by its name, and never opens as HTML by itself", () => {
   }
 });
 
+test("text that isn't UTF-8 says how to read it", () => {
+  const cases: [string, string, string][] = [
+    ["export.csv", "Jos\xe9;M\xfcnchen\r\n", "windows-1252"],
+    ["notes.txt", "\xff\xfeH\0i\0", "utf-16le"],
+    ["page.html", "\xfe\xff\0H\0i", "utf-16be"],
+  ];
+  for (const [name, content, charset] of cases) {
+    const { type, contentType } = detectType(name, binary(content));
+    expect(type).not.toBe("other");
+    expect(contentType).toBe(`text/plain; charset=${charset}`);
+  }
+});
+
 test("anything else is only for downloading", () => {
   const other = { type: "other", contentType: "application/octet-stream" };
   // Not what the name says.
-  expect(detectType("page.html", binary("\xff\xfe<\0h\0"))).toEqual(other);
-  expect(detectType("page.html", binary("caf\xe9"))).toEqual(other);
+  expect(detectType("page.html", binary("\x1f\x8b\x08\xe9"))).toEqual(other);
+  expect(detectType("notes.txt", binary("\xff\xfeH\0\0\0"))).toEqual(other);
+  expect(detectType("notes.txt", binary("\xff\xfeH"))).toEqual(other);
+  expect(detectType("notes.txt", binary("PK\0"))).toEqual(other);
   expect(detectType("photo.png", text("<script>"))).toEqual(other);
   // A drawing that can run scripts.
   expect(detectType("logo.svg", text("<svg onload='x()'/>"))).toEqual(other);
