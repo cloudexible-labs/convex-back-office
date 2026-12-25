@@ -45,6 +45,8 @@ export const {
   addStaff,
   setStaffRole,
   removeStaff,
+  getSettings,
+  setTimeZone,
   getBoard,
   listColumn,
   listArchived,
@@ -56,6 +58,15 @@ export const {
   moveTask,
   archiveTask,
   restoreTask,
+  listSchedules,
+  listEndedSchedules,
+  getSchedule,
+  createSchedule,
+  updateSchedule,
+  pauseSchedule,
+  resumeSchedule,
+  endSchedule,
+  getCalendar,
   addComment,
   editComment,
   deleteComment,
@@ -173,13 +184,37 @@ does. It needs a browser from mid-2024 or later.
 | See where they stand (`me`), claim an invitation (`join`) | yes       | yes       | yes       |
 | See and change every task, comment, see the staff list    | no        | yes       | yes       |
 | Edit or delete a comment                                  | no        | their own | their own |
-| Add and remove staff, change roles                        | no        | no        | yes       |
+| Create, change, pause, resume and end schedules           | no        | yes       | yes       |
+| Add and remove staff, change roles, set the time zone     | no        | no        | yes       |
 
 All of this is checked on the server, on every call.
 
 An invitation is claimed once, by a signed-in person whose verified email
 matches. After that they are known by their user id, so changing their email
 later neither gives nor takes away access.
+
+## Start times and schedules
+
+Moments, such as a task's `startAt`, are in milliseconds since 1970. The rule of
+a schedule has clock times and dates instead, in the Back Office's time zone:
+
+```ts
+await createSchedule({
+  title: "Send the weekly numbers",
+  rule: {
+    unit: "week", // or "day", "month" or "year"
+    interval: 1, // 2 is every other week
+    weekdays: ["mon", "thu"], // only for weeks
+    time: "09:00",
+    startDate: "2027-01-04",
+    endDate: null,
+  },
+});
+```
+
+The time zone is UTC until an owner calls `setTimeZone` with an IANA name, such
+as `"Europe/Paris"`. Best do that before anything else, because tasks that have
+a start time by then keep the moment and not the clock time.
 
 ## Errors
 
@@ -192,7 +227,7 @@ message is written for the person using the app.
 | `not_staff`  | They aren't active staff, or there is no invitation to claim    |
 | `not_owner`  | Only owners can do this                                         |
 | `not_author` | Only the person who wrote the comment can do this               |
-| `not_found`  | There is no such task, comment or staff member                  |
+| `not_found`  | There is no such task, schedule, comment or staff member        |
 | `invalid`    | The input breaks a rule. The message says which                 |
 | `conflict`   | Not possible as things are now, such as removing the last owner |
 
@@ -216,7 +251,7 @@ npm run dev
 ```
 
 This runs the example app's backend on your machine, without a Convex account.
-In a second terminal, `npm run seed` adds sample staff and tasks, and
+In a second terminal, `npm run seed` adds sample staff, tasks and schedules, and
 `npm run dev:frontend` starts the example app at
 <http://localhost:5173/backoffice>. Its sign-in is pretend and only for trying
 things out: you pick a made-up person from a list, without a password. See

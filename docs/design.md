@@ -65,30 +65,55 @@ Back Office keeps its own staff list. The product's users table is not touched.
 
 - Every task has a start time. It is "now" unless someone picks a later one.
 - The Open column is in start order, soonest first, so what is next is on top.
-  The other columns keep the order people drag them into.
+  The other columns keep the order people drag them into. So a task that is
+  moved to Open goes where its start time says, and to move one within Open is
+  to change its start time.
 - An open task is **Scheduled** before its start time, **Ready** once it comes,
   and **Overdue** a full day after that. Nothing is overdue once it is started.
 - Back Office has one time zone, set by an owner, so "Monday at 9:00" means the
-  same moment to everyone. Times are always shown in it.
+  same moment to everyone. Times are always shown in it. It is UTC until an
+  owner sets it, and the interface asks them to.
+- With another time zone, schedules keep their clock times, and so does the next
+  task of each while it follows its schedule and isn't due. Every other task
+  keeps the moment it starts, as someone chose that moment, and is shown at
+  another clock time.
 
 ## Repeating tasks
 
 - A schedule holds a title, description, labels, a default assignee and a rule:
   every N days, weeks (on chosen weekdays), months or years, at a time of day,
   with an optional end date. Clock times survive daylight saving changes.
+- Intervals are counted from the start date, in weeks that begin on Monday. The
+  29th, 30th and 31st become the last day of a shorter month, and 29 February
+  becomes the 28th in other years. A time that the clocks skip moves along with
+  them, so 2:30 becomes 3:30. One that comes twice means the first.
 - Only the next occurrence is a real task. Later ones are worked out when they
   are shown, not stored.
 - One open task per schedule. If it is missed it stays, overdue, and the next
   one does not pile up behind it. Once it is finished, the next is the first
-  occurrence still in the future.
-- Changing a schedule changes its next task only if nobody has started or edited
-  that task. A schedule can be paused, resumed and ended.
+  occurrence still in the future. One that was finished early doesn't come
+  again, also not after its rule changes.
+- The next task is made in the same mutation that finishes the one before it, so
+  there are no background jobs, and two people finishing it at once can't make
+  two. It is by the person who made the schedule, and the timeline says that it
+  came from the schedule.
+- Changing a schedule changes its next task only if nobody has started, edited
+  or commented on that task. Once its start time has come, the task still takes
+  over the words, labels and assignee, but no longer moves.
+- A schedule can be paused, resumed and ended, and ended is for good. Pausing
+  and ending take back the next task, unless someone touched it or it is due.
+- Moving a finished task back out of Done makes it the schedule's open task
+  again, and takes back the next one until it is finished. If someone touched
+  the next one or it is due, both stay, and finishing the old one adds nothing.
+- Tasks go to nobody while the default assignee is off the staff list.
 - Any staff member can manage schedules.
 
 ## Calendar
 
 Month and week views of tasks by start time, with the coming occurrences of each
-schedule shown as not yet created. On a phone it is a list by day.
+schedule shown as not yet created. On a phone it is a list by day. Archived
+tasks are left out, as they are of the board, and so are occurrences that went
+by while the one before them was still open.
 
 ## Later
 
