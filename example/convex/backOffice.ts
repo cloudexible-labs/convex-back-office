@@ -5,6 +5,7 @@ import type { QueryCtx } from "./_generated/server.js";
 export const {
   me,
   join,
+  caller,
   listStaff,
   addStaff,
   setStaffRole,
@@ -35,6 +36,20 @@ export const {
   addComment,
   editComment,
   deleteComment,
+  startUpload,
+  finishUpload,
+  listFiles,
+  getFile,
+  listFileVersions,
+  readFile,
+  addFile,
+  addFileVersion,
+  renameFile,
+  moveFile,
+  deleteFile,
+  requestApproval,
+  withdrawApproval,
+  approveVersion,
 } = createBackOffice(components.backOffice, {
   getUser: async (ctx: QueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();

@@ -7,7 +7,7 @@ Run it from the root of the repo:
 
 ```sh
 npm run dev           # the backend, on this machine
-npm run seed          # in a second terminal: sample staff, tasks and schedules
+npm run seed          # in a second terminal: sample staff, tasks, schedules and files
 npm run dev:frontend  # the app
 ```
 

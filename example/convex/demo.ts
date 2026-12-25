@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api.js";
 import {
   action,
+  internalAction,
   internalMutation,
   internalQuery,
   type ActionCtx,
@@ -318,15 +319,198 @@ const SCHEDULES: Repeating[] = [
   },
 ];
 
+type SampleFile = {
+  /** The title of the task it is on. Without it, only in the library. */
+  task?: string;
+  by: "olivia" | "max";
+  via: "app" | "mcp";
+  versions: { fileName: string; content: string | Uint8Array<ArrayBuffer> }[];
+  /** Adds the first version with a comment that says this. */
+  comment?: string;
+  /** Asks for approval of the last version. */
+  approval?: { nextStep: string; isApproved?: true };
+};
+
+const newsletter = (title: string, offer: string) => `<!doctype html>
+<html>
+  <body style="margin: 0; padding: 24px; background: #f4efe6; font: 16px/1.5 Georgia, serif; color: #2b2630">
+    <div style="max-width: 560px; margin: auto; padding: 32px; background: white; border-radius: 12px">
+      <h1 style="margin-top: 0; color: #7a3fb8">${title}</h1>
+      <img src="https://picsum.photos/id/152/1000/400" alt="Purple flowers" style="width: 100%; border-radius: 8px">
+      <p>Hello,</p>
+      <p>The days are getting longer, and we have been busy. Here is what is new.</p>
+      <ul>
+        <li>Receipts now arrive right after you pay</li>
+        <li>Invite a colleague in two clicks</li>
+      </ul>
+      <p style="padding: 16px; background: #f1e7fb; border-radius: 8px">${offer}</p>
+      <p>See you soon,<br>Everyone here</p>
+    </div>
+  </body>
+</html>
+`;
+
+/** A small picture of a chart. */
+const CHART =
+  "iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOAgMAAAAs9Cz0AAAADFBMVEX69/B6P7jNpPUoJDB5G9IzAAAAoklEQVR42u3NIQ7AIBBFQUxNT1fT+1VzSapAoEg3IaHMcyv2T0qSJEmSJEn/6rhrFxgMBoPBYDAYDAaDwWBwuDPXHjAYDAaDwWDwJLidGQwGg8FgMBj8uW4ZDAaDwWAwGAwGg8FgMDgEd69gMBgMBoNHl8FgMBgMBoPBI3BsGQwGg8FgMBgMBoPBYDAYDAaDwWAwGAwG7wGXqW0NS5IkSdISvS+Ht3Ak+QLzAAAAAElFTkSuQmCC";
+
+/** In the order they are added, so the last one is on top of the library. */
+const FILES: SampleFile[] = [
+  {
+    by: "olivia",
+    via: "app",
+    versions: [
+      {
+        fileName: "prices.csv",
+        content:
+          "plan,monthly,yearly\nSmall,9,90\nMedium,29,290\nLarge,99,990\n",
+      },
+    ],
+  },
+  {
+    task: "Check why some receipts arrive late",
+    by: "max",
+    via: "app",
+    comment: "How long the queue got, by day of the week.",
+    versions: [
+      {
+        fileName: "queue length.png",
+        content: Uint8Array.from(atob(CHART), (one) => one.charCodeAt(0)),
+      },
+    ],
+  },
+  {
+    task: "Reply to the three oldest support emails",
+    by: "max",
+    via: "mcp",
+    versions: [
+      {
+        fileName: "replies.md",
+        content:
+          "# Three replies\n\n## 1. Changing a password\n\nHello! Choose **Forgot password** on the sign-in page and we will email you a link.\n\n## 2. An invoice with a company name\n\nHello! Add the name in *Settings*, and the next invoice has it. Would you like us to make the last one again?\n\n## 3. Moving to the yearly plan\n\nHello! You can switch at any time, and we take off what you have paid already.\n",
+      },
+    ],
+    approval: { nextStep: "I'll send all three", isApproved: true },
+  },
+  {
+    task: "Draft the spring newsletter",
+    by: "max",
+    via: "mcp",
+    versions: [
+      {
+        fileName: "newsletter.html",
+        content: newsletter("Spring news", "Everything is 50% off in April."),
+      },
+      {
+        fileName: "newsletter.html",
+        content: newsletter(
+          "Spring is here",
+          "The yearly plan is 20% off until the end of April.",
+        ),
+      },
+    ],
+    approval: { nextStep: "I'll send it to all customers" },
+  },
+];
+
+/** The same id that backOffice.ts gets once this person signs in. */
+const idOf = (person: "olivia" | "max") =>
+  `${process.env.CONVEX_SITE_URL}|${person}`;
+
 /** Fills an empty Back Office. Run `npm run seed`, which adds Olivia first. */
-export const seed = internalMutation({
+export const seed = internalAction({
   args: {},
   returns: v.string(),
+  handler: async (ctx): Promise<string> => {
+    const added: { id: string; title: string }[] | null = await ctx.runMutation(
+      internal.demo.seedTasks,
+      {},
+    );
+    if (!added) return "There are tasks already, so nothing was added.";
+    for (const file of FILES) {
+      const taskId = added.find((task) => task.title === file.task)?.id;
+      await addSampleFile(ctx, file, taskId);
+    }
+    return "Added sample staff, tasks, schedules and files.";
+  },
+});
+
+async function addSampleFile(
+  ctx: ActionCtx,
+  { by, via, versions, comment, approval }: SampleFile,
+  taskId: string | undefined,
+) {
+  const { comments, files, approvals } = components.backOffice;
+  const actor = { userId: idOf(by), via };
+  const [first, ...later] = versions;
+  const uploadId = await upload(ctx, actor, first);
+  if (comment !== undefined && taskId) {
+    await ctx.runMutation(comments.add, {
+      actor,
+      taskId,
+      body: comment,
+      uploadIds: [uploadId],
+    });
+    return;
+  }
+  const fileId = await ctx.runMutation(files.add, { actor, uploadId, taskId });
+  for (const version of later) {
+    await ctx.runMutation(files.addVersion, {
+      actor,
+      fileId,
+      uploadId: await upload(ctx, actor, version),
+    });
+  }
+  if (!approval || !taskId) return;
+  const file = await ctx.runQuery(files.get, { userId: idOf(by), fileId });
+  const versionId = file!.version.id;
+  const approvalId = await ctx.runMutation(approvals.request, {
+    actor,
+    taskId,
+    versionId,
+    nextStep: approval.nextStep,
+  });
+  if (approval.isApproved) {
+    await ctx.runMutation(approvals.approve, {
+      actor: { userId: idOf("olivia"), via: "app" },
+      approvalId,
+      versionId,
+    });
+  }
+}
+
+/** The same steps as a browser takes. */
+async function upload(
+  ctx: ActionCtx,
+  actor: { userId: string; via: "app" | "mcp" },
+  { fileName, content }: SampleFile["versions"][number],
+) {
+  const { uploads } = components.backOffice;
+  const { uploadId, url, contentType } = await ctx.runMutation(uploads.start, {
+    actor,
+  });
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": contentType },
+    body: content,
+  });
+  if (!response.ok) throw new Error(`Upload failed: ${await response.text()}`);
+  const { storageId } = (await response.json()) as { storageId: string };
+  await ctx.runMutation(uploads.finish, {
+    actor,
+    uploadId,
+    storageId,
+    fileName,
+  });
+  return uploadId;
+}
+
+/** Everything but the files. Returns the tasks, or null if there were any. */
+export const seedTasks = internalMutation({
+  args: {},
+  returns: v.nullable(v.array(v.object({ id: v.string(), title: v.string() }))),
   handler: async (ctx) => {
     const { staff, tasks, comments, schedules } = components.backOffice;
-    // The same id that backOffice.ts gets once this person signs in.
-    const idOf = (person: "olivia" | "max") =>
-      `${process.env.CONVEX_SITE_URL}|${person}`;
     const user = (person: "olivia" | "max") => ({
       id: idOf(person),
       name: PEOPLE[person].name,
@@ -340,7 +524,7 @@ export const seed = internalMutation({
     const olivia = { userId: idOf("olivia"), via: "app" as const };
     const board = await ctx.runQuery(tasks.board, { userId: idOf("olivia") });
     if (board.some((column) => column.tasks.length > 0)) {
-      return "There are tasks already, so nothing was added.";
+      return null;
     }
 
     const maxId = await ctx.runMutation(staff.add, {
@@ -357,6 +541,7 @@ export const seed = internalMutation({
       });
     }
 
+    const added: { id: string; title: string }[] = [];
     const assigneeIds = { olivia: oliviaId, max: maxId };
     for (const sample of SAMPLES) {
       const { assignee, startsInDays = 0, comments: replies, ...task } = sample;
@@ -367,6 +552,7 @@ export const seed = internalMutation({
         startAt: Date.now() + startsInDays * DAY,
         assigneeId: assignee && assigneeIds[assignee],
       });
+      added.push({ id, title: task.title });
       for (const { by, via, body } of replies ?? []) {
         await ctx.runMutation(comments.add, {
           actor: { userId: idOf(by), via },
@@ -396,6 +582,6 @@ export const seed = internalMutation({
         await ctx.runMutation(schedules.pause, { actor: olivia, scheduleId });
       }
     }
-    return "Added sample staff, tasks and schedules.";
+    return added;
   },
 });
