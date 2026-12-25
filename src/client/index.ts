@@ -16,6 +16,7 @@ import { ConvexError, v, type ObjectType, type Validator } from "convex/values";
 import type { ComponentApi } from "../component/_generated/component.js";
 import {
   vRole,
+  vRule,
   vStatus,
   type BackOfficeError,
   type BackOfficeUser,
@@ -106,7 +107,8 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     >;
   }
 
-  const { staff, tasks, comments, timeline } = component;
+  const { staff, settings, tasks, comments, timeline, schedules, calendar } =
+    component;
 
   return {
     /** Where the caller stands: signed out, not staff, invited or active. */
@@ -139,6 +141,11 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     /** Owners only. Takes away access, or withdraws an invitation. */
     removeStaff: staffMutation(staff.remove, { staffId: v.string() }),
 
+    /** The time zone, and whether an owner has set it yet. */
+    getSettings: staffQuery(settings.get, {}),
+    /** Owners only. Takes an IANA time zone, such as "Europe/Paris". */
+    setTimeZone: staffMutation(settings.setTimeZone, { timeZone: v.string() }),
+
     /** Every column, in order. `hasMore` marks the ones that are cut off. */
     getBoard: staffQuery(tasks.board, {}),
     /** One whole column, for `usePaginatedQuery`. */
@@ -162,13 +169,17 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       paginationOpts: paginationOptsValidator,
     }),
 
-    /** Adds a task at the top of its column, which is Open unless given. */
+    /**
+     * Adds a task, to Open unless a status is given. It starts now, unless
+     * `startAt` gives another moment in milliseconds.
+     */
     createTask: staffMutation(tasks.create, {
       title: v.string(),
       description: v.optional(v.string()),
       status: v.optional(vStatus),
       labels: v.optional(v.array(v.string())),
       assigneeId: v.optional(v.nullable(v.string())),
+      startAt: v.optional(v.number()),
     }),
     /** Changes the fields that are given. A null assignee unassigns. */
     updateTask: staffMutation(tasks.update, {
@@ -178,8 +189,12 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       addLabels: v.optional(v.array(v.string())),
       removeLabels: v.optional(v.array(v.string())),
       assigneeId: v.optional(v.nullable(v.string())),
+      startAt: v.optional(v.number()),
     }),
-    /** Places a task right below `afterTaskId`, or at the top without it. */
+    /**
+     * Places a task right below `afterTaskId`, or at the top without it. Open
+     * is in start order, so it doesn't take an `afterTaskId`.
+     */
     moveTask: staffMutation(tasks.move, {
       taskId: v.string(),
       status: vStatus,
@@ -189,6 +204,51 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     archiveTask: staffMutation(tasks.archive, { taskId: v.string() }),
     /** Puts an archived task back at the top of Done. */
     restoreTask: staffMutation(tasks.restore, { taskId: v.string() }),
+
+    /** Schedules that are active or paused. */
+    listSchedules: staffQuery(schedules.list, {}),
+    /** Schedules that have ended, newest first, for `usePaginatedQuery`. */
+    listEndedSchedules: staffQuery(schedules.ended, {
+      paginationOpts: paginationOptsValidator,
+    }),
+    /** The schedule with this id, or null. */
+    getSchedule: staffQuery(schedules.get, { scheduleId: v.string() }),
+    /** Adds a schedule and its first task. Returns the schedule's id. */
+    createSchedule: staffMutation(schedules.create, {
+      title: v.string(),
+      description: v.optional(v.string()),
+      labels: v.optional(v.array(v.string())),
+      assigneeId: v.optional(v.nullable(v.string())),
+      rule: vRule,
+    }),
+    /**
+     * Changes the fields that are given, also on the schedule's open task when
+     * nobody has touched that yet.
+     */
+    updateSchedule: staffMutation(schedules.update, {
+      scheduleId: v.string(),
+      title: v.optional(v.string()),
+      description: v.optional(v.string()),
+      labels: v.optional(v.array(v.string())),
+      assigneeId: v.optional(v.nullable(v.string())),
+      rule: v.optional(vRule),
+    }),
+    /** Stops making tasks until `resumeSchedule`. */
+    pauseSchedule: staffMutation(schedules.pause, { scheduleId: v.string() }),
+    /** Goes on from the first occurrence that is still to come. */
+    resumeSchedule: staffMutation(schedules.resume, { scheduleId: v.string() }),
+    /** Stops making tasks for good. */
+    endSchedule: staffMutation(schedules.end, { scheduleId: v.string() }),
+    /**
+     * Tasks that start from `from` up to `to`, and the coming occurrences of
+     * schedules, for at most `LIMITS.calendarDays` days. Pass the time as
+     * `now`, and not a new one all the time: each one is another query.
+     */
+    getCalendar: staffQuery(calendar.get, {
+      from: v.number(),
+      to: v.number(),
+      now: v.number(),
+    }),
 
     /** Returns the comment's id. */
     addComment: staffMutation(comments.add, {

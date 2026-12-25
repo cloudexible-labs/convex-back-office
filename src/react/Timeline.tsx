@@ -89,6 +89,7 @@ function When({ entry }: { entry: TimelineEntry }) {
           via MCP
         </span>
       )}
+      {entry.fromSchedule && <span className="bo-via">from its schedule</span>}
     </span>
   );
 }
@@ -148,6 +149,8 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
         </>
       );
     }
+    case "rescheduled":
+      return "changed the start time";
     case "archived":
       return "archived this";
     case "restored":

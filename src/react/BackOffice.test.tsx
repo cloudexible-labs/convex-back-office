@@ -71,6 +71,8 @@ const task: Task = {
   status: "open",
   labels: ["events"],
   assignee: null,
+  startAt: 0,
+  scheduleId: null,
   createdAt: 0,
   archivedAt: null,
   description: "Twelve of them.",
@@ -223,6 +225,7 @@ test("the timeline runs from old to new and marks agent work", () => {
     at: 0,
     by: person,
     via: "app" as const,
+    fromSchedule: false,
     change: { type: "created" as const },
     ...fields,
   });
@@ -236,13 +239,15 @@ test("the timeline runs from old to new and marks agent work", () => {
         comment: { id: "c", body: "**Done**", editedAt: null, mine: false },
       },
     }),
-    entry("1", {}),
+    entry("1", { fromSchedule: true }),
   ] satisfies TimelineEntry[];
   const { container } = show("/backoffice/tasks/7");
   const items = [...container.querySelectorAll(".bo-timeline > li")].map(
     (item) => item.textContent,
   );
   expect(items[0]).toContain("created this task");
+  expect(items[0]).toContain("from its schedule");
+  expect(items[2]).not.toContain("from its schedule");
   expect(items[1]).toContain("via MCP");
   expect(items[2]).toContain("moved this from Open to Done");
   // Someone else's comment.
@@ -447,6 +452,11 @@ test("a base path can have any letters", () => {
 });
 
 test("Move leaves a card where it is until another place is chosen", async () => {
+  server.queries.getBoard = board.map((column) => ({
+    ...column,
+    tasks:
+      column.status === "needs_you" ? [{ ...task, status: "needs_you" }] : [],
+  }));
   show("/backoffice");
   press("Move #7");
   const place = () => screen.getByLabelText<HTMLSelectElement>("Place");
@@ -455,6 +465,9 @@ test("Move leaves a card where it is until another place is chosen", async () =>
   expect(server.mutate).not.toHaveBeenCalled();
 
   press("Move #7");
+  // Its start time decides where it goes in Open.
+  type("Column", "open");
+  expect(screen.queryByLabelText("Place")).toBeNull();
   type("Column", "done");
   expect(place().selectedOptions[0].text).toBe("At the top");
   press("Move");

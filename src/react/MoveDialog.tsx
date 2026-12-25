@@ -54,27 +54,32 @@ export function MoveDialog(props: {
             }}
           />
         </Field>
-        <Field id={`${id}-place`} label="Place">
-          <select
-            id={`${id}-place`}
-            className="bo-input"
-            value={place}
-            onChange={(event) => setChosen(event.target.value)}
-          >
-            {isSameColumn && <option value={HERE}>Where it is now</option>}
-            <option value={TOP}>At the top</option>
-            {others.map((other) => (
-              <option key={other.id} value={other.id}>
-                Below #{other.number} {other.title}
-              </option>
-            ))}
-          </select>
-          {column?.hasMore && (
-            <p className="bo-hint">
-              For a place further down, choose Show more under the column first.
-            </p>
-          )}
-        </Field>
+        {status === "open" ? (
+          <p className="bo-hint">Open is in order of start time.</p>
+        ) : (
+          <Field id={`${id}-place`} label="Place">
+            <select
+              id={`${id}-place`}
+              className="bo-input"
+              value={place}
+              onChange={(event) => setChosen(event.target.value)}
+            >
+              {isSameColumn && <option value={HERE}>Where it is now</option>}
+              <option value={TOP}>At the top</option>
+              {others.map((other) => (
+                <option key={other.id} value={other.id}>
+                  Below #{other.number} {other.title}
+                </option>
+              ))}
+            </select>
+            {column?.hasMore && (
+              <p className="bo-hint">
+                For a place further down, choose Show more under the column
+                first.
+              </p>
+            )}
+          </Field>
+        )}
         <ErrorNote>{error}</ErrorNote>
         <div className="bo-actions">
           <Button

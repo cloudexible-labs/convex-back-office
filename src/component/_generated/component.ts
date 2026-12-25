@@ -23,6 +23,46 @@ import type { FunctionReference } from "convex/server";
  */
 export type ComponentApi<Name extends string | undefined = string | undefined> =
   {
+    calendar: {
+      get: FunctionReference<
+        "query",
+        "internal",
+        { from: number; now: number; to: number; userId: string },
+        {
+          hasMore: boolean;
+          occurrences: Array<{
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            labels: Array<string>;
+            scheduleId: string;
+            startAt: number;
+            title: string;
+          }>;
+          tasks: Array<{
+            archivedAt: number | null;
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            createdAt: number;
+            id: string;
+            labels: Array<string>;
+            number: number;
+            scheduleId: string | null;
+            startAt: number;
+            status: "open" | "in_progress" | "needs_you" | "done";
+            title: string;
+          }>;
+        },
+        Name
+      >;
+    };
     comments: {
       add: FunctionReference<
         "mutation",
@@ -82,6 +122,377 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             via: "app" | "mcp";
           };
           commentId: string;
+        },
+        null,
+        Name
+      >;
+    };
+    schedules: {
+      create: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          assigneeId?: string | null;
+          description?: string;
+          labels?: Array<string>;
+          rule:
+            | {
+                endDate: string | null;
+                interval: number;
+                startDate: string;
+                time: string;
+                unit: "day" | "month" | "year";
+              }
+            | {
+                endDate: string | null;
+                interval: number;
+                startDate: string;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              };
+          title: string;
+        },
+        string,
+        Name
+      >;
+      end: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          scheduleId: string;
+        },
+        null,
+        Name
+      >;
+      ended: FunctionReference<
+        "query",
+        "internal",
+        {
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+          userId: string;
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<{
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            createdAt: number;
+            createdBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            };
+            id: string;
+            labels: Array<string>;
+            rule:
+              | {
+                  endDate: string | null;
+                  interval: number;
+                  startDate: string;
+                  time: string;
+                  unit: "day" | "month" | "year";
+                }
+              | {
+                  endDate: string | null;
+                  interval: number;
+                  startDate: string;
+                  time: string;
+                  unit: "week";
+                  weekdays: Array<
+                    "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                  >;
+                };
+            status: "active" | "paused" | "ended";
+            task: {
+              archivedAt: number | null;
+              assignee: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              } | null;
+              createdAt: number;
+              id: string;
+              labels: Array<string>;
+              number: number;
+              scheduleId: string | null;
+              startAt: number;
+              status: "open" | "in_progress" | "needs_you" | "done";
+              title: string;
+            } | null;
+            title: string;
+          }>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        },
+        Name
+      >;
+      get: FunctionReference<
+        "query",
+        "internal",
+        { scheduleId: string; userId: string },
+        {
+          assignee: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          } | null;
+          createdAt: number;
+          createdBy: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+          description: string;
+          id: string;
+          labels: Array<string>;
+          rule:
+            | {
+                endDate: string | null;
+                interval: number;
+                startDate: string;
+                time: string;
+                unit: "day" | "month" | "year";
+              }
+            | {
+                endDate: string | null;
+                interval: number;
+                startDate: string;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              };
+          status: "active" | "paused" | "ended";
+          task: {
+            archivedAt: number | null;
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            createdAt: number;
+            id: string;
+            labels: Array<string>;
+            number: number;
+            scheduleId: string | null;
+            startAt: number;
+            status: "open" | "in_progress" | "needs_you" | "done";
+            title: string;
+          } | null;
+          title: string;
+        } | null,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { userId: string },
+        Array<{
+          assignee: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          } | null;
+          createdAt: number;
+          createdBy: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+          id: string;
+          labels: Array<string>;
+          rule:
+            | {
+                endDate: string | null;
+                interval: number;
+                startDate: string;
+                time: string;
+                unit: "day" | "month" | "year";
+              }
+            | {
+                endDate: string | null;
+                interval: number;
+                startDate: string;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              };
+          status: "active" | "paused" | "ended";
+          task: {
+            archivedAt: number | null;
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            createdAt: number;
+            id: string;
+            labels: Array<string>;
+            number: number;
+            scheduleId: string | null;
+            startAt: number;
+            status: "open" | "in_progress" | "needs_you" | "done";
+            title: string;
+          } | null;
+          title: string;
+        }>,
+        Name
+      >;
+      pause: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          scheduleId: string;
+        },
+        null,
+        Name
+      >;
+      resume: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          scheduleId: string;
+        },
+        null,
+        Name
+      >;
+      update: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          assigneeId?: string | null;
+          description?: string;
+          labels?: Array<string>;
+          rule?:
+            | {
+                endDate: string | null;
+                interval: number;
+                startDate: string;
+                time: string;
+                unit: "day" | "month" | "year";
+              }
+            | {
+                endDate: string | null;
+                interval: number;
+                startDate: string;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              };
+          scheduleId: string;
+          title?: string;
+        },
+        null,
+        Name
+      >;
+    };
+    settings: {
+      get: FunctionReference<
+        "query",
+        "internal",
+        { userId: string },
+        { isTimeZoneSet: boolean; timeZone: string },
+        Name
+      >;
+      setTimeZone: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          timeZone: string;
         },
         null,
         Name
@@ -257,6 +668,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             id: string;
             labels: Array<string>;
             number: number;
+            scheduleId: string | null;
+            startAt: number;
             status: "open" | "in_progress" | "needs_you" | "done";
             title: string;
           }>;
@@ -284,6 +697,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             id: string;
             labels: Array<string>;
             number: number;
+            scheduleId: string | null;
+            startAt: number;
             status: "open" | "in_progress" | "needs_you" | "done";
             title: string;
           }>;
@@ -320,6 +735,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             id: string;
             labels: Array<string>;
             number: number;
+            scheduleId: string | null;
+            startAt: number;
             status: "open" | "in_progress" | "needs_you" | "done";
             title: string;
           }>;
@@ -346,6 +763,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           assigneeId?: string | null;
           description?: string;
           labels?: Array<string>;
+          startAt?: number;
           status?: "open" | "in_progress" | "needs_you" | "done";
           title: string;
         },
@@ -375,6 +793,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           id: string;
           labels: Array<string>;
           number: number;
+          scheduleId: string | null;
+          startAt: number;
           status: "open" | "in_progress" | "needs_you" | "done";
           title: string;
         } | null,
@@ -438,6 +858,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           id: string;
           labels: Array<string>;
           number: number;
+          scheduleId: string | null;
+          startAt: number;
           status: "open" | "in_progress" | "needs_you" | "done";
           title: string;
         }>,
@@ -462,6 +884,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           assigneeId?: string | null;
           description?: string;
           removeLabels?: Array<string>;
+          startAt?: number;
           taskId: string;
           title?: string;
         },
@@ -534,8 +957,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   } | null;
                   type: "assigned";
                 }
+              | { from: number; to: number; type: "rescheduled" }
               | { type: "archived" }
               | { type: "restored" };
+            fromSchedule: boolean;
             id: string;
             via: "app" | "mcp";
           }>;

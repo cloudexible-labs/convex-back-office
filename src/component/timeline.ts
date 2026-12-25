@@ -37,6 +37,7 @@ export const list = query({
           at: event._creationTime,
           by: await person(event.actorId),
           via: event.via,
+          fromSchedule: event.fromSchedule ?? false,
           change: await describe(ctx, event.change, reader, person),
         })),
       ),

@@ -10,6 +10,7 @@ import {
 
 const olivia = { actor: actor("olivia") };
 const firstPage = { numItems: 100, cursor: null };
+const HOUR = 3_600_000;
 
 async function addTask(t: TestBackend, title: string, status?: Status) {
   return await t.mutation(api.tasks.create, { ...olivia, title, status });
@@ -85,6 +86,9 @@ describe("creating", () => {
       },
       { title: "x", assigneeId: "nonsense" },
       { title: "x", assigneeId: ids.max },
+      { title: "x", startAt: NaN },
+      { title: "x", startAt: -1 },
+      { title: "x", startAt: 1e15 },
     ];
     for (const fields of invalid) {
       await expectError(
@@ -98,9 +102,10 @@ describe("creating", () => {
 });
 
 describe("the board", () => {
-  test("has the four columns, newest tasks on top", async () => {
+  test("has the four columns, Open in start order, others newest first", async () => {
     const { t } = await withStaff();
     for (const title of ["A", "B", "C"]) await addTask(t, title);
+    for (const title of ["D", "E"]) await addTask(t, title, "needs_you");
     const board = await t.query(api.tasks.board, { userId: "olivia" });
     expect(board.map((column) => column.status)).toEqual([
       "open",
@@ -108,37 +113,78 @@ describe("the board", () => {
       "needs_you",
       "done",
     ]);
-    expect(await titles(t)).toEqual(["C", "B", "A"]);
+    expect(await titles(t)).toEqual(["A", "B", "C"]);
+    expect(await titles(t, "needs_you")).toEqual(["E", "D"]);
+  });
+
+  test("keeps Open in start order, whatever happens to a task", async () => {
+    const { t } = await withStaff();
+    const now = Date.now();
+    const add = async (title: string, startAt?: number) =>
+      (await t.mutation(api.tasks.create, { ...olivia, title, startAt })).id;
+    const later = await add("Later", now + 2 * HOUR);
+    await add("Soon", now + HOUR);
+    await add("Now");
+    const early = await add("Early", now - HOUR);
+    expect(await titles(t)).toEqual(["Early", "Now", "Soon", "Later"]);
+
+    const change = { ...olivia, taskId: later, startAt: now - 2 * HOUR };
+    await t.mutation(api.tasks.update, change);
+    expect((await titles(t))[0]).toBe("Later");
+    expect(await changes(t, later)).toEqual([
+      { type: "created" },
+      { type: "rescheduled", from: now + 2 * HOUR, to: now - 2 * HOUR },
+    ]);
+
+    // There and back, it has the place its start time gives it.
+    const move = (status: Status, afterTaskId?: string | null) =>
+      t.mutation(api.tasks.move, {
+        ...olivia,
+        taskId: early,
+        status,
+        afterTaskId,
+      });
+    await move("done");
+    await move("open", null);
+    expect(await titles(t)).toEqual(["Later", "Early", "Now", "Soon"]);
+    await expectError(move("open", later), "invalid");
+
+    const { page } = await t.query(api.tasks.column, {
+      userId: "olivia",
+      status: "open",
+      paginationOpts: { numItems: 3, cursor: null },
+    });
+    expect(page.map((task) => task.title)).toEqual(["Later", "Early", "Now"]);
   });
 
   test("places a task where it was dropped", async () => {
     const { t } = await withStaff();
     const ids: Record<string, string> = {};
     for (const title of ["D", "C", "B", "A"]) {
-      ids[title] = (await addTask(t, title)).id;
+      ids[title] = (await addTask(t, title, "needs_you")).id;
     }
     const move = (title: string, after: string | null, status?: Status) =>
       t.mutation(api.tasks.move, {
         ...olivia,
         taskId: ids[title],
-        status: status ?? "open",
+        status: status ?? "needs_you",
         afterTaskId: after && ids[after],
       });
 
     await move("A", "C");
-    expect(await titles(t)).toEqual(["B", "C", "A", "D"]);
+    expect(await titles(t, "needs_you")).toEqual(["B", "C", "A", "D"]);
     await move("B", "D");
-    expect(await titles(t)).toEqual(["C", "A", "D", "B"]);
+    expect(await titles(t, "needs_you")).toEqual(["C", "A", "D", "B"]);
     await move("B", null);
-    expect(await titles(t)).toEqual(["B", "C", "A", "D"]);
+    expect(await titles(t, "needs_you")).toEqual(["B", "C", "A", "D"]);
     // Dropped where it already was.
     await move("C", "B");
-    expect(await titles(t)).toEqual(["B", "C", "A", "D"]);
+    expect(await titles(t, "needs_you")).toEqual(["B", "C", "A", "D"]);
 
     await move("A", null, "in_progress");
     await move("D", "A", "in_progress");
     await move("B", "A", "in_progress");
-    expect(await titles(t)).toEqual(["C"]);
+    expect(await titles(t, "needs_you")).toEqual(["C"]);
     expect(await titles(t, "in_progress")).toEqual(["A", "B", "D"]);
 
     // C was moved to another column in the meantime.
@@ -243,10 +289,12 @@ describe("the timeline", () => {
       title: "Same",
       labels: ["a"],
       assigneeId: ids.olivia,
+      startAt: 5,
     });
     await t.mutation(api.tasks.update, {
       ...olivia,
       taskId,
+      startAt: 5,
       title: " Same ",
       description: "",
       addLabels: ["A"],

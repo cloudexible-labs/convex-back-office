@@ -43,7 +43,7 @@ export async function requireOwner(
 ) {
   const staff = await requireActor(ctx, actor);
   if (staff.role !== "owner") {
-    fail("not_owner", "Only owners can manage staff.");
+    fail("not_owner", "Only owners can do this.");
   }
   return staff;
 }

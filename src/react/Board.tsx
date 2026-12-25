@@ -18,6 +18,7 @@ import {
   labelsOn,
   matches,
   moveCard,
+  placeInOpen,
   readFilters,
   writeFilters,
   type Filters,
@@ -76,9 +77,10 @@ export function Board() {
     const task = dragged;
     setDragged(null);
     if (!task) return;
-    const afterTaskId = dropTarget(tasks, index, task.id);
-    if (afterTaskId === undefined) return;
+    const above = dropTarget(tasks, index, task.id);
+    if (above === undefined) return;
     void moves.save(async () => {
+      const afterTaskId = status === "open" ? null : above;
       await move({ taskId: task.id, status, afterTaskId });
       announce(`Moved #${task.number} to ${STATUS_NAMES[status]}.`);
     });
@@ -362,6 +364,10 @@ function Column(props: {
     if (!dragged) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
+    if (column.status === "open") {
+      setDropIndex(placeInOpen(tasks, dragged));
+      return;
+    }
     const cards = [...(list.current?.querySelectorAll("[data-task]") ?? [])];
     const below = cards.findIndex((card) => {
       const { top, height } = card.getBoundingClientRect();

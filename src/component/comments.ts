@@ -19,7 +19,7 @@ export const add = mutation({
       via: args.actor.via,
       body: args.body,
     });
-    await addEvent(ctx, { staff, via: args.actor.via }, task._id, {
+    await addEvent(ctx, { staffId: staff._id, via: args.actor.via }, task._id, {
       type: "commented",
       commentId,
     });

@@ -5,6 +5,7 @@ import {
   labelsOn,
   matches,
   moveCard,
+  placeInOpen,
   readFilters,
   writeFilters,
 } from "./columns.js";
@@ -19,6 +20,8 @@ function card(id: string, fields: Partial<TaskCard> = {}): TaskCard {
     status: "open",
     labels: [],
     assignee: null,
+    startAt: 0,
+    scheduleId: null,
     createdAt: 0,
     archivedAt: null,
     ...fields,
@@ -41,13 +44,38 @@ test("moving a card shows where it will end up", () => {
   const top = moveCard(board, { taskId: "b", status: "done" });
   expect(ids(top)).toEqual(["ac", "bd"]);
   expect(top[1].tasks[0].status).toBe("done");
-  const below = { taskId: "a", status: "open" as const, afterTaskId: "b" };
-  expect(ids(moveCard(board, below))).toEqual(["bac", "d"]);
-  const unloaded = { taskId: "d", status: "open" as const, afterTaskId: "z" };
-  expect(ids(moveCard(board, unloaded))).toEqual(["abcd", ""]);
+  const done = [column("open", ["d"]), column("done", ["a", "b", "c"])];
+  const below = { taskId: "a", status: "done" as const, afterTaskId: "b" };
+  expect(ids(moveCard(done, below))).toEqual(["d", "bac"]);
+  const unloaded = { taskId: "d", status: "done" as const, afterTaskId: "z" };
+  expect(ids(moveCard(done, unloaded))).toEqual(["", "abcd"]);
   // A card further down than the board loads is left to the server.
   expect(moveCard(board, { taskId: "z", status: "done" })).toBe(board);
   expect(ids(board)).toEqual(["abc", "d"]);
+});
+
+test("a card that goes to Open is placed by its start time", () => {
+  const open = [
+    card("a", { startAt: 10 }),
+    card("b", { startAt: 20, createdAt: 1 }),
+    card("c", { startAt: 30 }),
+  ];
+  const places: [number, string][] = [
+    [5, "dabc"],
+    [20, "abdc"],
+    [40, "abcd"],
+  ];
+  for (const [startAt, expected] of places) {
+    const moved = card("d", { status: "done", startAt, createdAt: 2 });
+    const columns: BoardColumn[] = [
+      { status: "open", hasMore: false, tasks: open },
+      { status: "done", hasMore: false, tasks: [moved] },
+    ];
+    const move = { taskId: "d", status: "open" as const, afterTaskId: null };
+    expect(ids(moveCard(columns, move))).toEqual([expected, ""]);
+  }
+  // One that is in Open already lands where it is, so nothing happens.
+  expect(dropTarget(open, placeInOpen(open, open[1]), "b")).toBeUndefined();
 });
 
 test("dropping a card says which one it goes below", () => {

@@ -38,6 +38,12 @@ export const LIMITS = {
   /** The most items one page of a paginated list returns. */
   page: 50,
   searchResults: 20,
+  /** Schedules that haven't ended. */
+  schedules: 100,
+  /** The longest range the calendar shows: six weeks, with room to spare. */
+  calendarDays: 45,
+  /** The most tasks in one such range, and the most coming occurrences. */
+  calendarItems: 1_000,
 } as const;
 
 /** The signed-in person, as the app describes them. */
@@ -107,6 +113,14 @@ export const vMe = v.union(
 );
 export type Me = Infer<typeof vMe> | { status: "signed_out" };
 
+export const vSettings = v.object({
+  /** An IANA time zone. UTC until an owner sets one. */
+  timeZone: v.string(),
+  /** False until an owner sets it, so the interface can ask for it. */
+  isTimeZoneSet: v.boolean(),
+});
+export type Settings = Infer<typeof vSettings>;
+
 export const vWeekday = v.union(
   v.literal("mon"),
   v.literal("tue"),
@@ -154,6 +168,10 @@ const cardFields = {
   status: vStatus,
   labels: v.array(v.string()),
   assignee: v.nullable(vPerson),
+  /** Once this has come, an open task is ready. A day later it is overdue. */
+  startAt: v.number(),
+  /** The schedule it is an occurrence of, or null. */
+  scheduleId: v.nullable(v.string()),
   createdAt: v.number(),
   /** Null while the task is on the board. */
   archivedAt: v.nullable(v.number()),
@@ -169,6 +187,56 @@ export const vTask = v.object({
   createdBy: vPerson,
 });
 export type Task = Infer<typeof vTask>;
+
+/** Ended is for good. */
+export const vScheduleStatus = v.union(
+  v.literal("active"),
+  v.literal("paused"),
+  v.literal("ended"),
+);
+export type ScheduleStatus = Infer<typeof vScheduleStatus>;
+
+/** A schedule as shown in a list. */
+const scheduleCardFields = {
+  id: v.string(),
+  title: v.string(),
+  status: vScheduleStatus,
+  labels: v.array(v.string()),
+  /** Who its tasks go to. While they are `removed`, its tasks go to nobody. */
+  assignee: v.nullable(vPerson),
+  rule: vRule,
+  /** Its unfinished task. An active schedule always has one. */
+  task: v.nullable(vTaskCard),
+  createdBy: vPerson,
+  createdAt: v.number(),
+};
+export const vScheduleCard = v.object(scheduleCardFields);
+export type ScheduleCard = Infer<typeof vScheduleCard>;
+
+export const vSchedule = v.object({
+  ...scheduleCardFields,
+  /** Markdown. */
+  description: v.string(),
+});
+export type Schedule = Infer<typeof vSchedule>;
+
+export const vCalendar = v.object({
+  /** Tasks that start in the range, soonest first, without archived ones. */
+  tasks: v.array(vTaskCard),
+  /** What schedules will add in the range, soonest first. Not tasks yet. */
+  occurrences: v.array(
+    v.object({
+      scheduleId: v.string(),
+      startAt: v.number(),
+      title: v.string(),
+      labels: v.array(v.string()),
+      assignee: v.nullable(vPerson),
+    }),
+  ),
+  /** True when there is more than fits. What is missing is at the end. */
+  hasMore: v.boolean(),
+});
+export type Calendar = Infer<typeof vCalendar>;
 
 export const vBoardColumn = v.object({
   status: vStatus,
@@ -193,6 +261,8 @@ export const vTimelineEntry = v.object({
   at: v.number(),
   by: vPerson,
   via: vVia,
+  /** True when it came from the task's schedule and not from the task itself. */
+  fromSchedule: v.boolean(),
   change: v.union(
     v.object({ type: v.literal("created") }),
     // Null once its author deletes the comment.
@@ -209,6 +279,11 @@ export const vTimelineEntry = v.object({
       type: v.literal("assigned"),
       from: v.nullable(vPerson),
       to: v.nullable(vPerson),
+    }),
+    v.object({
+      type: v.literal("rescheduled"),
+      from: v.number(),
+      to: v.number(),
     }),
     v.object({ type: v.literal("archived") }),
     v.object({ type: v.literal("restored") }),

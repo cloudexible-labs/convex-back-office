@@ -13,6 +13,16 @@ export type Move = {
   afterTaskId?: string | null;
 };
 
+/** Where a card belongs in Open, which is in start order. */
+export function placeInOpen(tasks: TaskCard[], card: TaskCard) {
+  const later = tasks.findIndex(
+    (task) =>
+      task.startAt > card.startAt ||
+      (task.startAt === card.startAt && task.createdAt > card.createdAt),
+  );
+  return later === -1 ? tasks.length : later;
+}
+
 /** The board as it will look once a move is saved. */
 export function moveCard(columns: BoardColumn[], move: Move): BoardColumn[] {
   const card = columns
@@ -25,7 +35,12 @@ export function moveCard(columns: BoardColumn[], move: Move): BoardColumn[] {
       const above = tasks.findIndex((task) => task.id === move.afterTaskId);
       // Below a card that isn't loaded here means below all of these.
       const isFurtherDown = move.afterTaskId && above === -1;
-      const index = isFurtherDown ? tasks.length : above + 1;
+      const index =
+        move.status === "open"
+          ? placeInOpen(tasks, card)
+          : isFurtherDown
+            ? tasks.length
+            : above + 1;
       tasks.splice(index, 0, { ...card, status: move.status });
     }
     return { ...column, tasks };

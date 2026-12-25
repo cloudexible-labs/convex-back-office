@@ -15,6 +15,8 @@ import {
   type BackOfficeApi,
   type ErrorCode,
   type Me,
+  type Rule,
+  type Schedule,
   type Task,
   type TimelineEntry,
 } from "./index.js";
@@ -98,6 +100,13 @@ async function errorCode(promise: Promise<unknown>) {
 type Caller = Pick<ReturnType<typeof createTest>, "query" | "mutation">;
 const paginationOpts = { numItems: 5, cursor: null };
 const id = "any";
+const rule: Rule = {
+  unit: "day",
+  interval: 1,
+  time: "09:00",
+  startDate: "2027-01-04",
+  endDate: null,
+};
 
 // Every staff function, with arguments that pass validation.
 const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
@@ -110,6 +119,9 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
   setStaffRole: (t) =>
     t.mutation(api.backOffice.setStaffRole, { staffId: id, role: "owner" }),
   removeStaff: (t) => t.mutation(api.backOffice.removeStaff, { staffId: id }),
+  getSettings: (t) => t.query(api.backOffice.getSettings, {}),
+  setTimeZone: (t) =>
+    t.mutation(api.backOffice.setTimeZone, { timeZone: "Europe/Paris" }),
   getBoard: (t) => t.query(api.backOffice.getBoard, {}),
   listColumn: (t) =>
     t.query(api.backOffice.listColumn, { status: "done", paginationOpts }),
@@ -124,6 +136,22 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
     t.mutation(api.backOffice.moveTask, { taskId: id, status: "done" }),
   archiveTask: (t) => t.mutation(api.backOffice.archiveTask, { taskId: id }),
   restoreTask: (t) => t.mutation(api.backOffice.restoreTask, { taskId: id }),
+  listSchedules: (t) => t.query(api.backOffice.listSchedules, {}),
+  listEndedSchedules: (t) =>
+    t.query(api.backOffice.listEndedSchedules, { paginationOpts }),
+  getSchedule: (t) => t.query(api.backOffice.getSchedule, { scheduleId: id }),
+  createSchedule: (t) =>
+    t.mutation(api.backOffice.createSchedule, { title: "x", rule }),
+  updateSchedule: (t) =>
+    t.mutation(api.backOffice.updateSchedule, { scheduleId: id }),
+  pauseSchedule: (t) =>
+    t.mutation(api.backOffice.pauseSchedule, { scheduleId: id }),
+  resumeSchedule: (t) =>
+    t.mutation(api.backOffice.resumeSchedule, { scheduleId: id }),
+  endSchedule: (t) =>
+    t.mutation(api.backOffice.endSchedule, { scheduleId: id }),
+  getCalendar: (t) =>
+    t.query(api.backOffice.getCalendar, { from: 0, to: 1, now: 0 }),
   addComment: (t) =>
     t.mutation(api.backOffice.addComment, { taskId: id, body: "x" }),
   editComment: (t) =>
@@ -158,9 +186,14 @@ describe("access", () => {
     },
   );
 
-  test("only owners manage staff", async () => {
+  test("only owners manage staff and settings", async () => {
     const { as } = await start();
-    for (const name of ["addStaff", "setStaffRole", "removeStaff"]) {
+    for (const name of [
+      "addStaff",
+      "setStaffRole",
+      "removeStaff",
+      "setTimeZone",
+    ]) {
       expect(await errorCode(staffFunctions[name](as("max")))).toBe(
         "not_owner",
       );
@@ -288,6 +321,36 @@ test("a task from start to finish", async () => {
   ).toEqual([]);
 });
 
+test("a schedule from start to finish", async () => {
+  const { as } = await start();
+  const max = as("max");
+  await as("olivia").mutation(api.backOffice.setTimeZone, {
+    timeZone: "Europe/Paris",
+  });
+  expect(await max.query(api.backOffice.getSettings, {})).toEqual({
+    timeZone: "Europe/Paris",
+    isTimeZoneSet: true,
+  });
+  const scheduleId = await max.mutation(api.backOffice.createSchedule, {
+    title: "Water the plants",
+    rule,
+  });
+  const [{ task }] = await max.query(api.backOffice.listSchedules, {});
+  const now = Date.now();
+  const calendar = await max.query(api.backOffice.getCalendar, {
+    from: task!.startAt,
+    to: task!.startAt + 3 * 24 * 60 * 60 * 1000,
+    now,
+  });
+  expect(calendar.tasks.map((one) => one.id)).toEqual([task!.id]);
+  expect(calendar.occurrences).toHaveLength(2);
+  await max.mutation(api.backOffice.endSchedule, { scheduleId });
+  const { page } = await max.query(api.backOffice.listEndedSchedules, {
+    paginationOpts,
+  });
+  expect(page).toMatchObject([{ id: scheduleId, status: "ended", task: null }]);
+});
+
 test("apps get full types", () => {
   expectTypeOf(app.components.backOffice).toEqualTypeOf<
     ComponentApi<"backOffice">
@@ -298,6 +361,12 @@ test("apps get full types", () => {
   expectTypeOf<
     Functions["getTask"]["_returnType"]
   >().toEqualTypeOf<Task | null>();
+  expectTypeOf<
+    Functions["getSchedule"]["_returnType"]
+  >().toEqualTypeOf<Schedule | null>();
+  expectTypeOf<
+    Functions["createSchedule"]["_args"]["rule"]
+  >().toEqualTypeOf<Rule>();
   expectTypeOf<Functions["getTask"]["_args"]>().toEqualTypeOf<{
     number: number;
   }>();
