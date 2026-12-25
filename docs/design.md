@@ -147,9 +147,15 @@ by while the one before them was still open.
 - HTML is shown in a sandboxed frame with no scripts, no forms and no access to
   the app. Pictures from other sites load only when someone asks for them, and
   nothing else ever does. Links open in a new tab. The page stays white in the
-  dark theme, because that is how it was made.
+  dark theme, because that is how it was made, also when it has dark colors for
+  devices that are set to dark. When scripts, embedded pages or other parts are
+  left out, a note above it says so.
+- What a browser can't show without freezing, such as a page or Markdown with
+  hundreds of things inside of each other, isn't shown. Markdown becomes plain
+  text then, also in descriptions and comments. Web pages only download.
 - A task page opens the two newest files by itself. The rest are one line each,
-  and so are files that are on the page already, in a comment or to be approved.
+  and so are files that are on the page already, in a comment or to be approved,
+  and web pages and text over 1 MB.
 - When a version isn't approved but an older one is, that is said wherever the
   file is shown.
 - An upload goes on while the person looks at another page, and one that fails
@@ -161,11 +167,15 @@ by while the one before them was still open.
   library. The timelines of both tasks say so. A version keeps the name it was
   uploaded with, whatever the file is called later.
 - A file that came with a comment is shown there while it is on that task. It
-  stays on the task when the comment is deleted.
+  stays on the task when the comment is deleted, and then the timeline says who
+  added it.
 - The server decides what a file is, from its content and its name, and not from
-  what the browser says. SVG drawings can run scripts, so they only download.
+  what the browser says. SVG drawings can run scripts, so they only download. So
+  does a picture that is called a web page or text.
+- Text is read as UTF-8, as UTF-16 when it starts with the mark for that, and
+  otherwise as Windows-1252, which spreadsheets still save.
 - An upload can be used once, by the person who made it. What nobody uses within
-  a day is deleted.
+  a day is deleted in the hours after that.
 - Files are only opened through a function that checks the staff list every
   time, so someone who is removed can't open them any more. A Convex storage
   address works for anyone who has it, for as long as the file exists. So those
@@ -188,12 +198,16 @@ by while the one before them was still open.
   archived task never has one, and nothing on a finished task can be asked about
   until it is moved out of Done.
 - The button to approve says which version it is for and where the task goes. It
-  waits until that version is on the screen.
+  waits until all of that version is on the screen. One that can't be shown, or
+  not all of it, has to be downloaded first.
 - Approving says which request and which version the person saw. A request never
   changes, so with anything else on their screen nothing is approved. Approving
   the same thing twice does nothing the second time.
-- A file that is waiting for approval stays on its task and can't be deleted
-  until the request is withdrawn.
+- When someone else ends a request, or approves it, while a person has it on
+  screen, a note takes its place and says who did what. The next request shows
+  only after that, so nobody takes it for the one they were reading.
+- A file that is waiting for approval keeps its name, stays on its task and
+  can't be deleted until the request is withdrawn.
 - When the approval finishes a task that repeats, the next one is made as
   always. Files and approvals stay with the task they were made for.
 - There is no reject button. People ask for changes in a comment.

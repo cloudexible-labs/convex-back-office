@@ -269,7 +269,8 @@ await addFile({ uploadId, taskId });
 ```
 
 `addFileVersion` and `addComment` take an `uploadId` too. Each can be used once,
-within a day, and only by the person who started it. The rest is deleted.
+within a day, and only by the person who started it. A cron job in the component
+deletes the rest every six hours.
 
 | Function                               |                                                                                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -288,10 +289,11 @@ storage URL would open for anyone who has it, until the file is deleted, so Back
 Office never gives those out. It returns the bytes instead.
 
 **Showing a file yourself.** The `contentType` from `readFile` is safe for a
-`Blob`: a picture's own type, plain text for all text, or a download. Never make
-a `Blob` with the type `text/html`, as that runs as a page of your app. Show
-HTML with `srcdoc` in an `<iframe sandbox="">`. That alone still lets it load
-things from other sites, and so tell them that someone opened it.
+`Blob`: a picture's own type, plain text for all text, or a download. For text
+it has the `charset` to read it with, which isn't always UTF-8. Never make a
+`Blob` with the type `text/html`, as that runs as a page of your app. Show HTML
+with `srcdoc` in an `<iframe sandbox="">`. That alone still lets it load things
+from other sites, and so tell them that someone opened it.
 
 **From a server,** such as one for people's agents, call the component's own
 functions with an `actor` of `{ userId, via: "mcp" }`. It works for everything
@@ -313,7 +315,7 @@ person did themselves.
 | Schedules that haven't ended      | 100                         |
 
 A file that turns out too large is refused after it has arrived, and deleted
-within about a day.
+about a day later.
 
 ## Errors
 
