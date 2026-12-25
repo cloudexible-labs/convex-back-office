@@ -72,3 +72,49 @@ test("links open in a new tab, without the app or its address", () => {
   expect(script.hasAttribute("href")).toBe(false);
   expect(app.hasAttribute("href")).toBe(false);
 });
+
+test.each([
+  "<script>document.body.textContent = 'Free'</script>",
+  '<p onclick="alert(1)">Hi</p>',
+  '<iframe srcdoc="Hi"></iframe>',
+  "<object></object>",
+  "<template></template>",
+  '<meta http-equiv="refresh" content="0;url=https://example.com">',
+  '<link rel="Stylesheet">',
+])("%s is missed", (html) => {
+  expect(show("<p>Fine</p>").isPartial).toBe(false);
+  expect(show(`<p>Fine</p>${html}`).isPartial).toBe(true);
+  expect(show(html).html).not.toMatch(/alert|refresh/i);
+});
+
+test("addresses that start with // lead somewhere", () => {
+  const html = `
+    <style>p { background: url( "//example.com/b.png") }</style>
+    <img src="//example.com/a.png" srcset="//example.com/a 1x, //example.com/b 2x">
+    <a href="//example.com/offer">Offer</a>`;
+  const { head, body } = read(html);
+  expect(show(html).hasPictures).toBe(true);
+  expect(head.innerHTML + body.innerHTML).not.toMatch(/[^:]\/\//);
+  expect(body.querySelector("a")!.getAttribute("href")).toBe(
+    "https://example.com/offer",
+  );
+});
+
+test("a page looks the same whatever the device is set to", () => {
+  const { html } = show(`<style>
+    :root { color-scheme: light dark }
+    @media (prefers-color-scheme: dark) { body { background: black } }
+    @media (prefers-color-scheme:light) { body { background: white } }
+  </style>`);
+  expect(html).not.toContain("prefers-color-scheme");
+  expect(html).toMatch(/<html style="color-scheme: ?(only light|light only)/);
+});
+
+test("line breaks at the start of preformatted text don't make it broken", () => {
+  const { body } = read(`<pre title="a>b">${"\n".repeat(30)}Hi\n</pre>`);
+  expect(body.querySelector("pre")!.textContent).toBe("Hi\n");
+});
+
+test("a page that would freeze the browser isn't read", () => {
+  expect(() => show("<div>".repeat(1000))).toThrow();
+});
