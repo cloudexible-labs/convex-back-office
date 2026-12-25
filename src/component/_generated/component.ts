@@ -359,6 +359,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         { everyone?: boolean; userId: string },
         Array<{
           createdAt: number;
+          endsAt: number | null;
           id: string;
           kind: "sign_in" | "key";
           lastUsedAt: number | null;
@@ -399,8 +400,9 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         { requestId: string; userId: string },
         {
           clientName: string | null;
-          redirectUri: string;
+          redirectUri: string | null;
           status: "pending" | "approved" | "denied";
+          userCode: string | null;
         } | null,
         Name
       >;

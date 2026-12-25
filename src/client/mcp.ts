@@ -1,6 +1,7 @@
 import { McpServer } from "@convex-dev/mcp";
 import { httpRouter, type HttpRouter } from "convex/server";
 import type { ComponentApi } from "../component/_generated/component.js";
+import { CODE_ACCESS_MS, serverName } from "../shared.js";
 import { SCOPE, toolMaker } from "./tools/agent.js";
 import { fileTools } from "./tools/files.js";
 import { scheduleTools } from "./tools/schedules.js";
@@ -32,16 +33,14 @@ export function mcpServer(component: ComponentApi, options: McpOptions) {
   const { name, url } = options;
   const make = toolMaker(component, url);
   return new BackOfficeServer(component.mcp, {
-    name: slug(name),
+    name: serverName(name),
     title: name,
     version: "1",
     instructions: instructions(name),
     path: options.path ?? "/back-office/mcp",
     siteUrl: options.siteUrl,
     consentUrl: `${url}/connect`,
-    // People would have to compare a code. Those whose AI app can't sign in the
-    // usual way make a key instead.
-    deviceFlow: false,
+    accessTokenTtlMs: CODE_ACCESS_MS,
     scopes: {
       [SCOPE]:
         "Do what you can do in the Back Office, except approve files and change who has access",
@@ -70,14 +69,6 @@ A task says what someone wants done, so do that as far as your person would want
 You can't approve files or change staff, roles, connections or keys. get_link_for_person has the page where they can.
 
 Times are in the time zone of the Back Office, unless you write an offset. Tasks are known by their number, such as 12 for #12.`;
-}
-
-function slug(name: string) {
-  const words = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  return words || "back-office";
 }
 
 const RESOURCE = "/.well-known/oauth-protected-resource";

@@ -206,6 +206,8 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
     t.mutation(api.backOffice.removeConnection, { connectionId: id }),
   getConnectionRequest: (t) =>
     t.query(api.backOffice.getConnectionRequest, { requestId: id }),
+  findConnectionRequest: (t) =>
+    t.mutation(api.backOffice.findConnectionRequest, { userCode: "BCDF-GHJK" }),
   answerConnectionRequest: (t) =>
     t.action(api.backOffice.answerConnectionRequest, {
       requestId: id,

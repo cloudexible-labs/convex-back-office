@@ -1,6 +1,6 @@
 import type { GenericMutationCtx } from "convex/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { LIMITS } from "../shared.js";
+import { CODE_ACCESS_MS, LIMITS } from "../shared.js";
 import { api, components } from "./_generated/api.js";
 import {
   actor,
@@ -70,6 +70,35 @@ const exchange = (t: TestBackend, requestId = "request") =>
     ...ttls,
   });
 
+/** An agent without a browser, that shows a code. */
+const askWithCode = (t: TestBackend) =>
+  t.mutation(api.mcp.oauth.createDeviceRequest, {
+    requestId: "request",
+    clientId: "mcp-agent",
+    clientName: "Helper",
+    deviceCodeHash: "device",
+    userCode: "BCDF-GHJK",
+    scopes: ["back_office"],
+    resource: RESOURCE,
+    ttlMs: 600_000,
+    intervalMs: 5_000,
+  });
+const allowCode = (t: TestBackend, userId: string) =>
+  t.mutation(api.mcp.oauth.decideAuthRequest, {
+    requestId: "request",
+    userId,
+    approved: true,
+    codeTtlMs: 0,
+    confirmedUserCode: "BCDF-GHJK",
+  });
+const poll = (t: TestBackend) =>
+  t.mutation(api.mcp.oauth.pollDevice, {
+    deviceCodeHash: "device",
+    clientId: "mcp-agent",
+    accessHash: "access",
+    accessTtlMs: CODE_ACCESS_MS,
+  });
+
 test("only active staff can make a key or allow an app", async () => {
   const { t, ids } = await withStaff("max");
   await ask(t);
@@ -88,6 +117,7 @@ test("someone allows an app, and it is on their list", async () => {
   expect(await request()).toEqual({
     clientName: "Claude",
     redirectUri: "https://claude.ai/callback",
+    userCode: null,
     status: "pending",
   });
   await allow(t, "max");
@@ -168,6 +198,43 @@ test("an app that was allowed right before someone left gets nothing", async () 
   expect(await t.query(components.mcp.grants.list, { userId: "max" })).toEqual(
     [],
   );
+});
+
+test("the same goes for an agent that was allowed with a code", async () => {
+  const { t, ids } = await withStaff("max");
+  await askWithCode(t);
+  await allowCode(t, "max");
+  await t.mutation(api.staff.remove, { actor: olivia, staffId: ids.max });
+  expect(await poll(t)).toEqual({ ok: false, error: "invalid_grant" });
+  expect(await works(t, "access")).toBe(false);
+});
+
+test("connections that ended make room for others", async () => {
+  const { t } = await withStaff("max");
+  await askWithCode(t);
+  await allowCode(t, "max");
+  expect(await poll(t)).toMatchObject({ ok: true });
+  const [{ endsAt, createdAt }] = await list(t, "max");
+  expect(endsAt).toBe(createdAt + CODE_ACCESS_MS);
+  await addKey(t, "max", "one");
+  expect(await list(t, "max")).toHaveLength(2);
+  vi.advanceTimersByTime(CODE_ACCESS_MS + 1000);
+  await addKey(t, "max", "two");
+  expect(await list(t, "max")).toMatchObject([
+    { kind: "key", endsAt: null },
+    { kind: "key", endsAt: null },
+  ]);
+});
+
+test("someone can only try a few codes", async () => {
+  const { t } = await withStaff("max");
+  const guess = () =>
+    t.mutation(api.mcp.oauth.findByUserCode, {
+      userCode: "BBBB-BBBB",
+      limitKey: "max",
+    });
+  for (let n = 0; n < 5; n++) expect(await guess()).toMatchObject({ ok: true });
+  await expectError(guess(), "conflict");
 });
 
 test("nobody can have so many that they can't be removed", async () => {

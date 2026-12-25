@@ -1,10 +1,10 @@
 import { v } from "convex/values";
 import { components } from "../_generated/api.js";
 import { mutation, query } from "../_generated/server.js";
-import { checkRoomForConnection } from "../helpers/connections.js";
+import { checkRoomForConnection, keepIfStaff } from "../helpers/connections.js";
 import { fail } from "../helpers/errors.js";
 import { vLimited, vTokens } from "../helpers/mcp.js";
-import { requireStaff, staffByUserId } from "../helpers/staff.js";
+import { requireStaff } from "../helpers/staff.js";
 
 const { oauth } = components.mcp;
 const ttls = { accessTtlMs: v.number(), refreshTtlMs: v.number() };
@@ -46,7 +46,19 @@ export const findByUserCode = mutation({
     v.object({ ok: v.literal(true), requestId: v.nullable(v.string()) }),
     v.object({ ok: v.literal(false), retryAfterMs: v.number() }),
   ),
-  handler: (ctx, args) => ctx.runMutation(oauth.findByUserCode, args),
+  handler: async (ctx, args) => {
+    // The limit is for each person, so this is their user id.
+    await requireStaff(ctx, args.limitKey);
+    const found = await ctx.runMutation(oauth.findByUserCode, args);
+    if (!found.ok) {
+      const minutes = Math.ceil(found.retryAfterMs / 60_000);
+      fail(
+        "conflict",
+        `That was too many tries. Try again in ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`,
+      );
+    }
+    return found;
+  },
 });
 
 export const getAuthRequest = query({
@@ -99,6 +111,9 @@ export const decideAuthRequest = mutation({
         "This request was answered already, or is too old. Connect again from your AI app.",
       );
     }
+    if (decided.kind === "device" && !decided.confirmed) {
+      fail("invalid", "First check that your AI app shows the same code.");
+    }
     return decided;
   },
 });
@@ -111,7 +126,12 @@ export const pollDevice = mutation({
     accessTtlMs: v.number(),
   },
   returns: vTokens,
-  handler: (ctx, args) => ctx.runMutation(oauth.pollDevice, args),
+  handler: async (ctx, args) => {
+    const result = await ctx.runMutation(oauth.pollDevice, args);
+    if (!result.ok) return result;
+    if (await keepIfStaff(ctx, args.accessHash)) return result;
+    return { ok: false as const, error: "invalid_grant" };
+  },
 });
 
 export const exchangeCode = mutation({
@@ -129,18 +149,8 @@ export const exchangeCode = mutation({
   handler: async (ctx, args) => {
     const result = await ctx.runMutation(oauth.exchangeCode, args);
     if (!result.ok) return result;
-    // They may have been removed since they allowed it, a moment ago.
-    const made = await ctx.runQuery(components.mcp.tokens.verify, {
-      hash: args.accessHash,
-      now: Date.now(),
-    });
-    if (!made) return { ok: false as const, error: "invalid_grant" };
-    const { userId, grantId } = made;
-    if ((await staffByUserId(ctx, userId))?.status !== "active") {
-      await ctx.runMutation(components.mcp.grants.revoke, { userId, grantId });
-      return { ok: false as const, error: "invalid_grant" };
-    }
-    return result;
+    if (await keepIfStaff(ctx, args.accessHash)) return result;
+    return { ok: false as const, error: "invalid_grant" };
   },
 });
 

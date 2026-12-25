@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { LIMITS, vActor, vConnection, vConnectionRequest } from "../shared.js";
 import { components } from "./_generated/api.js";
 import { internalMutation, mutation, query } from "./_generated/server.js";
-import { connectionsOf, endConnections } from "./helpers/connections.js";
+import { connectionsOf, endConnections, endOf } from "./helpers/connections.js";
 import {
   checkOwner,
   currentStaff,
@@ -42,6 +42,7 @@ export const list = query({
           person: toPerson(staff),
           createdAt: connection._creationTime,
           lastUsedAt: connection.lastUsedAt ?? null,
+          endsAt: endOf(connection),
         }));
       }),
     );
@@ -89,10 +90,11 @@ export const request = query({
     const found = await ctx.runQuery(components.mcp.oauth.getAuthRequest, {
       requestId,
     });
-    if (!found?.redirectUri) return null;
+    if (!found) return null;
     return {
       clientName: found.clientName ?? null,
-      redirectUri: found.redirectUri,
+      redirectUri: found.redirectUri ?? null,
+      userCode: found.userCode ?? null,
       status: found.status,
     };
   },

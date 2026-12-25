@@ -159,6 +159,8 @@ export const vConnection = v.object({
   createdAt: v.number(),
   /** To the minute, or null while it hasn't been used. */
   lastUsedAt: v.nullable(v.number()),
+  /** When it stops working by itself. Null for most, which don't. */
+  endsAt: v.nullable(v.number()),
 });
 export type Connection = Infer<typeof vConnection>;
 
@@ -166,8 +168,13 @@ export type Connection = Infer<typeof vConnection>;
 export const vConnectionRequest = v.object({
   /** What it calls itself, which nobody has checked. */
   clientName: v.nullable(v.string()),
-  /** Where the person goes afterwards. This is what tells who is asking. */
-  redirectUri: v.string(),
+  /**
+   * Where the person goes afterwards, which is what tells who is asking. Null
+   * for an agent without a browser. It waits, and shows them `userCode`.
+   */
+  redirectUri: v.nullable(v.string()),
+  /** To compare with the one that the agent shows. */
+  userCode: v.nullable(v.string()),
   status: v.union(
     v.literal("pending"),
     v.literal("approved"),
@@ -175,6 +182,21 @@ export const vConnectionRequest = v.object({
   ),
 });
 export type ConnectionRequest = Infer<typeof vConnectionRequest>;
+
+/**
+ * How long an agent without a browser can go on after someone allowed it. It
+ * can't renew that, because what it was given may end up in a chat.
+ */
+export const CODE_ACCESS_MS = 60 * 60 * 1000;
+
+/** What AI apps list it under, made from its name: "acme-back-office". */
+export function serverName(name: string) {
+  const words = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return words || "back-office";
+}
 
 const ruleFields = {
   /** 2 with the unit "week" is every other week. */

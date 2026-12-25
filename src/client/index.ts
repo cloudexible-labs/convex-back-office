@@ -28,6 +28,7 @@ import {
   type BackOfficeError,
   type BackOfficeUser,
   type Connection,
+  type ConnectionRequest,
   type Me,
 } from "../shared.js";
 import { mcpServer, registerMcpRoutes } from "./mcp.js";
@@ -140,7 +141,7 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   }
 
   // An action has no database for `getUser` to read, so it asks `caller`, which
-  // the app exports next to it.
+  // the app exports next to it. That works in a mutation as well.
   async function callerOfAction(ctx: any): Promise<BackOfficeUser> {
     const { name } = await ctx.meta.getFunctionMetadata();
     const caller = name.replace(/[^:]*$/, "caller");
@@ -174,8 +175,8 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     name,
     url: cleanUrl(options.url),
   });
-  // What makes codes and keys. Both are actions, and the component refuses
-  // anyone who isn't active staff.
+  // What makes codes and keys. The component refuses anyone who isn't active
+  // staff.
   const signIn = server.api<DataModel>({
     getUserId: async (ctx) => (await callerOfAction(ctx)).id,
   });
@@ -461,12 +462,30 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       staffId: v.optional(v.string()),
     }),
     /** An AI app that wants to connect, by the `request` in the address. */
-    getConnectionRequest: staffQuery(connections.request, {
-      requestId: v.string(),
+    getConnectionRequest: queryGeneric({
+      args: { requestId: v.string() },
+      handler: async (
+        ctx: any,
+        args,
+      ): Promise<(ConnectionRequest & { name: string }) | null> => {
+        const { id: userId } = await signedInUser(ctx);
+        const request = await ctx.runQuery(connections.request, {
+          ...args,
+          userId,
+        });
+        return request && { ...request, name };
+      },
     }),
     /**
+     * A mutation, called with the `userCode` that an agent without a browser
+     * shows. Returns the id of its request, or null.
+     */
+    findConnectionRequest: signIn.findAuthRequest,
+    /**
      * An action, called with `requestId` and `approve`. Send the browser to the
-     * `redirectUrl` it returns, also when they said no.
+     * `redirectUrl` it returns, also when they said no. It is null for a request
+     * with a `userCode`. To allow one of those, pass the code once the person
+     * has said that their agent shows the same.
      */
     answerConnectionRequest: signIn.authorize,
     /**

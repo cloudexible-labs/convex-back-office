@@ -162,6 +162,7 @@ describe("the server", () => {
         "/.well-known/oauth-protected-resource/back-office/mcp",
         "/back-office/mcp",
         "/back-office/mcp/oauth/authorize",
+        "/back-office/mcp/oauth/device",
         "/back-office/mcp/oauth/register",
         "/back-office/mcp/oauth/revoke",
         "/back-office/mcp/oauth/token",
@@ -228,7 +229,13 @@ describe("the server", () => {
     const requestId = page.split("request=")[1];
     expect(
       await as("max").query(api.backOffice.getConnectionRequest, { requestId }),
-    ).toEqual({ clientName: "Claude", redirectUri, status: "pending" });
+    ).toEqual({
+      name: "Acme Back Office",
+      clientName: "Claude",
+      redirectUri,
+      userCode: null,
+      status: "pending",
+    });
     const { redirectUrl } = await as("max").action(
       api.backOffice.answerConnectionRequest,
       { requestId, approve: true },
@@ -261,6 +268,56 @@ describe("the server", () => {
         { name: "Laptop", kind: "key" },
       ],
     });
+  });
+
+  test("an agent without a browser gets in with a code, for an hour", async () => {
+    const { t, as } = setup;
+    const send = (path: string, fields: Record<string, string>) =>
+      t.fetch(`${PATH}/oauth/${path}`, {
+        method: "POST",
+        body: new URLSearchParams({ client_id: "mcp-agent", ...fields }),
+      });
+    const asked = await send("device", { client_name: "Helper" });
+    const { user_code, device_code, verification_uri } = await asked.json();
+    expect(verification_uri).toBe(`${URL}/connect`);
+    const { findConnectionRequest, getConnectionRequest } = api.backOffice;
+    const find = (who: string, userCode: string) =>
+      as(who).mutation(findConnectionRequest, { userCode });
+    await expect(find("sam", user_code)).rejects.toThrow("access");
+    expect(await find("max", "BBBB-BBBB")).toBeNull();
+    const requestId = (await find("max", user_code.toLowerCase()))!;
+    expect(
+      await as("max").query(getConnectionRequest, { requestId }),
+    ).toMatchObject({
+      clientName: "Helper",
+      redirectUri: null,
+      userCode: user_code,
+    });
+
+    const allow = (userCode?: string) =>
+      as("max").action(api.backOffice.answerConnectionRequest, {
+        requestId,
+        approve: true,
+        userCode,
+      });
+    await expect(allow()).rejects.toThrow("same code");
+    await expect(allow("BBBB-BBBB")).rejects.toThrow("same code");
+    expect(await allow(user_code)).toEqual({ redirectUrl: null });
+    const answer = await send("token", {
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+      device_code,
+    });
+    const { access_token, expires_in, refresh_token } = await answer.json();
+    expect([expires_in, refresh_token]).toEqual([3600, undefined]);
+    await new TestAgent(t, access_token).call("my_tasks");
+    const { connections } = await as("max").query(
+      api.backOffice.listConnections,
+      {},
+    );
+    const { createdAt, endsAt } = connections.find(
+      ({ name }) => name === "Helper",
+    )!;
+    expect(endsAt! - createdAt).toBe(3_600_000);
   });
 
   test("tells an agent how to go through someone's tasks", async () => {
@@ -979,6 +1036,7 @@ describe("nothing is left out", () => {
     listConnections: "who has access",
     removeConnection: "who has access",
     getConnectionRequest: "who has access",
+    findConnectionRequest: "who has access",
     answerConnectionRequest: "who has access",
     createKey: "who has access",
     me: "for people who may not be staff",

@@ -54,6 +54,7 @@ export const {
   listConnections,
   removeConnection,
   getConnectionRequest,
+  findConnectionRequest,
   answerConnectionRequest,
   createKey,
 } = createBackOffice(components.backOffice, {
