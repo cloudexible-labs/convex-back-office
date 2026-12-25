@@ -65,7 +65,8 @@ Back Office keeps its own staff list. The product's users table is not touched.
 
 - Every task has a start time. It is "now" unless someone picks a later one.
 - The Open column is in start order, soonest first, so what is next is on top.
-  The other columns keep the order people drag them into. So a task that is
+  The other columns keep the order people drag them into. Tasks that start more
+  than a week from now are folded away at the bottom of Open. So a task that is
   moved to Open goes where its start time says, and to move one within Open is
   to change its start time.
 - An open task is **Scheduled** before its start time, **Ready** once it comes,
@@ -136,11 +137,33 @@ by while the one before them was still open.
   aren't done.
 - The view and the date are in the address. A date it can't show means today.
 
+## Library
+
+- A file belongs to the library, and usually to the task it was made for. Its
+  content is a list of versions. A version never changes; a new one is added.
+- Files are added on a task, in a comment on it, or in the library itself. The
+  library lists all of them, newest first, by name, type and task.
+- HTML, Markdown, text and images show on the task page. Other files download.
+- HTML is shown in a sandboxed frame with no scripts, no forms and no access to
+  the app. Pictures from other sites load only when someone asks for them.
+- Whoever added a file, or an owner, can delete it. An approved version cannot
+  be deleted.
+
+## Approvals
+
+- Anyone working on a task can ask for approval of one version of one of its
+  files. The task moves to **Needs you**.
+- The request can say what happens after approval, such as "I'll publish it".
+  Then approving moves the task to **In progress**, for that step to be done.
+  Without it, approving moves the task to **Done**.
+- Any staff member can approve, signed in to the interface. It can never be done
+  through someone's agent.
+- Approval is for that version only. A newer version, or withdrawing the
+  request, ends it, and the new version has to be asked about again.
+- There is no reject button. People ask for changes in a comment.
+
 ## Later
 
-- **Library and approvals.** Every file attached to a task is in the library.
-  HTML and images also show on the task, HTML in a sandboxed frame without
-  scripts. Approval is for one exact version.
 - **MCP.** One connection per product, named in the setup file, such as "Acme
   Back Office". It can do anything the person can do in the interface, except
   two things, where it gives a link instead: approving an action, and changing
