@@ -285,7 +285,6 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             removed: boolean;
           };
           description: string;
-          finishedDate: string | null;
           id: string;
           isTaskUntouched: boolean;
           labels: Array<string>;
@@ -308,6 +307,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 >;
               };
           status: "active" | "paused" | "ended";
+          takenDates: Array<string>;
           task: {
             archivedAt: number | null;
             assignee: {

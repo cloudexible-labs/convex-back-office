@@ -4,9 +4,11 @@ import { Field } from "./fields.js";
 import {
   WEEKDAY_NAMES,
   changeStartDate,
+  changeWeekdays,
   ruleWords,
   toRule,
   upcoming,
+  type Past,
   type RuleDraft,
 } from "./rules.js";
 import { ZoneHint } from "./StartFields.js";
@@ -19,8 +21,10 @@ const UNITS = ["day", "week", "month", "year"] as const;
 export function RuleFields(props: {
   id: string;
   value: RuleDraft;
-  /** A date that is taken already: what's shown as next comes after it. */
-  afterDate?: string | null;
+  /** What is shown as next leaves this out. */
+  past?: Past;
+  /** What to say when the rule gives nothing more. */
+  whenNone?: string;
   onChange: (value: RuleDraft) => void;
 }) {
   const { id, value } = props;
@@ -104,11 +108,14 @@ export function RuleFields(props: {
                 aria-label={WEEKDAY_NAMES[day]}
                 checked={value.weekdays.includes(day)}
                 onChange={(event) =>
-                  change({
-                    weekdays: event.target.checked
-                      ? [...value.weekdays, day]
-                      : value.weekdays.filter((other) => other !== day),
-                  })
+                  props.onChange(
+                    changeWeekdays(
+                      value,
+                      event.target.checked
+                        ? [...value.weekdays, day]
+                        : value.weekdays.filter((other) => other !== day),
+                    ),
+                  )
                 }
               />
               {WEEKDAY_NAMES[day].slice(0, 3)}
@@ -116,24 +123,31 @@ export function RuleFields(props: {
           ))}
         </fieldset>
       )}
-      <RulePreview draft={value} afterDate={props.afterDate} />
+      <RulePreview draft={value} past={props.past} whenNone={props.whenNone} />
       <ZoneHint />
     </>
   );
 }
 
-function RulePreview(props: { draft: RuleDraft; afterDate?: string | null }) {
+function RulePreview(props: {
+  draft: RuleDraft;
+  past?: Past;
+  whenNone?: string;
+}) {
   const { timeZone } = useStaff().settings;
   const now = useNow();
   const rule = toRule(props.draft);
   const problem = ruleProblem(rule);
   if (problem) return <p className="bo-rule-preview">{problem}</p>;
-  const next = upcoming(rule, timeZone, now, 3, props.afterDate);
+  const next = upcoming(rule, timeZone, now, 3, props.past);
   return (
     <div className="bo-rule-preview">
       <p>{ruleWords(rule)}</p>
       {next.length === 0 ? (
-        <p>Nothing is left before the end date. Choose a later one.</p>
+        <p>
+          {props.whenNone ??
+            "Nothing is left before the end date. Choose a later one."}
+        </p>
       ) : (
         <p className="bo-muted">
           Next:{" "}

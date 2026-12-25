@@ -57,10 +57,10 @@ export function nextOccurrence(
   rule: Rule,
   timeZone: string,
   after: number,
-  /** Leaves out this date and the ones before it. */
-  afterDate?: string,
+  /** Dates to leave out, such as those that have had their task. */
+  taken: Iterable<string> = [],
 ): Occurrence | null {
-  return occurrences(rule, timeZone, after + 1, afterDate).next().value ?? null;
+  return occurrences(rule, timeZone, after + 1, taken).next().value ?? null;
 }
 
 /** The first `limit` occurrences from `from` up to, but not at, `to`. */
@@ -68,10 +68,11 @@ export function occurrencesBetween(
   rule: Rule,
   timeZone: string,
   range: { from: number; to: number; limit: number },
-  afterDate?: string,
+  /** Dates to leave out. */
+  taken: Iterable<string> = [],
 ): Occurrence[] {
   const found: Occurrence[] = [];
-  for (const next of occurrences(rule, timeZone, range.from, afterDate)) {
+  for (const next of occurrences(rule, timeZone, range.from, taken)) {
     if (next.at >= range.to || found.length >= range.limit) break;
     found.push(next);
   }
@@ -82,21 +83,22 @@ function* occurrences(
   rule: Rule,
   timeZone: string,
   from: number,
-  afterDate: string | undefined,
+  taken: Iterable<string>,
 ): Generator<Occurrence, undefined> {
   // A form may ask about a rule that isn't finished. Without this, one with an
   // interval of 0 would never end.
   if (ruleProblem(rule)) return;
+  const leftOut = new Set(taken);
   const firstDay = Math.max(
     toDay(rule.startDate),
     // A day early, as a time that the clocks skip can end up on the next day.
     toDay(toLocal(from, timeZone).date) - 1,
-    afterDate === undefined ? 0 : toDay(afterDate) + 1,
   );
   const lastDay = rule.endDate === null ? LAST_DAY : toDay(rule.endDate);
   for (const day of days(rule, firstDay)) {
     if (day > lastDay) return;
     const date = toDate(day);
+    if (leftOut.has(date)) continue;
     const at = toInstant(date, rule.time, timeZone);
     if (at >= from) yield { date, at };
   }

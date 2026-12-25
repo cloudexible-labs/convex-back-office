@@ -101,7 +101,7 @@ describe("creating a schedule", () => {
       createdAt: expect.any(Number),
       isTaskUntouched: true,
       taskDate: "2027-01-04",
-      finishedDate: null,
+      takenDates: ["2027-01-04"],
     });
     const { id, number } = await task();
     expect(
@@ -231,9 +231,46 @@ describe("repeating a task that is there already", () => {
     expect(await schedule()).toMatchObject({
       task: { title: "Office rent" },
       isTaskUntouched: true,
-      finishedDate: "2026-12-28",
+      takenDates: ["2027-01-04", "2026-12-28"],
     });
     expect(await allTasks(t)).toEqual(["done 2026-12-28", "open 2027-01-04"]);
+  });
+
+  test("skips nothing when it is finished months early", async () => {
+    const { t, taskId, repeat } = await withTask("2027-06-01T09:00Z");
+    await repeat();
+    await t.mutation(api.tasks.update, {
+      ...max,
+      taskId,
+      startAt: Date.now(),
+    });
+    await t.mutation(api.tasks.move, { ...max, taskId, status: "done" });
+    expect(await allTasks(t)).toEqual(["done 2027-01-01", "open 2027-01-04"]);
+  });
+
+  test("needs something to come after it", async () => {
+    const { t, repeat } = await withTask("2027-01-04T09:00Z");
+    const until = (endDate: string) => repeat({ ...mondays, endDate });
+    expect(await expectError(until("2027-01-10"), "invalid")).toBe(
+      "Nothing is left before the end date. Choose a later one.",
+    );
+    expect(await t.query(api.schedules.list, { userId: "max" })).toEqual([]);
+    await until("2027-01-11");
+  });
+
+  test("works again once its schedule has ended", async () => {
+    const { t, taskId, repeat } = await withTask("2027-01-04T09:00Z");
+    const first = await repeat();
+    await t.mutation(api.schedules.pause, { ...max, scheduleId: first });
+    await expectError(repeat(), "conflict");
+    await t.mutation(api.schedules.end, { ...max, scheduleId: first });
+    const second = await repeat();
+    const get = (scheduleId: string) =>
+      t.query(api.schedules.get, { userId: "max", scheduleId });
+    expect(await get(first)).toMatchObject({ status: "ended", task: null });
+    expect(await get(second)).toMatchObject({ task: { id: taskId } });
+    await t.mutation(api.tasks.move, { ...max, taskId, status: "done" });
+    expect(await allTasks(t)).toEqual(["done 2027-01-04", "open 2027-01-11"]);
   });
 
   test("works once, and only while it is unfinished", async () => {
@@ -407,6 +444,74 @@ describe("moving a finished task back", () => {
   });
 });
 
+test("reopening two goes on after the newer one, in either order", async () => {
+  for (const isOlderFirst of [true, false]) {
+    const { t, task, move } = await withSchedule();
+    const older = (await task()).id;
+    await move(older, "done");
+    const newer = (await task()).id;
+    await move(newer, "done");
+    for (const id of isOlderFirst ? [older, newer] : [newer, older]) {
+      await move(id, "in_progress");
+    }
+    expect((await task()).id).toBe(newer);
+    await move(older, "done");
+    expect(await allTasks(t)).toEqual([
+      "done 2027-01-04",
+      "in_progress 2027-01-11",
+    ]);
+    await move(newer, "done");
+    expect(await allTasks(t)).toEqual([
+      "done 2027-01-04",
+      "done 2027-01-11",
+      "open 2027-01-18",
+    ]);
+  }
+});
+
+describe("reopening the last task", () => {
+  const last = { rule: { ...mondays, endDate: "2027-01-10" } };
+
+  test("brings back a schedule that ran out", async () => {
+    const { task, move, schedule, change } = await withSchedule(last);
+    const { id } = await task();
+    await move(id, "done");
+    expect((await schedule()).status).toBe("ended");
+    await move(id, "open");
+    expect(await schedule()).toMatchObject({ status: "active", task: { id } });
+    await change({ rule: mondays });
+    await move(id, "done");
+    expect(startOf(await task())).toBe("2027-01-11T09:00");
+  });
+
+  test("leaves one alone that someone ended", async () => {
+    const { t, scheduleId, task, move, schedule } = await withSchedule(last);
+    const { id } = await task();
+    // Ran out, came back, and only then was ended by someone.
+    await move(id, "done");
+    await move(id, "open");
+    await t.mutation(api.schedules.end, { ...max, scheduleId });
+    await move(id, "done");
+    await move(id, "open");
+    expect((await schedule()).status).toBe("ended");
+  });
+
+  test("never makes more schedules run than can", async () => {
+    const { t, task, move, schedule } = await withSchedule(last);
+    const { id } = await task();
+    await move(id, "done");
+    for (let n = 0; n < LIMITS.schedules; n++) {
+      await t.mutation(api.schedules.create, {
+        ...olivia,
+        title: "x",
+        rule: mondays,
+      });
+    }
+    await move(id, "open");
+    expect(await schedule()).toMatchObject({ status: "ended", task: { id } });
+  });
+});
+
 describe("changing a schedule", () => {
   test("changes its next task while nobody has touched it", async () => {
     const { t, ids, schedule, task, change } = await withSchedule();
@@ -503,13 +608,30 @@ describe("changing a schedule", () => {
     expect(startOf(await task())).toBe("2027-01-08T09:00");
   });
 
-  test("goes on after what was finished early", async () => {
-    const { task, change, move } = await withSchedule();
+  test("leaves out what was finished early, and nothing else", async () => {
+    const { task, change, move, schedule } = await withSchedule();
+    // The 4th and the 11th.
     await move((await task()).id, "done");
-    await change({
-      rule: { ...mondays, weekdays: ["mon", "tue"], time: "08:00" },
-    });
-    expect(startOf(await task())).toBe("2027-01-05T08:00");
+    await move((await task()).id, "done");
+    await change({ rule: { ...mondays, time: "08:00" } });
+    expect(startOf(await task())).toBe("2027-01-18T08:00");
+    const daily = {
+      unit: "day",
+      interval: 1,
+      time: "08:00",
+      startDate: "2027-01-03",
+      endDate: null,
+    };
+    await change({ rule: daily });
+    for (const day of ["03", "05", "06"]) {
+      expect(startOf(await task())).toBe(`2027-01-${day}T08:00`);
+      await move((await task()).id, "done");
+    }
+    expect((await schedule()).takenDates.slice(0, 3)).toEqual([
+      "2027-01-11",
+      "2027-01-07",
+      "2027-01-06",
+    ]);
   });
 
   test("refuses an end date with nothing before it, unless one is under way", async () => {

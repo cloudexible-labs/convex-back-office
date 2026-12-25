@@ -64,6 +64,8 @@ export type RuleDraft = {
   unit: Rule["unit"];
   interval: string;
   weekdays: Weekday[];
+  /** Whether the day of the week still goes along with the start date. */
+  weekdayFollows: boolean;
   time: string;
   startDate: string;
   /** Empty to go on. */
@@ -77,6 +79,7 @@ export function weeklyFrom(at: number, timeZone: string): RuleDraft {
     unit: "week",
     interval: "1",
     weekdays: [weekdayOf(date)],
+    weekdayFollows: true,
     time,
     startDate: date,
     endDate: "",
@@ -90,14 +93,19 @@ export function suggestedStart(now: number, timeZone: string): RuleDraft {
 }
 
 export function toDraft(rule: Rule): RuleDraft {
+  const weekdays =
+    rule.unit === "week" ? rule.weekdays : [weekdayOf(rule.startDate)];
   return {
     ...rule,
     interval: String(rule.interval),
-    weekdays:
-      rule.unit === "week" ? rule.weekdays : [weekdayOf(rule.startDate)],
+    weekdays,
+    weekdayFollows: isOnly(weekdays, rule.startDate),
     endDate: rule.endDate ?? "",
   };
 }
+
+const isOnly = (weekdays: Weekday[], date: string) =>
+  weekdays.join() === weekdayOf(date);
 
 /** What the fields say, which can still have a `ruleProblem`. */
 export function toRule(draft: RuleDraft): Rule {
@@ -117,20 +125,37 @@ export function toRule(draft: RuleDraft): Rule {
     : { unit, ...fields };
 }
 
-/** The day of the week goes along with the date, unless others were chosen. */
+/**
+ * The day of the week goes along with the date, unless others were chosen. The
+ * date is empty for a while when it is typed, which changes nothing.
+ */
 export function changeStartDate(
   draft: RuleDraft,
   startDate: string,
 ): RuleDraft {
-  const follows =
-    isDate(draft.startDate) &&
-    draft.weekdays.join() === weekdayOf(draft.startDate);
+  const follows = draft.weekdayFollows && isDate(startDate);
   return {
     ...draft,
     startDate,
-    ...(follows && isDate(startDate) && { weekdays: [weekdayOf(startDate)] }),
+    ...(follows && { weekdays: [weekdayOf(startDate)] }),
   };
 }
+
+export function changeWeekdays(
+  draft: RuleDraft,
+  weekdays: Weekday[],
+): RuleDraft {
+  const weekdayFollows = isOnly(weekdays, draft.startDate);
+  return { ...draft, weekdays, weekdayFollows };
+}
+
+/** What a schedule has had, so that only what comes next is shown. */
+export type Past = {
+  /** Its open task starts here, and nothing comes before that is finished. */
+  startAt?: number;
+  /** Dates that have a task already. */
+  taken: string[];
+};
 
 /** The next moments a rule gives, the way the server works them out. */
 export function upcoming(
@@ -138,26 +163,33 @@ export function upcoming(
   timeZone: string,
   now: number,
   limit: number,
-  afterDate?: string | null,
+  { startAt = 0, taken }: Past = { taken: [] },
 ) {
+  const from = Math.max(now + MINUTE, startAt + 1);
   return occurrencesBetween(
     rule,
     timeZone,
-    { from: now + MINUTE, to: Infinity, limit },
-    afterDate ?? undefined,
+    { from, to: Infinity, limit },
+    taken,
   );
+}
+
+/** For what comes after a schedule's open task, if it has one. */
+export function pastOf({ task, takenDates }: Schedule): Past {
+  return { startAt: task?.startAt, taken: takenDates };
+}
+
+/** For what a new rule gives, which can also move the open task. */
+export function pastOfEdit(schedule: Schedule, now: number): Past {
+  if (!hasWaitingTask(schedule, now)) return pastOf(schedule);
+  const { taskDate, takenDates } = schedule;
+  return { taken: takenDates.filter((date) => date !== taskDate) };
 }
 
 /** Whether the schedule may still move its task, or take it back. */
 export function hasWaitingTask(schedule: Schedule, now: number) {
   const { task, isTaskUntouched } = schedule;
   return task !== null && isTaskUntouched && task.startAt >= now + MINUTE;
-}
-
-/** The latest date that is finished, or that the schedule's task is for. */
-export function takenDate({ taskDate, finishedDate }: Schedule) {
-  if (!taskDate || !finishedDate) return taskDate ?? finishedDate;
-  return taskDate > finishedDate ? taskDate : finishedDate;
 }
 
 /**
@@ -177,12 +209,13 @@ export function editEffects(
   if (problem) return [problem];
 
   const isPaused = schedule.status === "paused";
+  const isWaiting = hasWaitingTask(schedule, now);
   const [next] = upcoming(
     rule ?? schedule.rule,
     timeZone,
     now,
     1,
-    schedule.finishedDate,
+    pastOfEdit(schedule, now),
   );
   const moment = (at: number) => formatMoment(at, now, timeZone);
   const effects: string[] = [];
@@ -196,15 +229,17 @@ export function editEffects(
     );
   } else if (!schedule.isTaskUntouched) {
     effects.push(
-      `#${task.number} stays as it is, because someone has worked on it. The change starts with the task after it.`,
+      `#${task.number} stays as it is, because someone wrote, changed or commented on it.`,
+      ...(next ? ["The change starts with the task after it."] : []),
     );
   } else {
     if (content) {
       effects.push(`#${task.number}, its next task, gets the change too.`);
     }
-    if (rule && task.startAt < now + MINUTE) {
+    if (rule && !isWaiting) {
       effects.push(
-        `#${task.number} keeps its start time, because that has come already. The task after it follows the new times.`,
+        `#${task.number} keeps its start time, because that has come already.`,
+        ...(next ? ["The task after it follows the new times."] : []),
       );
     } else if (rule && next?.at === task.startAt) {
       effects.push(`#${task.number} still starts ${moment(next.at)}.`);
@@ -216,7 +251,13 @@ export function editEffects(
       return ["Nothing is left before the end date. Choose a later one."];
     }
   }
-  if (task && isPaused) {
+  if (task && !isWaiting && !next) {
+    effects.push(
+      isPaused
+        ? "Nothing is left after it, so it needs a later end date before it can be resumed."
+        : `No task comes after #${task.number}, so the schedule ends when it is finished.`,
+    );
+  } else if (task && isPaused) {
     effects.push("No task comes after it until the schedule is resumed.");
   }
   effects.push("Finished tasks don’t change.");

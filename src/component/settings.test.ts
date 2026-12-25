@@ -87,8 +87,15 @@ test("another time zone keeps clock times for schedules, and the moment for task
   expect(page).toMatchObject([
     { fromSchedule: true, change: { type: "rescheduled" } },
   ]);
-  // It is still the same turn, so the next is a day later at 9:00 there.
+  // It is still the turn of the 2nd, so that one doesn't come again. The 1st
+  // had no task, and its 9:00 is still to come there.
   await t.mutation(api.tasks.move, { ...olivia, taskId, status: "done" });
+  expect((await board()).Follows).toBe("2027-01-01T14:00");
+  await t.mutation(api.tasks.move, {
+    ...olivia,
+    taskId: (await taskOf(scheduleId)).id,
+    status: "done",
+  });
   expect((await board()).Follows).toBe("2027-01-03T14:00");
 });
 

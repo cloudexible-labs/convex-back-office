@@ -13,8 +13,9 @@ import { RuleFields } from "./RuleFields.js";
 import {
   editEffects,
   hasWaitingTask,
+  pastOf,
+  pastOfEdit,
   ruleWords,
-  takenDate,
   toDraft,
   toRule,
   upcoming,
@@ -186,6 +187,14 @@ function Details(props: { schedule: Schedule; onChange: () => void }) {
               End
             </button>
           </div>
+          {schedule.status === "active" &&
+            task &&
+            hasWaitingTask(schedule, now) && (
+              <p className="bo-hint">
+                Pausing removes #{task.number}, as nobody has started on it.
+                Resuming makes a new one.
+              </p>
+            )}
           <ErrorNote>{pausing.error}</ErrorNote>
         </div>
       )}
@@ -221,8 +230,7 @@ function Details(props: { schedule: Schedule; onChange: () => void }) {
 function ComingAfter({ schedule }: { schedule: Schedule }) {
   const { timeZone } = useStaff().settings;
   const now = useNow();
-  const after = takenDate(schedule);
-  const next = upcoming(schedule.rule, timeZone, now, 3, after);
+  const next = upcoming(schedule.rule, timeZone, now, 3, pastOf(schedule));
   return (
     <div className="bo-field">
       <h2 className="bo-field-label">After that</h2>
@@ -336,9 +344,12 @@ function toEdit(schedule: Schedule): Edit {
 /** Only what is different, so saving never undoes what someone else did. */
 function changes(from: Edit, to: Edit): Partial<Edit> {
   const names = Object.keys(from) as (keyof Edit)[];
+  // As the rule it makes, since a draft also has what the form remembers.
+  const saved = (edit: Edit, name: keyof Edit) =>
+    JSON.stringify(name === "rule" ? toRule(edit.rule) : edit[name]);
   return Object.fromEntries(
     names
-      .filter((name) => JSON.stringify(from[name]) !== JSON.stringify(to[name]))
+      .filter((name) => saved(from, name) !== saved(to, name))
       .map((name) => [name, to[name]]),
   );
 }
@@ -413,10 +424,12 @@ function EditSchedule(props: {
       <RuleFields
         id={`${id}-rule`}
         value={edit.rule}
-        afterDate={
-          hasWaitingTask(schedule, now)
-            ? schedule.finishedDate
-            : takenDate(schedule)
+        past={pastOfEdit(schedule, now)}
+        whenNone={
+          // One under way may be the last, but one that waits has to be moved.
+          schedule.task && !hasWaitingTask(schedule, now)
+            ? `No task comes after #${schedule.task.number}.`
+            : undefined
         }
         onChange={(rule) => change({ rule })}
       />

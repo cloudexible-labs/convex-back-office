@@ -2,10 +2,12 @@ import { expect, test } from "vitest";
 import type { Rule, Schedule, TaskCard } from "../shared.js";
 import {
   changeStartDate,
+  changeWeekdays,
   editEffects,
+  pastOf,
+  pastOfEdit,
   ruleWords,
   suggestedStart,
-  takenDate,
   toDraft,
   toRule,
   upcoming,
@@ -79,29 +81,45 @@ test("a form starts with tomorrow at nine, there and not here", () => {
 test("the weekday goes along with the date until others are chosen", () => {
   const draft = toDraft(mondays);
   expect(changeStartDate(draft, "2027-01-06").weekdays).toEqual(["wed"]);
-  expect(
-    changeStartDate({ ...draft, weekdays: ["mon", "tue"] }, "2027-01-06")
-      .weekdays,
-  ).toEqual(["mon", "tue"]);
-  // Half typed.
-  expect(changeStartDate(draft, "").weekdays).toEqual(["mon"]);
+  const chosen = changeWeekdays(draft, ["mon", "tue"]);
+  expect(changeStartDate(chosen, "2027-01-06").weekdays).toEqual([
+    "mon",
+    "tue",
+  ]);
+  // Back to how it was, so it goes along again.
+  const back = changeWeekdays(chosen, ["mon"]);
+  expect(changeStartDate(back, "2027-01-06").weekdays).toEqual(["wed"]);
+  // Half typed, and then finished.
+  for (const [from, days] of [
+    [draft, ["wed"]],
+    [chosen, ["mon", "tue"]],
+  ] as const) {
+    const half = changeStartDate(from, "");
+    expect(half.weekdays).toEqual(from.weekdays);
+    expect(changeStartDate(half, "2027-01-06").weekdays).toEqual(days);
+  }
 });
 
-test("what comes next leaves out what was finished", () => {
+test("what comes next leaves out what is taken, or before the open task", () => {
   const now = Date.parse("2027-01-01T12:00Z");
+  const task = {
+    status: "open",
+    startAt: Date.parse("2027-01-20T09:00Z"),
+  } as TaskCard;
+  const schedule = {
+    task,
+    isTaskUntouched: true,
+    taskDate: "2027-01-04",
+    takenDates: ["2027-01-25", "2027-01-04"],
+  } as Schedule;
+  const next = (past: ReturnType<typeof pastOf>) =>
+    upcoming(mondays, "UTC", now, 2, past).map(({ date }) => date);
+  expect(next(pastOf(schedule))).toEqual(["2027-02-01", "2027-02-08"]);
+  // An edit can still move it, to its own date as well.
+  expect(next(pastOfEdit(schedule, now))).toEqual(["2027-01-04", "2027-01-11"]);
   expect(
-    upcoming(mondays, "UTC", now, 2, "2027-01-04").map(({ date }) => date),
-  ).toEqual(["2027-01-11", "2027-01-18"]);
-});
-
-test("the task there is now counts as taken, unless a later one is done", () => {
-  const taken = (taskDate: string | null, finishedDate: string | null) =>
-    takenDate({ taskDate, finishedDate } as Schedule);
-  expect(taken(null, null)).toBeNull();
-  expect(taken(null, "2027-01-04")).toBe("2027-01-04");
-  expect(taken("2027-01-04", null)).toBe("2027-01-04");
-  expect(taken("2027-01-04", "2027-01-11")).toBe("2027-01-11");
-  expect(taken("2027-01-18", "2027-01-11")).toBe("2027-01-18");
+    next(pastOfEdit({ ...schedule, isTaskUntouched: false }, now)),
+  ).toEqual(["2027-02-01", "2027-02-08"]);
 });
 
 test("says what an edit will do before it is saved", () => {
@@ -116,7 +134,8 @@ test("says what an edit will do before it is saved", () => {
     rule: mondays,
     task,
     isTaskUntouched: true,
-    finishedDate: null,
+    taskDate: "2027-01-04",
+    takenDates: ["2027-01-04"],
   } as Schedule;
   const effects = (
     change: Partial<Parameters<typeof editEffects>[1]>,
@@ -144,11 +163,19 @@ test("says what an edit will do before it is saved", () => {
   expect(effects({ rule: { ...mondays, endDate: "2028-01-01" } })).toContain(
     "#12 still starts Mon, Jan 4, 9:00 AM.",
   );
-  expect(effects({ rule: tuesdays }, { finishedDate: "2027-01-05" })).toContain(
-    "to Tue, Jan 12, 9:00 AM.",
+  expect(
+    effects({ rule: tuesdays }, { takenDates: ["2027-01-05", "2027-01-04"] }),
+  ).toContain("to Tue, Jan 12, 9:00 AM.");
+  expect(effects({ content: true }, { isTaskUntouched: false })).toBe(
+    "#12 stays as it is, because someone wrote, changed or commented on it. The change starts with the task after it. Finished tasks don’t change.",
   );
-  expect(effects({ content: true }, { isTaskUntouched: false })).toContain(
-    "#12 stays as it is",
+  // Nothing comes after a task that has to be finished first.
+  const over = { rule: { ...mondays, endDate: "2027-01-10" } };
+  expect(effects(over, { isTaskUntouched: false })).toBe(
+    "#12 stays as it is, because someone wrote, changed or commented on it. No task comes after #12, so the schedule ends when it is finished. Finished tasks don’t change.",
+  );
+  expect(effects(over, { isTaskUntouched: false, status: "paused" })).toContain(
+    "it needs a later end date",
   );
   const due = Date.parse("2027-01-04T10:00Z");
   expect(effects({ content: true, rule: tuesdays }, {}, due)).toMatch(
@@ -165,12 +192,12 @@ test("says what an edit will do before it is saved", () => {
   expect(
     effects({ rule: { ...mondays, endDate: "2027-01-04" } }, {}, due),
   ).toBe(
-    "#12 keeps its start time, because that has come already. The task after it follows the new times. Finished tasks don’t change.",
+    "#12 keeps its start time, because that has come already. No task comes after #12, so the schedule ends when it is finished. Finished tasks don’t change.",
   );
   expect(
     effects(
       { rule: { ...mondays, endDate: "2027-01-04" } },
-      { finishedDate: "2027-01-04" },
+      { taskDate: "2027-01-11", takenDates: ["2027-01-11", "2027-01-04"] },
     ),
   ).toBe("Nothing is left before the end date. Choose a later one.");
 });

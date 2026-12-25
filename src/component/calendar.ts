@@ -3,7 +3,7 @@ import { occurrencesBetween } from "../recurrence.js";
 import { LIMITS, vCalendar } from "../shared.js";
 import { query } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
-import { currentTask, laterDate } from "./helpers/schedules.js";
+import { currentTask, takenDates, withStatus } from "./helpers/schedules.js";
 import { currentTimeZone } from "./helpers/settings.js";
 import { peopleLoader, requireStaff } from "./helpers/staff.js";
 import { isInstant, toCard } from "./helpers/tasks.js";
@@ -45,10 +45,7 @@ export const get = query({
       .take(limit + 1);
 
     const timeZone = await currentTimeZone(ctx);
-    const schedules = await ctx.db
-      .query("schedules")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
-      .take(LIMITS.schedules);
+    const schedules = await withStatus(ctx, "active").take(LIMITS.schedules);
     const coming = await Promise.all(
       schedules.map(async (schedule) => {
         const task = await currentTask(ctx, schedule);
@@ -57,9 +54,14 @@ export const get = query({
         return occurrencesBetween(
           schedule.rule,
           timeZone,
-          // What has been missed by now won't become a task any more.
-          { from: Math.max(from, now + 1), to, limit: limit + 1 },
-          laterDate(task?.occurrence?.date, schedule.finishedDate),
+          {
+            // What has been missed by now won't become a task any more, and
+            // nothing comes before the open task has started.
+            from: Math.max(from, now + 1, (task?.startAt ?? 0) + 1),
+            to,
+            limit: limit + 1,
+          },
+          await takenDates(ctx, schedule._id, now),
         ).map(({ at }) => ({
           scheduleId: schedule._id,
           startAt: at,

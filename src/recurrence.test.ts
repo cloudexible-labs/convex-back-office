@@ -155,18 +155,19 @@ describe("dates", () => {
 
 describe("the next occurrence", () => {
   const rule = weekly(1, ["mon"]);
-  const next = (after: string, afterDate?: string) =>
-    nextOccurrence(rule, "UTC", Date.parse(after), afterDate)?.date;
+  const next = (after: string, taken?: string[]) =>
+    nextOccurrence(rule, "UTC", Date.parse(after), taken)?.date;
 
   test("is after the moment itself", () => {
     expect(next("2027-01-04T08:59:59.999Z")).toBe("2027-01-04");
     expect(next("2027-01-04T09:00Z")).toBe("2027-01-11");
   });
 
-  test("leaves out dates that are done", () => {
-    expect(next("2027-01-01T00:00Z", "2027-01-04")).toBe("2027-01-11");
-    expect(next("2027-01-01T00:00Z", "2027-01-05")).toBe("2027-01-11");
-    expect(next("2027-02-01T10:00Z", "2027-01-04")).toBe("2027-02-08");
+  test("leaves out the dates that are taken, and only those", () => {
+    const first = (taken: string[]) => next("2027-01-01T00:00Z", taken);
+    expect(first(["2027-01-04"])).toBe("2027-01-11");
+    expect(first(["2027-01-11", "2027-01-04"])).toBe("2027-01-18");
+    expect(first(["2027-01-11", "2027-01-05"])).toBe("2027-01-04");
   });
 
   test("is found directly, however far away", () => {

@@ -106,7 +106,7 @@ const schedule: Schedule = {
   createdAt: 0,
   isTaskUntouched: true,
   taskDate: null,
-  finishedDate: null,
+  takenDates: [],
 };
 const active: Me = { status: "active", staff: olivia };
 
@@ -446,6 +446,43 @@ test("a title that wasn't edited doesn't undo someone else's", async () => {
   expect(server.mutate).not.toHaveBeenCalled();
 });
 
+test("a start time that someone else changed isn't replaced without a word", () => {
+  setNow("2027-01-01T12:00Z");
+  const startAt = Date.parse("2027-01-04T08:00Z");
+  server.queries.getTask = { ...task, startAt };
+  const { update } = show("/backoffice/tasks/7");
+  press("Edit start time");
+  expect(screen.queryByText(/^Someone changed/)).toBeNull();
+  server.queries.getTask = {
+    ...task,
+    startAt: Date.parse("2027-02-10T08:00Z"),
+  };
+  update();
+  screen.getByText(/^Someone changed the start time/);
+  press("Save");
+  expect(server.mutate).not.toHaveBeenCalled();
+});
+
+test("a task that its schedule takes back says so, and keeps what was typed", () => {
+  server.queries.getTask = { ...task, id: "t9", scheduleId: "sch1" };
+  const { update } = show("/backoffice/tasks/7");
+  type("Add a comment", "I started on");
+  screen.getByLabelText("Add a comment").focus();
+  server.queries.getTask = null;
+  update();
+  const heading = screen.getByRole("heading", { name: "#7 was removed" });
+  expect(document.activeElement).toBe(heading);
+  expect(
+    screen.getByLabelText<HTMLTextAreaElement>(/^Your comment/).value,
+  ).toBe("I started on");
+  expect(screen.queryByLabelText(/^Your description/)).toBeNull();
+  expect(
+    screen
+      .getByRole("link", { name: "Go to its schedule" })
+      .getAttribute("href"),
+  ).toBe("/backoffice/schedules/sch1");
+});
+
 test("text that wasn't sent is still there after visiting another page", () => {
   show("/backoffice/tasks/7");
   type("Add a comment", "Half a thou");
@@ -677,12 +714,46 @@ test("a repeating task links to its schedule and its other tasks", () => {
     repeating,
     { ...repeating, id: "t0", number: 6, status: "done" },
   ];
-  show("/backoffice/tasks/7");
+  const { update } = show("/backoffice/tasks/7");
   const href = (name: string | RegExp) =>
     screen.getByRole("link", { name }).getAttribute("href");
   expect(href(/^Every week on Monday/)).toBe("/backoffice/schedules/sch1");
   expect(href("#6")).toBe("/backoffice/tasks/6");
   expect(screen.queryByRole("link", { name: "#7" })).toBeNull();
+  // When it was for, which isn't when it was done.
+  expect(
+    screen.getByRole("link", { name: "#6" }).closest("li")!.textContent,
+  ).toMatch(/^#6 Done · for /);
+
+  expect(screen.queryByRole("button", { name: "Make it repeat" })).toBeNull();
+  server.queries.getSchedule = { ...schedule, status: "ended" };
+  update();
+  screen.getByRole("button", { name: "Make it repeat" });
+});
+
+test("a schedule says what comes after its task, and what pausing removes", () => {
+  setNow("2027-01-01T12:00Z");
+  const startAt = Date.parse("2027-01-20T08:00Z");
+  server.queries.getSchedule = {
+    ...schedule,
+    task: { ...task, startAt },
+    taskDate: "2027-01-04",
+    takenDates: ["2027-01-04"],
+  };
+  server.queries.listScheduleTasks = [];
+  const { update } = show("/backoffice/schedules/sch1");
+  const coming = screen.getByRole("heading", { name: "After that" });
+  expect(coming.closest("div")!.textContent).toMatch(
+    /^After thatMon, Jan 25.*Mon, Feb 1.*Mon, Feb 8/,
+  );
+  screen.getByText(/^Pausing removes #7/);
+  server.queries.getSchedule = {
+    ...schedule,
+    task: { ...task, startAt },
+    isTaskUntouched: false,
+  };
+  update();
+  expect(screen.queryByText(/^Pausing removes/)).toBeNull();
 });
 
 test("editing a schedule says what happens, and saves only what changed", async () => {
@@ -779,13 +850,58 @@ test("the calendar tells tasks from what isn't created yet", () => {
   expect(day("Monday, January 11").contains(links[0])).toBe(true);
 
   // A day with more than fits leads to its week.
-  fireEvent.click(screen.getByRole("link", { name: "2 more on January 4" }));
+  const more = screen.getByRole("link", { name: "2 more on January 4" });
+  more.focus();
+  fireEvent.click(more);
   expect(window.location.search).toBe("?view=week&date=2027-01-04");
   screen.getByRole("heading", { name: "Jan 4 to Jan 10, 2027" });
+  expect(document.activeElement?.textContent).toMatch(/^Monday, January 4/);
+  screen.getByText("Jan 4 to Jan 10, 2027", { selector: "[role=status] *" });
   fireEvent.click(screen.getByRole("link", { name: "Next week" }));
   screen.getByRole("heading", { name: "Jan 11 to Jan 17, 2027" });
   screen.getByRole("link", { name: "Today" }).click();
   expect(window.location.search).toBe("?view=week&date=2027-01-05");
+});
+
+test("in a full cell, tasks go before what isn't created yet", () => {
+  setNow("2027-01-05T12:00Z");
+  const at = (time: string) => Date.parse(`2027-01-11T${time}Z`);
+  server.queries.getCalendar = {
+    tasks: [{ ...task, startAt: at("20:00") }],
+    occurrences: ["08:00", "09:00", "10:00"].map((time) => ({
+      scheduleId: `s${time.slice(0, 2)}`,
+      title: `Daily at ${time}`,
+      labels: [],
+      assignee: null,
+      startAt: at(time),
+    })),
+    hasMore: false,
+  } satisfies Calendar;
+  const { container } = show("/backoffice/calendar?view=month&date=2027-01-20");
+  screen.getByRole("link", { name: "1 more on January 11" });
+  const items = [...container.querySelectorAll(".bo-day-items > li")];
+  // All are there, in order of time, as a phone shows them all.
+  expect(items.map((item) => item.hasAttribute("data-left-out"))).toEqual([
+    false,
+    false,
+    true,
+    false,
+  ]);
+  expect(items[3].textContent).toContain("Order badges");
+});
+
+test("showing earlier days moves on to the first one with something", () => {
+  setNow("2027-01-05T12:00Z");
+  server.queries.getCalendar = {
+    tasks: [{ ...task, startAt: Date.parse("2027-01-02T08:00Z") }],
+    occurrences: [],
+    hasMore: false,
+  } satisfies Calendar;
+  show("/backoffice/calendar?view=month&date=2027-01-05");
+  const button = screen.getByRole("button", { name: /^Show earlier days/ });
+  button.focus();
+  fireEvent.click(button);
+  expect(document.activeElement?.textContent).toMatch(/^Saturday, January 2/);
 });
 
 test("owners are asked for the time zone until they answer", async () => {

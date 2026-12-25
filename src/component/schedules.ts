@@ -3,7 +3,12 @@ import {
   paginationResultValidator,
 } from "convex/server";
 import { v } from "convex/values";
-import { WEEKDAYS, ruleProblem, toLocal } from "../recurrence.js";
+import {
+  WEEKDAYS,
+  nextOccurrence,
+  ruleProblem,
+  toLocal,
+} from "../recurrence.js";
 import {
   LIMITS,
   vActor,
@@ -13,9 +18,8 @@ import {
   vTaskCard,
   type Rule,
   type ScheduleCard,
-  type ScheduleStatus,
 } from "../shared.js";
-import type { Doc, Id } from "./_generated/dataModel.js";
+import type { Doc } from "./_generated/dataModel.js";
 import {
   mutation,
   query,
@@ -28,9 +32,11 @@ import {
   contentFor,
   currentTask,
   deleteTask,
+  hasRoom,
   isUntouched,
   isWaiting,
   nextAfterNow,
+  withStatus,
 } from "./helpers/schedules.js";
 import { currentTimeZone } from "./helpers/settings.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
@@ -95,12 +101,21 @@ export const get = query({
     const schedule = id && (await ctx.db.get("schedules", id));
     if (!schedule) return null;
     const task = await currentTask(ctx, schedule);
+    // Without a clock, which a query shouldn't read. Only dates that are still
+    // to come matter, and nobody finishes this many ahead of time.
+    const latest = await ctx.db
+      .query("tasks")
+      .withIndex("by_occurrence", (q) =>
+        q.eq("occurrence.scheduleId", schedule._id),
+      )
+      .order("desc")
+      .take(LIMITS.page);
     return {
       ...(await toScheduleCard(ctx, schedule, peopleLoader(ctx))),
       description: await descriptionOf(ctx, schedule._id),
       isTaskUntouched: task !== null && (await isUntouched(ctx, task)),
       taskDate: task?.occurrence?.date ?? null,
-      finishedDate: schedule.finishedDate ?? null,
+      takenDates: latest.flatMap(({ occurrence }) => occurrence?.date ?? []),
     };
   },
 });
@@ -144,9 +159,7 @@ export const create = mutation({
   returns: v.string(),
   handler: async (ctx, args) => {
     const staff = await requireActor(ctx, args.actor);
-    const active = await withStatus(ctx, "active").take(LIMITS.schedules);
-    const paused = await withStatus(ctx, "paused").take(LIMITS.schedules);
-    if (active.length + paused.length >= LIMITS.schedules) {
+    if (!(await hasRoom(ctx))) {
       fail(
         "conflict",
         `There can be at most ${LIMITS.schedules} schedules. End one first.`,
@@ -162,11 +175,11 @@ export const create = mutation({
       createdBy: staff._id,
     });
     if (args.description) await setDescription(ctx, id, args.description);
+    const schedule = await requireSchedule(ctx, id);
     if (args.taskId !== undefined) {
-      await adoptTask(ctx, id, args.taskId);
+      await adoptTask(ctx, schedule, args.taskId);
       return id;
     }
-    const schedule = await requireSchedule(ctx, id);
     const isAdded = await addNextTask(ctx, schedule, {
       staffId: staff._id,
       via: args.actor.via,
@@ -221,7 +234,7 @@ export const update = mutation({
     };
     await changeTask(ctx, by, task, await contentFor(ctx, schedule));
     if (args.rule && (await isWaiting(ctx, task))) {
-      const next = await nextAfterNow(ctx, schedule);
+      const next = await nextAfterNow(ctx, schedule, task);
       if (!next) failWithoutNext();
       await ctx.db.patch("tasks", task._id, {
         occurrence: { scheduleId: schedule._id, date: next.date },
@@ -276,17 +289,32 @@ export const end = mutation({
 /** Makes a task that someone wrote the first one of a new schedule. */
 async function adoptTask(
   ctx: MutationCtx,
-  scheduleId: Id<"schedules">,
+  schedule: Doc<"schedules">,
   taskId: string,
 ) {
   const task = await requireTask(ctx, taskId);
-  if (task.occurrence) fail("conflict", "This task repeats already.");
+  const old =
+    task.occurrence &&
+    (await ctx.db.get("schedules", task.occurrence.scheduleId));
+  if (old && old.status !== "ended") {
+    fail("conflict", "This task repeats already.");
+  }
   if (task.status === "done") {
     fail("conflict", "This task is done. Only an unfinished one can repeat.");
   }
-  const { date } = toLocal(task.startAt, await currentTimeZone(ctx));
-  await ctx.db.patch("tasks", task._id, { occurrence: { scheduleId, date } });
-  await ctx.db.patch("schedules", scheduleId, { taskId: task._id });
+  const timeZone = await currentTimeZone(ctx);
+  const { date } = toLocal(task.startAt, timeZone);
+  const start = Math.max(Date.now(), task.startAt);
+  if (!nextOccurrence(schedule.rule, timeZone, start, [date])) {
+    failWithoutNext();
+  }
+  if (old?.taskId === task._id) {
+    await ctx.db.patch("schedules", old._id, { taskId: undefined });
+  }
+  await ctx.db.patch("tasks", task._id, {
+    occurrence: { scheduleId: schedule._id, date },
+  });
+  await ctx.db.patch("schedules", schedule._id, { taskId: task._id });
 }
 
 /** Takes back the next task, unless someone touched it or it is due. */
@@ -301,12 +329,6 @@ async function stop(
     await deleteTask(ctx, task);
     await ctx.db.patch("schedules", schedule._id, { taskId: undefined });
   }
-}
-
-function withStatus(ctx: QueryCtx, status: ScheduleStatus) {
-  return ctx.db
-    .query("schedules")
-    .withIndex("by_status", (q) => q.eq("status", status));
 }
 
 async function requireSchedule(ctx: QueryCtx, scheduleId: string) {

@@ -12,7 +12,6 @@ import { Button, Dialog, ErrorNote, TaskState } from "./ui.js";
 
 /** On a task: how it repeats, or a way to make it. */
 export function Repeats({ task }: { task: Task }) {
-  const [isOpen, setIsOpen] = useState(false);
   if (task.scheduleId) {
     return <ScheduleLinks task={task} scheduleId={task.scheduleId} />;
   }
@@ -21,17 +20,26 @@ export function Repeats({ task }: { task: Task }) {
     <div className="bo-field">
       <div className="bo-field-head">
         <h2 className="bo-field-label">Repeats</h2>
-        <button
-          type="button"
-          className="bo-text-button"
-          onClick={() => setIsOpen(true)}
-        >
-          Make it repeat
-        </button>
+        <RepeatButton task={task} />
       </div>
       <p className="bo-muted">No</p>
-      {isOpen && <RepeatDialog task={task} onClose={() => setIsOpen(false)} />}
     </div>
+  );
+}
+
+function RepeatButton({ task }: { task: Task }) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="bo-text-button"
+        onClick={() => setIsOpen(true)}
+      >
+        Make it repeat
+      </button>
+      {isOpen && <RepeatDialog task={task} onClose={() => setIsOpen(false)} />}
+    </>
   );
 }
 
@@ -52,7 +60,12 @@ function ScheduleLinks(props: { task: Task; scheduleId: string }) {
   const to = `/schedules/${scheduleId}`;
   return (
     <div className="bo-field bo-field-wide">
-      <h2 className="bo-field-label">Repeats</h2>
+      <div className="bo-field-head">
+        <h2 className="bo-field-label">Repeats</h2>
+        {schedule.status === "ended" && task.status !== "done" && (
+          <RepeatButton task={task} />
+        )}
+      </div>
       <Link to={to}>{ruleWords(schedule.rule)}</Link>
       {schedule.status !== "active" && (
         <p className="bo-muted">
@@ -116,7 +129,10 @@ function RepeatDialog({ task, onClose }: { task: Task; onClose: () => void }) {
         <RuleFields
           id={id}
           value={when}
-          afterDate={toLocal(task.startAt, timeZone).date}
+          past={{
+            startAt: task.startAt,
+            taken: [toLocal(task.startAt, timeZone).date],
+          }}
           onChange={setWhen}
         />
         <ErrorNote>{error}</ErrorNote>

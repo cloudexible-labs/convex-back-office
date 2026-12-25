@@ -130,6 +130,37 @@ test("shows what is coming after a schedule's open task", async () => {
   ).toEqual([]);
 });
 
+test("shows nothing before an open task that was moved", async () => {
+  const { t } = await withStaff();
+  const scheduleId = await t.mutation(api.schedules.create, {
+    ...olivia,
+    title: "Report",
+    rule: mondays,
+  });
+  const schedule = await t.query(api.schedules.get, {
+    userId: "olivia",
+    scheduleId,
+  });
+  const start = (date: string) =>
+    t.mutation(api.tasks.update, {
+      ...olivia,
+      taskId: schedule!.task!.id,
+      startAt: Date.parse(date),
+    });
+  await start("2027-01-20T09:00Z");
+  expect(await january(t)).toEqual({
+    tasks: ["Report 20"],
+    occurrences: ["Report 25"],
+  });
+  // Its own date doesn't come again when it goes the other way.
+  await start("2027-01-02T09:00Z");
+  expect((await january(t)).occurrences).toEqual([
+    "Report 11",
+    "Report 18",
+    "Report 25",
+  ]);
+});
+
 test("puts occurrences where the clock is in the Back Office's time zone", async () => {
   const { t } = await withStaff();
   await t.mutation(api.settings.setTimeZone, {

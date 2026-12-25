@@ -35,7 +35,8 @@ export default defineSchema({
     rank: v.optional(v.string()),
     startAt: v.number(),
     // Which turn of a schedule this is. The date is the one the schedule gave
-    // it, also after someone picks another start time.
+    // it, also after someone picks another start time. Each date of a schedule
+    // has one task at most.
     occurrence: v.optional(
       v.object({ scheduleId: v.id("schedules"), date: v.string() }),
     ),
@@ -50,7 +51,10 @@ export default defineSchema({
     // down. No open task has a rank, which leaves them in start order.
     .index("by_column", ["archivedAt", "status", "rank", "startAt"])
     .index("by_startAt", ["archivedAt", "startAt"])
+    // In the order they were made, which the one after it doesn't give.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_schedule", ["occurrence.scheduleId"])
+    .index("by_occurrence", ["occurrence.scheduleId", "occurrence.date"])
     .searchIndex("search_title", { searchField: "title" }),
 
   descriptions: defineTable({
@@ -70,8 +74,9 @@ export default defineSchema({
     // The one unfinished occurrence, which is what keeps a second from being
     // made. An active schedule always has one.
     taskId: v.optional(v.id("tasks")),
-    // The latest occurrence that was finished, which may have been early.
-    finishedDate: v.optional(v.string()),
+    // Set when it ended because nothing was left before its end date, and not
+    // because someone ended it. It goes on when its last task is reopened.
+    ranOut: v.optional(v.literal(true)),
   }).index("by_status", ["status"]),
 
   // One row, from the first time an owner changes something.

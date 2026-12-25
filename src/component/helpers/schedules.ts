@@ -1,5 +1,6 @@
 import { nextOccurrence } from "../../recurrence.js";
-import type { Doc } from "../_generated/dataModel.js";
+import { LIMITS, type ScheduleStatus } from "../../shared.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "../_generated/server.js";
 import { currentTimeZone } from "./settings.js";
 import {
@@ -19,21 +20,55 @@ export async function currentTask(ctx: QueryCtx, schedule: Doc<"schedules">) {
   return schedule.taskId ? await ctx.db.get("tasks", schedule.taskId) : null;
 }
 
-/** When the schedule's next task would start, or null when none are left. */
-export async function nextAfterNow(ctx: QueryCtx, schedule: Doc<"schedules">) {
-  return nextOccurrence(
-    schedule.rule,
-    await currentTimeZone(ctx),
-    Date.now(),
-    // One that was finished early doesn't come again.
-    schedule.finishedDate,
-  );
+export function withStatus(ctx: QueryCtx, status: ScheduleStatus) {
+  return ctx.db
+    .query("schedules")
+    .withIndex("by_status", (q) => q.eq("status", status));
 }
 
-/** The later of two local dates, either of which may be missing. */
-export function laterDate(a: string | undefined, b: string | undefined) {
-  if (a === undefined || b === undefined) return a ?? b;
-  return a > b ? a : b;
+/** Whether one more schedule can run. Paused ones may be resumed any time. */
+export async function hasRoom(ctx: QueryCtx) {
+  const active = await withStatus(ctx, "active").take(LIMITS.schedules);
+  const paused = await withStatus(ctx, "paused").take(LIMITS.schedules);
+  return active.length + paused.length < LIMITS.schedules;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * The dates still to come that have a task already, finished early or not. None
+ * of them comes again, whatever the rule is now.
+ */
+export async function takenDates(
+  ctx: QueryCtx,
+  scheduleId: Id<"schedules">,
+  now: number,
+) {
+  // Two days back, which is early enough in every time zone.
+  const from = new Date(Math.max(0, now - 2 * DAY)).toISOString().slice(0, 10);
+  const tasks = ctx.db
+    .query("tasks")
+    .withIndex("by_occurrence", (q) =>
+      q.eq("occurrence.scheduleId", scheduleId).gte("occurrence.date", from),
+    );
+  const dates = new Set<string>();
+  for await (const { occurrence } of tasks) {
+    if (occurrence) dates.add(occurrence.date);
+  }
+  return dates;
+}
+
+/** When the schedule's next task would start, or null when none are left. */
+export async function nextAfterNow(
+  ctx: QueryCtx,
+  schedule: Doc<"schedules">,
+  /** A task that is still to be moved, and so can also stay on its date. */
+  moving?: Doc<"tasks">,
+) {
+  const now = Date.now();
+  const taken = await takenDates(ctx, schedule._id, now);
+  if (moving?.occurrence) taken.delete(moving.occurrence.date);
+  return nextOccurrence(schedule.rule, await currentTimeZone(ctx), now, taken);
 }
 
 /** Makes the next task. False when the schedule has no occurrences left. */
@@ -107,18 +142,17 @@ export async function deleteTask(ctx: MutationCtx, task: Doc<"tasks">) {
 /** After a task went to Done: on to the schedule's next one. */
 export async function onFinished(ctx: MutationCtx, task: Doc<"tasks">) {
   if (!task.occurrence) return;
-  const { scheduleId, date } = task.occurrence;
+  const { scheduleId } = task.occurrence;
   const schedule = await ctx.db.get("schedules", scheduleId);
   // An earlier one that was reopened, with the next one already under way.
   if (schedule?.taskId !== task._id) return;
-  const finished = {
-    taskId: undefined,
-    finishedDate: laterDate(schedule.finishedDate, date),
-  };
-  await ctx.db.patch("schedules", schedule._id, finished);
+  await ctx.db.patch("schedules", schedule._id, { taskId: undefined });
   if (schedule.status !== "active") return;
-  if (!(await addNextTask(ctx, { ...schedule, ...finished }))) {
-    await ctx.db.patch("schedules", schedule._id, { status: "ended" });
+  if (!(await addNextTask(ctx, schedule))) {
+    await ctx.db.patch("schedules", schedule._id, {
+      status: "ended",
+      ranOut: true,
+    });
   }
 }
 
@@ -131,11 +165,18 @@ export async function onReopened(ctx: MutationCtx, task: Doc<"tasks">) {
   const { scheduleId } = task.occurrence;
   const schedule = await ctx.db.get("schedules", scheduleId);
   if (!schedule) return;
-  const next = await currentTask(ctx, schedule);
-  if (next) {
-    // Someone is working on it, or should be by now. Then both stay.
-    if (!(await isWaiting(ctx, next))) return;
-    await deleteTask(ctx, next);
+  const other = await currentTask(ctx, schedule);
+  if (other) {
+    if (await isWaiting(ctx, other)) await deleteTask(ctx, other);
+    // Someone is working on it, or should be by now. Then both stay, and the
+    // schedule goes on after the newer one, whichever was reopened first.
+    else if (other.number > task.number) return;
   }
   await ctx.db.patch("schedules", schedule._id, { taskId: task._id });
+  if (schedule.ranOut && (await hasRoom(ctx))) {
+    await ctx.db.patch("schedules", schedule._id, {
+      status: "active",
+      ranOut: undefined,
+    });
+  }
 }

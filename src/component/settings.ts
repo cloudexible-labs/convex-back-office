@@ -3,7 +3,7 @@ import { isTimeZone, toInstant } from "../recurrence.js";
 import { LIMITS, vActor, vSettings } from "../shared.js";
 import { mutation, query } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
-import { currentTask, isWaiting } from "./helpers/schedules.js";
+import { currentTask, isWaiting, withStatus } from "./helpers/schedules.js";
 import { currentTimeZone, settingsRow } from "./helpers/settings.js";
 import { requireOwner, requireStaff } from "./helpers/staff.js";
 import { changeTask } from "./helpers/tasks.js";
@@ -39,10 +39,7 @@ export const setTimeZone = mutation({
     else await ctx.db.insert("settings", { timeZone });
 
     // One that is paused or has ended has no task that could still move.
-    const schedules = await ctx.db
-      .query("schedules")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
-      .take(LIMITS.schedules);
+    const schedules = await withStatus(ctx, "active").take(LIMITS.schedules);
     for (const schedule of schedules) {
       const task = await currentTask(ctx, schedule);
       if (!task?.occurrence || !(await isWaiting(ctx, task))) continue;

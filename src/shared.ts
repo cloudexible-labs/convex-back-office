@@ -221,8 +221,11 @@ export const vSchedule = v.object({
   isTaskUntouched: v.boolean(),
   /** The date its unfinished task is for, also if that starts at another time. */
   taskDate: v.nullable(v.string()),
-  /** The latest date that was finished. What comes next is always after it. */
-  finishedDate: v.nullable(v.string()),
+  /**
+   * The latest dates that have a task, newest first, finished or not. None of
+   * them comes again.
+   */
+  takenDates: v.array(v.string()),
 });
 export type Schedule = Infer<typeof vSchedule>;
 
