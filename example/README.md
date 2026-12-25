@@ -14,6 +14,10 @@ npm run dev:frontend  # the app
 Then open <http://localhost:5173/backoffice> and pick a person in the yellow
 bar.
 
+The Back Office's MCP server is at `http://127.0.0.1:3211/back-office/mcp`. The
+example has a tiny one of its own as well, in `convex/mcp.ts`, to show and test
+that both work next to each other.
+
 **The sign-in is for this demo only.** `convex/demo.ts` and `src/demoAuth.ts`
 let anyone be any of a few made-up people, without a password: an owner, a
 member, someone invited, someone whose email isn't verified and a stranger.

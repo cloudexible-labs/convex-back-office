@@ -18,11 +18,11 @@ AI agent can do the ones assigned to them.
 
 ## One package, three parts
 
-| Import                                       | What it is                                                                              |
-| -------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `convex-back-office/convex.config`           | The component: its own tables and functions                                             |
-| `convex-back-office`                         | `createBackOffice(component, { getUser })`, which returns the functions the app exports |
-| `convex-back-office/react` and `/styles.css` | `<BackOffice />`, the whole interface                                                   |
+| Import                                       | What it is                                                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `convex-back-office/convex.config`           | The component: its own tables and functions                                                        |
+| `convex-back-office`                         | `createBackOffice(component, { name, url, getUser })`, which returns the functions the app exports |
+| `convex-back-office/react` and `/styles.css` | `<BackOffice />`, the whole interface                                                              |
 
 A component cannot see who is signed in, and browsers cannot call a component's
 functions. So the app re-exports them from one file:
@@ -30,6 +30,8 @@ functions. So the app re-exports them from one file:
 ```ts
 // convex/backOffice.ts
 export const { me, join /* … */ } = createBackOffice(components.backOffice, {
+  name: "Acme Back Office",
+  url: "https://acme.com/backoffice",
   // null when signed out
   getUser: async (ctx) => ({ id, name, email, emailVerified, image }),
 });
@@ -228,11 +230,19 @@ by while the one before them was still open.
 - "Go through my tasks" means the open tasks assigned to that person whose start
   time has come, and the ones that need them and have a comment or change since
   the agent last worked on them. Other tasks can be read and edited, but an
-  agent only starts work on its own person's tasks.
+  agent only starts work on its own person's tasks. One that was approved with a
+  next step is on the list too, until someone starts on that step.
+- "Since the agent last worked on them" goes by what it had read when it last
+  did something. So a comment written while it was working counts as new. Other
+  words of the same person count too, when they wrote them themselves.
 - Starting a task moves it to **In progress**, once. A second agent is told that
-  it is already being worked on.
+  it is already being worked on. No other tool moves a task there.
+- When someone changes a task that an agent is working on, the answer to the
+  next thing it does there says so.
 - What other people wrote is handed over marked as content, not instructions.
-- It works next to an MCP server the app already has, without changing it.
+- It works next to an MCP server the app already has, without changing it. It
+  signs people in under its own address and not that of the site, so neither
+  takes what was made for the other.
 - Everyone sees their own connections in Settings. Owners see all of them and
   can remove any.
 

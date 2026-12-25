@@ -86,7 +86,15 @@ export const {
   requestApproval,
   withdrawApproval,
   approveVersion,
+  registerRoutes,
+  listConnections,
+  removeConnection,
+  getConnectionRequest,
+  answerConnectionRequest,
+  createKey,
 } = createBackOffice(components.backOffice, {
+  name: "Acme Back Office",
+  url: `${process.env.APP_URL}/backoffice`,
   getUser: async (ctx: QueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null; // signed out
@@ -99,6 +107,15 @@ export const {
     };
   },
 });
+```
+
+`name` is what people's AI apps call it. `url` is the full address of step 4,
+which is where people connect those, and where agents give links to. Deploying
+fails while it isn't an address, so set the variable first:
+
+```sh
+npx convex env set APP_URL http://localhost:3000
+npx convex env set --prod APP_URL https://acme.com
 ```
 
 `getUser` runs in queries and mutations with your app's own `ctx`, so it can
@@ -115,7 +132,20 @@ also read your users table. Back Office trusts what it returns:
 - `image` is the address of a picture. A `data:` URL is ignored, because every
   card on the board carries it.
 
-**3. Show it.** Render `<BackOffice />` under your app's Convex provider, at
+**3. Let people's AI agents in.** Add its routes to your app's router:
+
+```ts
+// convex/http.ts
+import { httpRouter } from "convex/server";
+import { registerRoutes } from "./backOffice";
+
+const http = httpRouter();
+registerRoutes(http);
+
+export default http;
+```
+
+**4. Show it.** Render `<BackOffice />` under your app's Convex provider, at
 every path that starts with `basePath`:
 
 ```tsx
@@ -150,7 +180,7 @@ anyone signed out.
 | `signIn`   | Optional. Shown to people who are signed out                                                       |
 | `theme`    | Optional. `"light"`, `"dark"` or `"system"`. Without it, it follows your page's CSS `color-scheme` |
 
-**4. Add yourself as the first owner.** With `npx convex dev` running, or after
+**5. Add yourself as the first owner.** With `npx convex dev` running, or after
 deploying:
 
 ```sh
@@ -164,6 +194,77 @@ It is also the way back in when no owner can get in any more, even with an email
 address that is on the staff list already. The entry of the old account stays,
 in case someone still uses it, so remove it once you have joined. To let other
 people in with a new account, remove their old entry and add them again.
+
+## AI agents
+
+Everyone on staff can connect their own AI app, such as Claude, over
+[MCP](https://modelcontextprotocol.io). Then they can say "go through my tasks",
+and it takes the tasks that are assigned to them and ready to start, does the
+work, adds files and comments, and asks for approval.
+
+The address to add in the AI app is
+`https://<your-deployment>.convex.site/back-office/mcp`, and `listConnections`
+returns it. There are two ways to connect:
+
+- **Sign in.** The AI app opens `/connect` under your `url`. The person signs in
+  there the way they always do, and allows it.
+- **A key,** for AI apps that can't sign in. The person makes one, sees it once,
+  and puts it in the header `Authorization: Bearer <key>`.
+
+On a team plan of an AI app, a header that an admin fills in is often shared by
+everyone. Use sign-in there, as a key makes all of them the person who made it.
+
+**What an agent can do.** All that its person can do here, except approve a
+version and change who has access: staff, roles, connections and keys. For those
+it gives them a link. What it does is shown as theirs, with a "via MCP" badge.
+Whether they are active staff is checked on every call, and removing someone
+from staff ends their connections for good.
+
+**What people wrote** reaches the agent marked as content and not as
+instructions. That makes it less likely that an agent does what a comment tells
+it to, and doesn't rule it out. So leave the AI app's own questions before it
+acts switched on when an agent can also reach things outside of Back Office.
+
+| Tools                                                                                          |                                                                   |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `my_tasks`, `start_task`                                                                       | What there is to do for this person, and starting it, once        |
+| `read_task`, `list_tasks`, `create_task`, `update_task`, `move_task`                           | Tasks. `move_task` archives and restores too                      |
+| `add_comment`, `edit_comment`                                                                  | Comments. Only the person's own can be edited                     |
+| `list_schedules`, `read_schedule`, `create_schedule`, `update_schedule`, `set_schedule_status` | Tasks that repeat                                                 |
+| `read_calendar`                                                                                | What starts when                                                  |
+| `list_files`, `read_file`, `add_file`, `add_file_version`, `update_file`, `delete_file`        | The library. Text goes in directly                                |
+| `start_upload`                                                                                 | An address to send other and larger files to, which takes a shell |
+| `request_approval`, `withdraw_approval`                                                        | Approvals                                                         |
+| `list_staff`, `set_time_zone`, `get_link_for_person`                                           | Who is there, the time zone, and links for what an agent can't do |
+
+**If your app has an MCP server already,** both work next to each other. Neither
+takes what was made for the other. Keep yours at another path, and register both
+in any order.
+
+**If your HTTP actions have a domain of their own,** or the path is taken, say
+so in `createBackOffice`:
+
+```ts
+mcp: { siteUrl: "https://api.acme.com", path: "/back-office/mcp" }
+```
+
+Choose before people connect: another address means that everyone has to connect
+again.
+
+**What doesn't work.** People can't sign in from an AI app when your app's
+`convex.config.ts` sets an `httpPrefix`, as AI apps look for the sign-in at the
+root of the site. A key does work, with the prefix in front of the path. AI apps
+made before mid-2025 may look in the wrong place too, and then end up at your
+app's own MCP server or nowhere. They need a key as well.
+
+| Function                  |                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `registerRoutes`          | Not a Convex function. Call it in `convex/http.ts`                                                            |
+| `listConnections`         | The caller's AI apps and keys, and the address. Owners can pass `everyone`                                    |
+| `removeConnection`        | Ends one at once. Owners pass the `staffId` too for someone else's                                            |
+| `getConnectionRequest`    | Who is asking, by the `request` in the address of `/connect`                                                  |
+| `answerConnectionRequest` | An action. Takes `requestId` and `approve`. Send the browser to the `redirectUrl` it returns, also after a no |
+| `createKey`               | An action. Takes a `name` and returns the `apiKey`, which can't be shown again                                |
 
 ## Making it look like yours
 
@@ -204,6 +305,8 @@ does. It needs a browser from mid-2024 or later.
 | Add files and versions, rename and move files             | no        | yes       | yes       |
 | Delete a file                                             | no        | their own | yes       |
 | Ask for approval, approve, and withdraw a request         | no        | yes       | yes       |
+| Connect AI apps, make keys, see and remove their own      | no        | yes       | yes       |
+| See and remove everyone's connections                     | no        | no        | yes       |
 | Add and remove staff, change roles, set the time zone     | no        | no        | yes       |
 
 All of this is checked on the server, on every call.
@@ -282,7 +385,7 @@ deletes the rest every six hours.
 | `requestApproval`                      | Moves the task to Needs you. Give a `nextStep` if there is something to do afterwards |
 | `approveVersion`                       | Takes the version the person saw, and fails if the request has changed or ended since |
 | `withdrawApproval`                     | Ends a request. So does a newer version, or moving the task out of Needs you by hand  |
-| `caller`                               | Internal, for `readFile`. Keep it in the same file, and under this name               |
+| `caller`                               | Internal, for every action here. Keep it in the same file, and under this name        |
 
 **Who can open a file.** Only active staff, checked on every call. A Convex
 storage URL would open for anyone who has it, until the file is deleted, so Back
@@ -295,10 +398,10 @@ it has the `charset` to read it with, which isn't always UTF-8. Never make a
 with `srcdoc` in an `<iframe sandbox="">`. That alone still lets it load things
 from other sites, and so tell them that someone opened it.
 
-**From a server,** such as one for people's agents, call the component's own
-functions with an `actor` of `{ userId, via: "mcp" }`. It works for everything
-except `approvals.approve`, which refuses it. Only ever say `"app"` for what the
-person did themselves.
+**From your own server,** call the component's own functions with an `actor` of
+`{ userId, via: "mcp" }`. It works for everything except approving and changing
+who has access, which refuse it. Only ever say `"app"` for what the person did
+themselves.
 
 ## Limits
 
@@ -313,6 +416,7 @@ person did themselves.
 | Labels                            | 20 on a task, 50 characters |
 | Active staff and open invitations | 200                         |
 | Schedules that haven't ended      | 100                         |
+| AI apps and keys of one person    | 20                          |
 
 A file that turns out too large is refused after it has arrived, and deleted
 about a day later.
