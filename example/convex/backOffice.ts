@@ -25,6 +25,7 @@ export const {
   listSchedules,
   listEndedSchedules,
   getSchedule,
+  listScheduleTasks,
   createSchedule,
   updateSchedule,
   pauseSchedule,

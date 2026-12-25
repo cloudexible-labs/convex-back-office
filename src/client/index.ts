@@ -213,13 +213,22 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     }),
     /** The schedule with this id, or null. */
     getSchedule: staffQuery(schedules.get, { scheduleId: v.string() }),
-    /** Adds a schedule and its first task. Returns the schedule's id. */
+    /** Every task it has had, newest first, for `usePaginatedQuery`. */
+    listScheduleTasks: staffQuery(schedules.tasks, {
+      scheduleId: v.string(),
+      paginationOpts: paginationOptsValidator,
+    }),
+    /**
+     * Adds a schedule and its first task, or makes the unfinished task with
+     * `taskId` its first. Returns the schedule's id.
+     */
     createSchedule: staffMutation(schedules.create, {
       title: v.string(),
       description: v.optional(v.string()),
       labels: v.optional(v.array(v.string())),
       assigneeId: v.optional(v.nullable(v.string())),
       rule: vRule,
+      taskId: v.optional(v.string()),
     }),
     /**
      * Changes the fields that are given, also on the schedule's open task when

@@ -3,18 +3,19 @@ import {
   paginationResultValidator,
 } from "convex/server";
 import { v } from "convex/values";
-import { WEEKDAYS, ruleProblem } from "../recurrence.js";
+import { WEEKDAYS, ruleProblem, toLocal } from "../recurrence.js";
 import {
   LIMITS,
   vActor,
   vRule,
   vSchedule,
   vScheduleCard,
+  vTaskCard,
   type Rule,
   type ScheduleCard,
   type ScheduleStatus,
 } from "../shared.js";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 import {
   mutation,
   query,
@@ -31,11 +32,13 @@ import {
   isWaiting,
   nextAfterNow,
 } from "./helpers/schedules.js";
+import { currentTimeZone } from "./helpers/settings.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
 import {
   changeTask,
   descriptionOf,
   limitPage,
+  requireTask,
   setDescription,
   toCard,
   validAssignee,
@@ -91,9 +94,36 @@ export const get = query({
     const id = ctx.db.normalizeId("schedules", args.scheduleId);
     const schedule = id && (await ctx.db.get("schedules", id));
     if (!schedule) return null;
+    const task = await currentTask(ctx, schedule);
     return {
       ...(await toScheduleCard(ctx, schedule, peopleLoader(ctx))),
       description: await descriptionOf(ctx, schedule._id),
+      isTaskUntouched: task !== null && (await isUntouched(ctx, task)),
+      finishedDate: schedule.finishedDate ?? null,
+    };
+  },
+});
+
+/** Every task a schedule has had, newest first, archived ones included. */
+export const tasks = query({
+  args: {
+    userId: v.string(),
+    scheduleId: v.string(),
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: paginationResultValidator(vTaskCard),
+  handler: async (ctx, args) => {
+    await requireStaff(ctx, args.userId);
+    const { _id } = await requireSchedule(ctx, args.scheduleId);
+    const person = peopleLoader(ctx);
+    const result = await ctx.db
+      .query("tasks")
+      .withIndex("by_schedule", (q) => q.eq("occurrence.scheduleId", _id))
+      .order("desc")
+      .paginate(limitPage(args.paginationOpts));
+    return {
+      ...result,
+      page: await Promise.all(result.page.map((task) => toCard(task, person))),
     };
   },
 });
@@ -107,6 +137,8 @@ export const create = mutation({
     labels: v.optional(v.array(v.string())),
     assigneeId: v.optional(v.nullable(v.string())),
     rule: vRule,
+    /** An unfinished task to repeat. It becomes the first, just as it is. */
+    taskId: v.optional(v.string()),
   },
   returns: v.string(),
   handler: async (ctx, args) => {
@@ -129,6 +161,10 @@ export const create = mutation({
       createdBy: staff._id,
     });
     if (args.description) await setDescription(ctx, id, args.description);
+    if (args.taskId !== undefined) {
+      await adoptTask(ctx, id, args.taskId);
+      return id;
+    }
     const schedule = await requireSchedule(ctx, id);
     const isAdded = await addNextTask(ctx, schedule, {
       staffId: staff._id,
@@ -235,6 +271,22 @@ export const end = mutation({
     return null;
   },
 });
+
+/** Makes a task that someone wrote the first one of a new schedule. */
+async function adoptTask(
+  ctx: MutationCtx,
+  scheduleId: Id<"schedules">,
+  taskId: string,
+) {
+  const task = await requireTask(ctx, taskId);
+  if (task.occurrence) fail("conflict", "This task repeats already.");
+  if (task.status === "done") {
+    fail("conflict", "This task is done. Only an unfinished one can repeat.");
+  }
+  const { date } = toLocal(task.startAt, await currentTimeZone(ctx));
+  await ctx.db.patch("tasks", task._id, { occurrence: { scheduleId, date } });
+  await ctx.db.patch("schedules", scheduleId, { taskId: task._id });
+}
 
 /** Takes back the next task, unless someone touched it or it is due. */
 async function stop(

@@ -97,6 +97,9 @@ Back Office keeps its own staff list. The product's users table is not touched.
   there are no background jobs, and two people finishing it at once can't make
   two. It is by the person who made the schedule, and the timeline says that it
   came from the schedule.
+- An unfinished task can be made to repeat. It becomes the first task of a new
+  schedule and stays as it was written, so changes to the schedule start with
+  the task after it.
 - Changing a schedule changes its next task only if nobody has started, edited
   or commented on that task. Once its start time has come, the task still takes
   over the words, labels and assignee, but no longer moves.

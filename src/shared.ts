@@ -217,6 +217,10 @@ export const vSchedule = v.object({
   ...scheduleCardFields,
   /** Markdown. */
   description: v.string(),
+  /** Whether nobody has touched its unfinished task, which then changes along. */
+  isTaskUntouched: v.boolean(),
+  /** The latest date that was finished. What comes next is always after it. */
+  finishedDate: v.nullable(v.string()),
 });
 export type Schedule = Infer<typeof vSchedule>;
 

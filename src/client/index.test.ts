@@ -140,6 +140,11 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
   listEndedSchedules: (t) =>
     t.query(api.backOffice.listEndedSchedules, { paginationOpts }),
   getSchedule: (t) => t.query(api.backOffice.getSchedule, { scheduleId: id }),
+  listScheduleTasks: (t) =>
+    t.query(api.backOffice.listScheduleTasks, {
+      scheduleId: id,
+      paginationOpts,
+    }),
   createSchedule: (t) =>
     t.mutation(api.backOffice.createSchedule, { title: "x", rule }),
   updateSchedule: (t) =>

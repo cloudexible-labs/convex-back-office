@@ -164,6 +164,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
                 >;
               };
+          taskId?: string;
           title: string;
         },
         string,
@@ -284,7 +285,9 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             removed: boolean;
           };
           description: string;
+          finishedDate: string | null;
           id: string;
+          isTaskUntouched: boolean;
           labels: Array<string>;
           rule:
             | {
@@ -424,6 +427,46 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           scheduleId: string;
         },
         null,
+        Name
+      >;
+      tasks: FunctionReference<
+        "query",
+        "internal",
+        {
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+          scheduleId: string;
+          userId: string;
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<{
+            archivedAt: number | null;
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            createdAt: number;
+            id: string;
+            labels: Array<string>;
+            number: number;
+            scheduleId: string | null;
+            startAt: number;
+            status: "open" | "in_progress" | "needs_you" | "done";
+            title: string;
+          }>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        },
         Name
       >;
       update: FunctionReference<

@@ -99,6 +99,8 @@ describe("creating a schedule", () => {
       task: expect.objectContaining({ scheduleId, status: "open" }),
       createdBy: expect.objectContaining({ id: ids.olivia }),
       createdAt: expect.any(Number),
+      isTaskUntouched: true,
+      finishedDate: null,
     });
     const { id, number } = await task();
     expect(
@@ -188,6 +190,80 @@ describe("creating a schedule", () => {
       LIMITS.schedules,
     );
   });
+});
+
+describe("repeating a task that is there already", () => {
+  async function withTask(startAt: string) {
+    const { t } = await withStaff("max");
+    const { id: taskId } = await t.mutation(api.tasks.create, {
+      ...olivia,
+      title: "Pay the rent",
+      startAt: Date.parse(startAt),
+    });
+    const repeat = (rule: Rule = mondays) =>
+      t.mutation(api.schedules.create, {
+        ...max,
+        title: "Rent",
+        rule,
+        taskId,
+      });
+    return { t, taskId, repeat };
+  }
+
+  test("makes it the first one, and leaves it as it is", async () => {
+    const { t, taskId, repeat } = await withTask("2026-12-28T09:00Z");
+    const scheduleId = await repeat();
+    const schedule = async () =>
+      (await t.query(api.schedules.get, { userId: "max", scheduleId }))!;
+    expect(await schedule()).toMatchObject({
+      task: { id: taskId, title: "Pay the rent", scheduleId },
+      isTaskUntouched: false,
+    });
+    await t.mutation(api.schedules.update, {
+      ...max,
+      scheduleId,
+      title: "Office rent",
+    });
+    expect((await schedule()).task?.title).toBe("Pay the rent");
+
+    await t.mutation(api.tasks.move, { ...max, taskId, status: "done" });
+    expect(await schedule()).toMatchObject({
+      task: { title: "Office rent" },
+      isTaskUntouched: true,
+      finishedDate: "2026-12-28",
+    });
+    expect(await allTasks(t)).toEqual(["done 2026-12-28", "open 2027-01-04"]);
+  });
+
+  test("works once, and only while it is unfinished", async () => {
+    const { t, taskId, repeat } = await withTask("2027-01-04T09:00Z");
+    await t.mutation(api.tasks.move, { ...max, taskId, status: "done" });
+    await expectError(repeat(), "conflict");
+    await t.mutation(api.tasks.move, { ...max, taskId, status: "open" });
+    await repeat();
+    await expectError(repeat(), "conflict");
+    expect(await t.query(api.schedules.list, { userId: "max" })).toHaveLength(
+      1,
+    );
+  });
+});
+
+test("a schedule's tasks are listed newest first, archived ones too", async () => {
+  const { t, scheduleId, task, move } = await withSchedule();
+  await t.mutation(api.schedules.create, {
+    ...olivia,
+    title: "Another",
+    rule: mondays,
+  });
+  const first = await task();
+  await move(first.id, "done");
+  await t.mutation(api.tasks.archive, { ...max, taskId: first.id });
+  const { page } = await t.query(api.schedules.tasks, {
+    userId: "max",
+    scheduleId,
+    paginationOpts: { numItems: 10, cursor: null },
+  });
+  expect(page.map(({ id }) => id)).toEqual([(await task()).id, first.id]);
 });
 
 describe("finishing a task", () => {

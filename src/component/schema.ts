@@ -50,6 +50,7 @@ export default defineSchema({
     // down. No open task has a rank, which leaves them in start order.
     .index("by_column", ["archivedAt", "status", "rank", "startAt"])
     .index("by_startAt", ["archivedAt", "startAt"])
+    .index("by_schedule", ["occurrence.scheduleId"])
     .searchIndex("search_title", { searchField: "title" }),
 
   descriptions: defineTable({
