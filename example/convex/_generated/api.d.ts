@@ -8,7 +8,9 @@
  * @module
  */
 
-import type * as example from "../example.js";
+import type * as backOffice from "../backOffice.js";
+import type * as demo from "../demo.js";
+import type * as http from "../http.js";
 
 import type {
   ApiFromModules,
@@ -17,7 +19,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  example: typeof example;
+  backOffice: typeof backOffice;
+  demo: typeof demo;
+  http: typeof http;
 }>;
 
 /**

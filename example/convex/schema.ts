@@ -1,5 +1,7 @@
-import { defineSchema } from "convex/server";
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
 
 export default defineSchema({
-  // Any tables used by the example app go here.
+  // The key that signs demo sessions. See demo.ts.
+  demoKeys: defineTable({ privateJwk: v.string(), publicJwk: v.string() }),
 });
