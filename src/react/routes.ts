@@ -11,13 +11,16 @@ export type Route =
 /** "/backoffice/" and "backoffice" both become "/backoffice", and "/" "". */
 export function cleanBasePath(basePath: string) {
   const path = basePath.replace(/^\/+|\/+$/g, "");
-  return path ? `/${path}` : "";
+  // Written the way the address bar has it: "/é" is "/%C3%A9" there.
+  return path ? new URL(`/${path}`, "http://localhost").pathname : "";
+}
+
+export function isInside(basePath: string, pathname: string) {
+  return pathname === basePath || pathname.startsWith(`${basePath}/`);
 }
 
 export function parseRoute(basePath: string, pathname: string): Route {
-  if (pathname !== basePath && !pathname.startsWith(`${basePath}/`)) {
-    return { page: "not_found" };
-  }
+  if (!isInside(basePath, pathname)) return { page: "not_found" };
   const path = pathname.slice(basePath.length).replace(/\/+$/, "");
   if (path === "") return { page: "board" };
   if (path === "/tasks/new") return { page: "new_task" };
@@ -53,21 +56,38 @@ export function hasNavigated() {
   return navigated;
 }
 
+/** For a change that shows a new page at the same address, such as joining. */
+export function expectNewPage() {
+  navigated = true;
+}
+
 export function navigate(url: string, options?: { replace?: boolean }) {
   if (options?.replace) window.history.replaceState(null, "", url);
   else window.history.pushState(null, "", url);
   window.dispatchEvent(new Event(NAVIGATED));
 }
 
+/** Hears about every change of address, also those made by the app's router. */
 export function onNavigate(onChange: () => void) {
+  let { pathname } = window.location;
   function listener() {
-    navigated = true;
+    if (window.location.pathname !== pathname) {
+      pathname = window.location.pathname;
+      navigated = true;
+    }
     onChange();
   }
   window.addEventListener("popstate", listener);
   window.addEventListener(NAVIGATED, listener);
+  const { navigation } = window as { navigation?: EventTarget };
+  navigation?.addEventListener("currententrychange", listener);
+  // Older browsers have no event for an address that another router pushes, so
+  // look now and then. React ignores it when nothing changed.
+  const timer = navigation ? undefined : setInterval(listener, 250);
   return () => {
     window.removeEventListener("popstate", listener);
     window.removeEventListener(NAVIGATED, listener);
+    navigation?.removeEventListener("currententrychange", listener);
+    clearInterval(timer);
   };
 }

@@ -5,6 +5,7 @@ test("base paths can be written with or without slashes", () => {
   expect(cleanBasePath("/backoffice")).toBe("/backoffice");
   expect(cleanBasePath("admin/tasks/")).toBe("/admin/tasks");
   expect(cleanBasePath("/")).toBe("");
+  expect(cleanBasePath("/%C3%A9quipe/")).toBe("/%C3%A9quipe");
 });
 
 test.each(["/backoffice", ""])("finds each page under %o", (base) => {
