@@ -5,7 +5,12 @@ export type Route =
   | { page: "new_task" }
   | { page: "task"; number: number }
   | { page: "archived" }
+  | { page: "calendar" }
+  | { page: "schedules" }
+  | { page: "new_schedule" }
+  | { page: "schedule"; id: string }
   | { page: "staff" }
+  | { page: "settings" }
   | { page: "not_found" };
 
 /** "/backoffice/" and "backoffice" both become "/backoffice", and "/" "". */
@@ -26,6 +31,12 @@ export function parseRoute(basePath: string, pathname: string): Route {
   if (path === "/tasks/new") return { page: "new_task" };
   if (path === "/archived") return { page: "archived" };
   if (path === "/staff") return { page: "staff" };
+  if (path === "/settings") return { page: "settings" };
+  if (path === "/calendar") return { page: "calendar" };
+  if (path === "/schedules") return { page: "schedules" };
+  if (path === "/schedules/new") return { page: "new_schedule" };
+  const schedule = /^\/schedules\/(\w+)$/.exec(path);
+  if (schedule) return { page: "schedule", id: schedule[1] };
   const task = /^\/tasks\/([1-9]\d{0,14})$/.exec(path);
   if (task) return { page: "task", number: Number(task[1]) };
   return { page: "not_found" };

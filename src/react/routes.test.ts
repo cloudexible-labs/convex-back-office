@@ -18,6 +18,16 @@ test.each(["/backoffice", ""])("finds each page under %o", (base) => {
   });
   expect(parseRoute(base, `${base}/archived/`)).toEqual({ page: "archived" });
   expect(parseRoute(base, `${base}/staff`)).toEqual({ page: "staff" });
+  expect(parseRoute(base, `${base}/settings`)).toEqual({ page: "settings" });
+  expect(parseRoute(base, `${base}/calendar`)).toEqual({ page: "calendar" });
+  expect(parseRoute(base, `${base}/schedules`)).toEqual({ page: "schedules" });
+  expect(parseRoute(base, `${base}/schedules/new`)).toEqual({
+    page: "new_schedule",
+  });
+  expect(parseRoute(base, `${base}/schedules/jh71`)).toEqual({
+    page: "schedule",
+    id: "jh71",
+  });
 });
 
 test.each([
@@ -27,6 +37,7 @@ test.each([
   "/backoffice/tasks/0",
   "/backoffice/tasks/12abc",
   "/backoffice/tasks/12/edit",
+  "/backoffice/schedules/a/b",
 ])("%s is not a page", (path) => {
   expect(parseRoute("/backoffice", path)).toEqual({ page: "not_found" });
 });

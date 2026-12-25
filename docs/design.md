@@ -100,6 +100,7 @@ Back Office keeps its own staff list. The product's users table is not touched.
 - An unfinished task can be made to repeat. It becomes the first task of a new
   schedule and stays as it was written, so changes to the schedule start with
   the task after it.
+- Before an edit is saved, the form says what it will do to the next task.
 - Changing a schedule changes its next task only if nobody has started, edited
   or commented on that task. Once its start time has come, the task still takes
   over the words, labels and assignee, but no longer moves.
@@ -117,6 +118,12 @@ Month and week views of tasks by start time, with the coming occurrences of each
 schedule shown as not yet created. On a phone it is a list by day. Archived
 tasks are left out, as they are of the board, and so are occurrences that went
 by while the one before them was still open.
+
+- What is not yet created says so in words, and its link goes to the schedule.
+- A day in the month view shows three, and links to its week for the rest.
+- On a phone the days before today are folded away, with how many of their tasks
+  aren't done.
+- The view and the date are in the address.
 
 ## Later
 

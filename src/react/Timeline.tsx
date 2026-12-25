@@ -20,6 +20,7 @@ import {
   ConfirmDialog,
   ErrorNote,
   Loading,
+  Moment,
   TimeAgo,
 } from "./ui.js";
 
@@ -150,7 +151,12 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
       );
     }
     case "rescheduled":
-      return "changed the start time";
+      return (
+        <>
+          moved the start from <Moment at={change.from} /> to{" "}
+          <Moment at={change.to} />
+        </>
+      );
     case "archived":
       return "archived this";
     case "restored":

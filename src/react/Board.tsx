@@ -37,9 +37,12 @@ import {
   Loading,
   PageHeading,
   PersonName,
+  RepeatMark,
   Slow,
   StatusName,
+  TaskState,
 } from "./ui.js";
+import { TimeZonePrompt } from "./TimeZone.js";
 
 export function Board() {
   const { api, me, announce } = useStaff();
@@ -117,6 +120,7 @@ export function Board() {
     <>
       <div ref={container} className="bo-board-page">
         <PageHeading hidden>Board</PageHeading>
+        <TimeZonePrompt onAnswer={() => focusNext("h1")} />
         {isEmpty ? (
           <FirstRun isOwner={me.role === "owner"} />
         ) : (
@@ -397,13 +401,20 @@ function Column(props: {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <h2 id={headingId} className="bo-column-heading">
-        <StatusName status={column.status} />{" "}
-        <span className="bo-count">
-          {tasks.length}
-          {column.hasMore && "+"}
-        </span>
-      </h2>
+      <div className="bo-column-head">
+        <h2 id={headingId} className="bo-column-heading">
+          <StatusName status={column.status} />{" "}
+          <span className="bo-count">
+            {tasks.length}
+            {column.hasMore && "+"}
+          </span>
+        </h2>
+        {column.status === "done" && (
+          <Link to="/archived" className="bo-text-button">
+            Archived
+          </Link>
+        )}
+      </div>
       <ul
         ref={list}
         className="bo-cards"
@@ -481,9 +492,15 @@ function Card(props: {
       <Link to={path} className="bo-card-title" draggable={false}>
         {task.title}
       </Link>
+      {task.status === "open" && (
+        <p className="bo-card-start">
+          <TaskState task={task} />
+        </p>
+      )}
       <Labels labels={task.labels} />
       <div className="bo-card-foot">
         <span className="bo-number">#{task.number}</span>
+        {task.scheduleId && <RepeatMark />}
         {task.assignee && <PersonName person={task.assignee} />}
         <button
           type="button"

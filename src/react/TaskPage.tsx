@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "convex/react";
 import { useId, useRef, useState, type FormEvent } from "react";
+import { toInstant, toLocal } from "../recurrence.js";
 import type { Task } from "../shared.js";
 import { STATUS_NAMES, changeLabels } from "./columns.js";
 import { useDocumentTitle, useStaff } from "./context.js";
@@ -16,13 +17,17 @@ import { useFocusNext } from "./focus.js";
 import { Markdown } from "./Markdown.js";
 import { NotFound } from "./NotFound.js";
 import { useEditing, useSavedValue, useSaves, useSubmit } from "./forms.js";
+import { Repeats } from "./Repeats.js";
+import { StartFields, ZoneHint } from "./StartFields.js";
 import { Timeline } from "./Timeline.js";
 import {
   Button,
   ErrorNote,
   Loading,
+  Moment,
   PageHeading,
   SaveNote,
+  TaskState,
   TimeAgo,
 } from "./ui.js";
 
@@ -248,7 +253,9 @@ function Details(props: { task: Task; onArchive: () => void }) {
         />
         <SaveNote {...assigneeId} />
       </Field>
-      <Field id={`${id}-labels`} label="Labels">
+      <StartTime task={task} />
+      <Repeats task={task} />
+      <Field id={`${id}-labels`} label="Labels" wide>
         <LabelsField
           id={`${id}-labels`}
           labels={task.labels}
@@ -279,6 +286,87 @@ function Details(props: { task: Task; onArchive: () => void }) {
         </div>
       )}
     </section>
+  );
+}
+
+function StartTime({ task }: { task: Task }) {
+  const { isEditing, setIsEditing, button } = useEditing();
+  if (isEditing) {
+    return <StartForm task={task} onDone={() => setIsEditing(false)} />;
+  }
+  return (
+    <div className="bo-field">
+      <div className="bo-field-head">
+        <h2 className="bo-field-label">Start time</h2>
+        <EditButton
+          ref={button}
+          label="Edit start time"
+          onClick={() => setIsEditing(true)}
+        />
+      </div>
+      {task.status === "open" ? (
+        <TaskState task={task} />
+      ) : (
+        <Moment at={task.startAt} />
+      )}
+    </div>
+  );
+}
+
+function StartForm({ task, onDone }: { task: Task; onDone: () => void }) {
+  const { api, settings } = useStaff();
+  const { timeZone } = settings;
+  const update = useMutation(api.updateTask);
+  const { pending, error, submit } = useSubmit();
+  const [original] = useState(() => toLocal(task.startAt, timeZone));
+  const [{ date, time }, setStart] = useState(original);
+  const id = useId();
+
+  async function save(startAt: number) {
+    if (await submit(() => update({ taskId: task.id, startAt }))) onDone();
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    // It also has seconds, which saving the same minute would take away.
+    if (date === original.date && time === original.time) return onDone();
+    void save(toInstant(date, time, timeZone));
+  }
+
+  return (
+    <form
+      className="bo-form bo-field-wide"
+      aria-label="Start time"
+      onSubmit={onSubmit}
+      onKeyDown={(event) => event.key === "Escape" && onDone()}
+    >
+      <div className="bo-start-fields">
+        <StartFields
+          id={id}
+          date={date}
+          time={time}
+          autoFocus
+          onChange={(change) => setStart({ date, time, ...change })}
+        />
+      </div>
+      <ZoneHint />
+      {task.scheduleId && (
+        <p className="bo-hint">
+          Only this task moves. To move the ones after it too, edit its
+          schedule.
+        </p>
+      )}
+      <ErrorNote>{error}</ErrorNote>
+      <FormActions pending={pending} onCancel={onDone}>
+        <Button
+          className="bo-text-button"
+          inactive={pending}
+          onClick={() => void save(Date.now())}
+        >
+          Start now
+        </Button>
+      </FormActions>
+    </form>
   );
 }
 

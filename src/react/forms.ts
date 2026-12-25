@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { BackOfficeError } from "../shared.js";
+import { changeLabels, splitLabels } from "./columns.js";
 import { useHasDraft } from "./drafts.js";
 
 export function errorMessage(error: unknown) {
@@ -93,4 +94,13 @@ export function useEditing(draftName?: string) {
     wasEditing.current = isEditing;
   }, [isEditing]);
   return { isEditing, isResumed, setIsEditing, button };
+}
+
+/** The labels, with one that was typed but not added yet. */
+export function labelsIn(form: HTMLFormElement, labels: string[]) {
+  const typed = new FormData(form).get("label");
+  return changeLabels(labels, {
+    add: splitLabels(String(typed ?? "")),
+    remove: [],
+  });
 }

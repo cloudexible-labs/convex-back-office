@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, type ReactNode } from "react";
 import { Button } from "./ui.js";
 
 export const EditButton = forwardRef<
@@ -18,7 +18,12 @@ export const EditButton = forwardRef<
   );
 });
 
-export function FormActions(props: { pending: boolean; onCancel: () => void }) {
+export function FormActions(props: {
+  pending: boolean;
+  onCancel: () => void;
+  /** Other buttons, at the end. */
+  children?: ReactNode;
+}) {
   return (
     <div className="bo-actions">
       <Button
@@ -31,6 +36,7 @@ export function FormActions(props: { pending: boolean; onCancel: () => void }) {
       <button type="button" className="bo-button" onClick={props.onCancel}>
         Cancel
       </button>
+      {props.children}
     </div>
   );
 }

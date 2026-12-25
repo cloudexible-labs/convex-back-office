@@ -213,9 +213,17 @@ await createSchedule({
 });
 ```
 
-The time zone is UTC until an owner calls `setTimeZone` with an IANA name, such
-as `"Europe/Paris"`. Best do that before anything else, because tasks that have
-a start time by then keep the moment and not the clock time.
+A schedule has one unfinished task at a time, and the next is made when that is
+done. To make a task that is there already the first one, pass its id as
+`taskId`.
+
+The time zone is UTC until an owner chooses one. The board asks them to, and it
+can be changed in Settings, or with `setTimeZone` and an IANA name such as
+`"Europe/Paris"`. Best do that before anything else, because tasks that have a
+start time by then keep the moment and not the clock time.
+
+The calendar's address has what it shows, so
+`/backoffice/calendar?view=week&date=2027-01-04` is a link to that week.
 
 ## Errors
 

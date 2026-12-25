@@ -8,11 +8,19 @@ import {
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from "react";
-import type { Person, Status } from "../shared.js";
+import type { Person, Status, TaskCard } from "../shared.js";
 import { STATUS_NAMES } from "./columns.js";
+import { useStaff } from "./context.js";
 import { expectNewPage, hasNavigated } from "./routes.js";
 import { errorMessage } from "./forms.js";
-import { timeAgo, useNow } from "./time.js";
+import {
+  START_NAMES,
+  formatFull,
+  formatMoment,
+  startState,
+  timeAgo,
+  useNow,
+} from "./time.js";
 
 export function Loading() {
   return (
@@ -264,10 +272,55 @@ export function PersonName({ person }: { person: Person }) {
 
 export function TimeAgo({ at }: { at: number }) {
   const now = useNow();
-  const date = new Date(at);
+  const { timeZone } = useStaff().settings;
   return (
-    <time dateTime={date.toISOString()} title={date.toLocaleString("en")}>
-      {timeAgo(at, now)}
+    <time
+      dateTime={new Date(at).toISOString()}
+      title={formatFull(at, timeZone)}
+    >
+      {timeAgo(at, now, timeZone)}
     </time>
+  );
+}
+
+/** "Tomorrow, 9:00 AM", in the Back Office's time zone. */
+export function Moment({ at }: { at: number }) {
+  const now = useNow();
+  const { timeZone } = useStaff().settings;
+  return (
+    <time
+      dateTime={new Date(at).toISOString()}
+      title={formatFull(at, timeZone)}
+    >
+      {formatMoment(at, now, timeZone)}
+    </time>
+  );
+}
+
+/** Where a task stands and when it starts, such as "Overdue Mon, Jan 4". */
+export function TaskState({ task }: { task: TaskCard }) {
+  const now = useNow();
+  if (task.status !== "open") {
+    return (
+      <span className="bo-start">
+        <StatusName status={task.status} /> <Moment at={task.startAt} />
+      </span>
+    );
+  }
+  const state = startState(task.startAt, now);
+  return (
+    <span className="bo-start" data-state={state}>
+      <strong>{START_NAMES[state]}</strong> <Moment at={task.startAt} />
+    </span>
+  );
+}
+
+/** A small mark for a task that has a schedule. */
+export function RepeatMark() {
+  return (
+    <span className="bo-repeats" title="Repeats">
+      <span aria-hidden="true">↻</span>
+      <span className="bo-visually-hidden">Repeats</span>
+    </span>
   );
 }

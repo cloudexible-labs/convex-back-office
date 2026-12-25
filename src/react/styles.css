@@ -28,11 +28,11 @@
     Arial,
     sans-serif
   );
-  --bo-background: var(--back-office-background, light-dark(#f6f7f8, #15171a));
-  --bo-surface: var(--back-office-surface, light-dark(#ffffff, #1d2024));
+  --bo-background: var(--back-office-background, light-dark(#f6f7f8, #111316));
+  --bo-surface: var(--back-office-surface, light-dark(#ffffff, #23272c));
   --bo-text: var(--back-office-text, light-dark(#1c2024, #e6e8eb));
   --bo-muted: var(--back-office-muted, light-dark(#59626c, #a0a9b2));
-  --bo-border: var(--back-office-border, light-dark(#d9dde1, #343940));
+  --bo-border: var(--back-office-border, light-dark(#d9dde1, #3a4048));
   --bo-accent: var(--back-office-accent, light-dark(#1d5fbf, #86b4ff));
   --bo-on-accent: var(--back-office-on-accent, light-dark(#ffffff, #0c1a30));
   --bo-radius: var(--back-office-radius, 6px);
@@ -41,8 +41,10 @@
   --bo-danger: light-dark(#b3261e, #ff9d94);
   --bo-needs-you: light-dark(#b45309, #f2b25c);
   --bo-done: light-dark(#2b7a35, #7ac888);
-  --bo-hover: light-dark(#eceef1, #282c32);
-  --bo-code: light-dark(#eef0f2, #2a2e34);
+  /* Between the background and the cards, whatever an app makes those. */
+  --bo-column: color-mix(in srgb, var(--bo-text) 5%, var(--bo-background));
+  --bo-hover: light-dark(#eceef1, #2d3238);
+  --bo-code: light-dark(#eef0f2, #30353c);
 
   /* As wide as there is room for, also where the page around it shrinks things
      to fit, such as a centered column: this says 100vw is welcome and nothing is
@@ -108,8 +110,11 @@
   outline: 2px solid var(--bo-accent);
   outline-offset: 1px;
 }
-.back-office h1:focus {
+.back-office :is(h1, h2):focus {
   outline: none;
+}
+.back-office a:where(:not([class], .bo-host *)) {
+  color: var(--bo-accent);
 }
 
 /* Small shared parts */
@@ -233,6 +238,7 @@
   opacity: 0.55;
 }
 .back-office .bo-text-button {
+  display: inline-block;
   width: auto;
   margin: 0;
   padding: 2px 6px;
@@ -244,6 +250,7 @@
   cursor: pointer;
   font: 500 13px/1.4 var(--bo-font);
   letter-spacing: normal;
+  text-decoration: none;
   text-transform: none;
 }
 .back-office .bo-text-button:hover,
@@ -355,6 +362,24 @@
 .back-office .bo-status[data-status="done"]::before {
   border-color: var(--bo-done);
   background: var(--bo-done);
+}
+
+/* When a task starts. The word says it, and the color only repeats it. */
+.back-office .bo-start :is(strong, .bo-status) {
+  margin-inline-end: 2px;
+}
+.back-office .bo-start[data-state="overdue"] strong {
+  color: var(--bo-danger);
+}
+.back-office .bo-start[data-state="ready"] strong {
+  color: var(--bo-done);
+}
+.back-office .bo-repeats {
+  color: var(--bo-muted);
+}
+.back-office .bo-card-start {
+  color: var(--bo-muted);
+  font-size: 12px;
 }
 
 .back-office .bo-labels {
@@ -471,6 +496,24 @@
 .back-office .bo-page > .bo-button {
   justify-self: start;
 }
+.back-office .bo-page-wide {
+  max-width: 960px;
+}
+.back-office .bo-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.back-office .bo-section {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.back-office .bo-section > .bo-rows {
+  width: 100%;
+}
 .back-office .bo-notice {
   display: grid;
   gap: 12px;
@@ -529,10 +572,21 @@
   min-height: 240px;
   padding: 8px;
   border-radius: var(--bo-radius);
-  background: light-dark(#eceef0, #1a1c20);
+  background: var(--bo-column);
+}
+.back-office .bo-column-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 8px;
+}
+.back-office .bo-column-head .bo-text-button {
+  margin-block: -2px;
+  padding-inline: 4px;
+  font-size: 12px;
 }
 .back-office .bo-column-heading {
-  padding: 2px 4px 8px;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.45;
@@ -558,7 +612,7 @@
 .back-office .bo-card {
   position: relative;
   display: grid;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--bo-border);
@@ -806,6 +860,245 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
+.back-office .bo-zone {
+  max-width: 320px;
+}
+
+/* Start times and schedules */
+
+.back-office .bo-rule-fields,
+.back-office .bo-start-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.back-office .bo-start-fields {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.back-office .bo-joined {
+  display: flex;
+  gap: 6px;
+}
+.back-office .bo-interval {
+  flex: none;
+  width: 60px;
+}
+.back-office .bo-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+  border: 0;
+}
+.back-office .bo-weekdays legend {
+  margin-bottom: 4px;
+}
+.back-office .bo-weekday {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+}
+.back-office .bo-weekday input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--bo-accent);
+}
+.back-office .bo-rule-preview {
+  padding: 8px 10px;
+  border-radius: var(--bo-radius);
+  background: var(--bo-hover);
+}
+.back-office .bo-rule-preview time {
+  white-space: nowrap;
+}
+.back-office .bo-effects {
+  display: grid;
+  gap: 4px;
+}
+.back-office .bo-effects li {
+  margin-inline-start: 18px;
+  list-style: disc;
+}
+.back-office .bo-other-tasks {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.back-office .bo-schedule-next {
+  display: grid;
+  flex: none;
+  gap: 2px;
+  width: 270px;
+  font-size: 13px;
+}
+.back-office .bo-schedule-person {
+  flex: none;
+  width: 140px;
+  font-size: 13px;
+}
+
+/* Calendar */
+
+.back-office .bo-calendar-page {
+  display: grid;
+  gap: 12px;
+}
+.back-office .bo-calendar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.back-office .bo-calendar-head .bo-heading {
+  min-width: 230px;
+}
+.back-office .bo-calendar-head .bo-hint {
+  margin-inline-start: auto;
+}
+.back-office .bo-calendar-nav {
+  display: flex;
+  gap: 4px;
+}
+.back-office .bo-calendar {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.back-office .bo-earlier {
+  display: none;
+  justify-self: start;
+}
+.back-office .bo-weekday-names,
+.back-office .bo-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.back-office .bo-weekday-names {
+  margin-bottom: -4px;
+  color: var(--bo-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.back-office .bo-weekday-names span {
+  padding-inline: 8px;
+}
+/* The lines between days are the background showing through. */
+.back-office .bo-days {
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--bo-border);
+  border-radius: var(--bo-radius);
+  background: var(--bo-border);
+}
+.back-office .bo-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 104px;
+  padding: 4px;
+  background: var(--bo-surface);
+}
+.back-office [data-view="week"] .bo-day {
+  min-height: 320px;
+}
+.back-office .bo-day[data-outside] {
+  background: var(--bo-column);
+}
+.back-office .bo-day-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.back-office .bo-day[data-outside] .bo-day-name {
+  color: var(--bo-muted);
+}
+/* Only to be read out, as the column says which day of the week it is. */
+.back-office .bo-day-long {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.back-office .bo-today {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--bo-accent);
+  color: var(--bo-on-accent);
+  font-size: 11px;
+  line-height: 16px;
+}
+.back-office .bo-day-items {
+  display: grid;
+  gap: 3px;
+}
+.back-office [data-view="month"] .bo-day-items > li:nth-child(n + 4) {
+  display: none;
+}
+.back-office .bo-day-item {
+  display: grid;
+  padding: 2px 5px;
+  border: 1px solid var(--bo-border);
+  border-inline-start: 3px solid var(--bo-field-border);
+  border-radius: 4px;
+  background: var(--bo-background);
+  color: var(--bo-text);
+  font-size: 12px;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.back-office .bo-day-item:hover {
+  background: var(--bo-hover);
+}
+.back-office .bo-day-item[data-look="overdue"] {
+  border-inline-start-color: var(--bo-danger);
+}
+.back-office .bo-day-item[data-look="overdue"] .bo-day-item-state {
+  color: var(--bo-danger);
+  font-weight: 600;
+}
+.back-office .bo-day-item[data-look="done"] {
+  border-inline-start-color: var(--bo-done);
+}
+.back-office .bo-day-item[data-look="coming"] {
+  border: 1px dashed var(--bo-field-border);
+  background: transparent;
+}
+.back-office .bo-day-item-title {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.back-office .bo-day-item[data-look="coming"] .bo-day-item-title {
+  font-weight: 400;
+}
+.back-office .bo-day-item-meta {
+  overflow: hidden;
+  color: var(--bo-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.back-office [data-view="month"] .bo-day-item-who,
+.back-office .bo-day-none {
+  display: none;
+}
+.back-office [data-view="week"] :is(.bo-day-item-title, .bo-day-item-meta) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.back-office .bo-day-more {
+  padding-inline: 5px;
+  color: var(--bo-accent);
+  font-size: 12px;
+  font-weight: 500;
+}
 
 /* Dialogs */
 
@@ -984,8 +1277,86 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
-  .back-office .bo-details .bo-field:nth-child(3) {
+  .back-office .bo-details .bo-field-wide {
     grid-column: 1 / -1;
+  }
+  .back-office .bo-schedule-row {
+    flex-wrap: wrap;
+  }
+  .back-office .bo-schedule-row .bo-row-main {
+    flex-basis: 100%;
+  }
+  .back-office .bo-schedule-next,
+  .back-office .bo-schedule-person {
+    width: auto;
+  }
+  .back-office .bo-schedule-person {
+    margin-inline-start: auto;
+  }
+
+  /* A list by day, without the days that have nothing. */
+  .back-office .bo-calendar-head .bo-hint {
+    margin-inline-start: 0;
+  }
+  .back-office .bo-weekday-names,
+  .back-office .bo-day-short,
+  .back-office .bo-day-more,
+  .back-office .bo-day:is([data-empty], [data-outside]),
+  .back-office [data-folds] .bo-day[data-past] {
+    display: none;
+  }
+  .back-office .bo-earlier {
+    display: inline-flex;
+  }
+  .back-office .bo-days {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .back-office .bo-day,
+  .back-office [data-view="week"] .bo-day {
+    gap: 6px;
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+  .back-office .bo-day-long {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .back-office .bo-day-name {
+    padding-inline: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .back-office .bo-day-none {
+    display: block;
+  }
+  .back-office .bo-day-items {
+    gap: 6px;
+  }
+  .back-office [data-view="month"] .bo-day-items > li:nth-child(n + 4) {
+    display: block;
+  }
+  .back-office .bo-day-item {
+    padding: 6px 10px;
+    background: var(--bo-surface);
+    font-size: 14px;
+  }
+  .back-office .bo-day-item-title {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .back-office .bo-day-item-meta {
+    font-size: 13px;
+  }
+  .back-office [data-view="month"] .bo-day-item-who {
+    display: inline;
   }
 }
 @container (width < 520px) {
@@ -999,7 +1370,12 @@
   .back-office .bo-nav {
     order: 1;
     flex: 1 0 100%;
-    margin-inline-start: -10px;
+    justify-content: space-between;
+    gap: 0;
+    margin-inline: -8px;
+  }
+  .back-office .bo-nav-link {
+    padding-inline: 8px;
   }
   .back-office .bo-field-row,
   .back-office .bo-add-staff {
@@ -1044,6 +1420,11 @@
   }
   .back-office .bo-text-button {
     padding: 8px 10px;
+  }
+  /* Bigger, without making the line it is on taller. */
+  .back-office .bo-field-head .bo-text-button,
+  .back-office .bo-column-head .bo-text-button {
+    margin-block: -8px;
   }
   .back-office .bo-card-move {
     margin-block: -4px;

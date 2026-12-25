@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -12,7 +13,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   STATUSES,
   type BoardColumn,
+  type Calendar,
   type Me,
+  type Schedule,
   type StaffMember,
   type Task,
   type TimelineEntry,
@@ -83,6 +86,27 @@ const board: BoardColumn[] = STATUSES.map((status) => ({
   hasMore: false,
   tasks: status === "open" ? [task] : [],
 }));
+const schedule: Schedule = {
+  id: "sch1",
+  title: "Order badges",
+  description: "",
+  status: "active",
+  labels: [],
+  assignee: null,
+  rule: {
+    unit: "week",
+    interval: 1,
+    weekdays: ["mon"],
+    time: "09:00",
+    startDate: "2027-01-04",
+    endDate: null,
+  },
+  task: null,
+  createdBy: person,
+  createdAt: 0,
+  isTaskUntouched: true,
+  finishedDate: null,
+};
 const active: Me = { status: "active", staff: olivia };
 
 function show(
@@ -113,14 +137,29 @@ beforeEach(() => {
   server.queries = {
     getBoard: board,
     getTask: task,
+    getSettings: { timeZone: "Europe/Paris", isTimeZoneSet: true },
     listStaff: [olivia],
     listTimeline: [],
   };
   server.mutate.mockReset().mockResolvedValue(null);
   server.auth = null;
   server.isConnected = true;
+  // Node has one of its own that is always undefined, in the way of the test
+  // browser's.
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+/** Only the clock, so waiting for something still works. */
+const setNow = (now: string) =>
+  vi.useFakeTimers({ now: Date.parse(now), toFake: ["Date"] });
 
 test("people outside see where they stand, and never the board", () => {
   const cases: [Me, string][] = [
@@ -525,4 +564,273 @@ test("says so when the connection is gone", async () => {
   show("/backoffice");
   expect(screen.queryByText(/^Not connected/)).toBeNull();
   await screen.findByText(/^Not connected/, {}, { timeout: 2000 });
+});
+
+test("cards say when they start, and change as time passes", () => {
+  vi.useFakeTimers({ now: Date.parse("2027-01-04T07:59:30Z") });
+  const startAt = Date.parse("2027-01-04T08:00Z");
+  server.queries.getBoard = board.map((column) => ({
+    ...column,
+    tasks: column.tasks.map((card) => ({ ...card, startAt })),
+  }));
+  show("/backoffice");
+  // Nine o'clock in Paris.
+  const says = (words: RegExp) => screen.getByText(words).parentElement;
+  expect(says(/^Scheduled$/)?.textContent).toMatch(/^Scheduled Today, 9:00/);
+  act(() => vi.advanceTimersByTime(30_000));
+  says(/^Ready$/);
+  act(() => vi.advanceTimersByTime(24 * 60 * 60_000));
+  expect(says(/^Overdue$/)?.textContent).toMatch(/^Overdue Yesterday, 9:00/);
+});
+
+test("a new task can start later, in the Back Office's time zone", async () => {
+  setNow("2027-01-01T12:00Z");
+  server.mutate.mockResolvedValue({ id: "t2", number: 8 });
+  // Someone without a draft from another test.
+  show("/backoffice/tasks/new", {
+    status: "active",
+    staff: { ...olivia, id: "s3" },
+  });
+  type("Title", "Book a room");
+  type("Starts", "later");
+  const date = screen.getByLabelText<HTMLInputElement>("Date");
+  expect(date.value).toBe("2027-01-02");
+  type("Date", "2027-01-05");
+  type("Time", "14:30");
+  screen.getByText("Time zone: Europe/Paris");
+  press("Create task");
+  await waitFor(() =>
+    expect(server.mutate).toHaveBeenCalledWith(
+      "createTask",
+      expect.objectContaining({ startAt: Date.parse("2027-01-05T13:30Z") }),
+    ),
+  );
+});
+
+test("a new repeating task makes a schedule", async () => {
+  setNow("2027-01-01T12:00Z");
+  server.mutate.mockResolvedValue("sch1");
+  server.queries.getSchedule = schedule;
+  server.queries.listScheduleTasks = [];
+  show("/backoffice/schedules/new");
+  type("Title", "Order badges");
+  // Its tasks always start in Open.
+  expect(screen.queryByLabelText("Status")).toBeNull();
+  type("From", "2027-01-04");
+  fireEvent.click(screen.getByLabelText("Thursday"));
+  screen.getByText(/^Every week on Monday and Thursday at 9:00/);
+  press("Create repeating task");
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/backoffice/schedules/sch1"),
+  );
+  expect(server.mutate).toHaveBeenCalledWith("createSchedule", {
+    title: "Order badges",
+    description: "",
+    assigneeId: null,
+    labels: [],
+    rule: { ...schedule.rule, weekdays: ["mon", "thu"] },
+  });
+});
+
+test("a task can be moved, and made to repeat from there", async () => {
+  setNow("2027-01-01T12:00Z");
+  const startAt = Date.parse("2027-01-04T08:00:42Z");
+  server.queries.getTask = { ...task, startAt };
+  show("/backoffice/tasks/7");
+  press("Edit start time");
+  // The seconds aren't shown, and nobody asked to change them.
+  press("Save");
+  expect(server.mutate).not.toHaveBeenCalled();
+  press("Edit start time");
+  type("Time", "10:00");
+  press("Save");
+  await waitFor(() =>
+    expect(server.mutate).toHaveBeenCalledWith("updateTask", {
+      taskId: "t1",
+      startAt: Date.parse("2027-01-04T09:00Z"),
+    }),
+  );
+  await screen.findByRole("button", { name: "Edit start time" });
+
+  server.mutate.mockResolvedValue("sch1");
+  press("Make it repeat");
+  expect(screen.getByText(/^Next:/).textContent).toMatch(/^Next: Mon, Jan 11/);
+  press("Repeat");
+  await waitFor(() =>
+    expect(server.mutate).toHaveBeenLastCalledWith("createSchedule", {
+      title: "Order badges",
+      description: "Twelve of them.",
+      labels: ["events"],
+      assigneeId: null,
+      rule: schedule.rule,
+      taskId: "t1",
+    }),
+  );
+});
+
+test("a repeating task links to its schedule and its other tasks", () => {
+  const repeating = { ...task, scheduleId: "sch1" };
+  server.queries.getTask = repeating;
+  server.queries.getSchedule = schedule;
+  server.queries.listScheduleTasks = [
+    repeating,
+    { ...repeating, id: "t0", number: 6, status: "done" },
+  ];
+  show("/backoffice/tasks/7");
+  const href = (name: string | RegExp) =>
+    screen.getByRole("link", { name }).getAttribute("href");
+  expect(href(/^Every week on Monday/)).toBe("/backoffice/schedules/sch1");
+  expect(href("#6")).toBe("/backoffice/tasks/6");
+  expect(screen.queryByRole("link", { name: "#7" })).toBeNull();
+});
+
+test("editing a schedule says what happens, and saves only what changed", async () => {
+  setNow("2027-01-01T12:00Z");
+  const startAt = Date.parse("2027-01-04T08:00Z");
+  server.queries.getSchedule = { ...schedule, task: { ...task, startAt } };
+  server.queries.listScheduleTasks = [];
+  const { update } = show("/backoffice/schedules/sch1");
+  press("Edit schedule");
+  screen.getByText("Nothing has changed yet.");
+  type("Time", "10:30");
+  screen.getByText(/^#7 moves from Mon, Jan 4, 9:00.* to Mon, Jan 4, 10:30/);
+
+  // Someone else changes something else, which isn't undone.
+  server.queries.getSchedule = {
+    ...schedule,
+    title: "Order more badges",
+    task: { ...task, startAt },
+  };
+  update();
+  expect(screen.queryByText(/^Someone changed the schedule/)).toBeNull();
+  press("Save");
+  await screen.findByRole("heading", { name: "Order more badges" });
+  expect(server.mutate.mock.calls).toEqual([
+    [
+      "updateSchedule",
+      { scheduleId: "sch1", rule: { ...schedule.rule, time: "10:30" } },
+    ],
+  ]);
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Edit schedule",
+  );
+});
+
+test("ending a schedule says what happens to its task", async () => {
+  setNow("2027-01-01T12:00Z");
+  const startAt = Date.parse("2027-01-04T08:00Z");
+  server.queries.listScheduleTasks = [];
+  const says = (words: RegExp, fields: Partial<Schedule>) => {
+    server.queries.getSchedule = {
+      ...schedule,
+      task: { ...task, startAt },
+      ...fields,
+    };
+    show("/backoffice/schedules/sch1");
+    press("End");
+    screen.getByText(words);
+  };
+  says(/^#7 stays until someone finishes it/, { isTaskUntouched: false });
+  cleanup();
+  says(/^#7 is removed, as nobody has started on it/, {});
+  press("End it");
+  await waitFor(() =>
+    expect(server.mutate).toHaveBeenCalledWith("endSchedule", {
+      scheduleId: "sch1",
+    }),
+  );
+});
+
+test("the calendar tells tasks from what isn't created yet", () => {
+  setNow("2027-01-05T12:00Z");
+  const at = (time: string) => Date.parse(`${time}Z`);
+  const coming = {
+    scheduleId: "sch1",
+    title: "Weekly numbers",
+    labels: [],
+    assignee: null,
+  };
+  server.queries.getCalendar = {
+    tasks: [1, 2, 3, 4, 5].map((number) => ({
+      ...task,
+      id: `t${number}`,
+      number,
+      // Just after midnight on the fourth in Paris.
+      startAt: at("2027-01-03T23:05"),
+    })),
+    occurrences: [
+      { ...coming, startAt: at("2027-01-05T11:00") },
+      { ...coming, startAt: at("2027-01-11T08:00") },
+    ],
+    hasMore: false,
+  } satisfies Calendar;
+  show("/backoffice/calendar?view=month&date=2027-01-20");
+  screen.getByRole("heading", { level: 1, name: "January 2027" });
+  const day = (name: string) =>
+    screen.getByRole("heading", { level: 2, name }).closest("li")!;
+  expect(day("Monday, January 4").textContent).toContain("Overdue");
+  // The one that would have come at noon today isn't coming any more.
+  const links = screen.getAllByRole("link", { name: /^Weekly numbers/ });
+  expect(links.map((link) => link.textContent)).toEqual([
+    expect.stringMatching(/9:00.* · Not created yet$/),
+  ]);
+  expect(links[0].getAttribute("href")).toBe("/backoffice/schedules/sch1");
+  expect(day("Monday, January 11").contains(links[0])).toBe(true);
+
+  // A day with more than fits leads to its week.
+  fireEvent.click(screen.getByRole("link", { name: "2 more on January 4" }));
+  expect(window.location.search).toBe("?view=week&date=2027-01-04");
+  screen.getByRole("heading", { name: "Jan 4 to Jan 10, 2027" });
+  fireEvent.click(screen.getByRole("link", { name: "Next week" }));
+  screen.getByRole("heading", { name: "Jan 11 to Jan 17, 2027" });
+  screen.getByRole("link", { name: "Today" }).click();
+  expect(window.location.search).toBe("?view=week&date=2027-01-05");
+});
+
+test("owners are asked for the time zone until they answer", async () => {
+  server.queries.getSettings = { timeZone: "UTC", isTimeZoneSet: false };
+  const device = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const question = /^Times are in UTC until you choose/;
+  show("/backoffice", {
+    status: "active",
+    staff: { ...olivia, role: "member" },
+  });
+  expect(screen.queryByText(question)).toBeNull();
+  cleanup();
+
+  show("/backoffice");
+  screen.getByText(question);
+  press(`Use ${device.replaceAll("_", " ")}`);
+  await waitFor(() =>
+    expect(server.mutate).toHaveBeenCalledWith("setTimeZone", {
+      timeZone: device,
+    }),
+  );
+  press("Not now");
+  expect(screen.queryByText(question)).toBeNull();
+  cleanup();
+  show("/backoffice");
+  expect(screen.queryByText(question)).toBeNull();
+});
+
+test("only owners can change the time zone", async () => {
+  show("/backoffice/settings", {
+    status: "active",
+    staff: { ...olivia, role: "member" },
+  });
+  screen.getByText("Europe/Paris");
+  expect(screen.queryByRole("combobox")).toBeNull();
+  cleanup();
+
+  show("/backoffice/settings");
+  press("Saved");
+  expect(server.mutate).not.toHaveBeenCalled();
+  type("Time zone", "America/New_York");
+  screen.getByText(/^Schedules keep their clock times/);
+  press("Save");
+  await waitFor(() =>
+    expect(server.mutate).toHaveBeenCalledWith("setTimeZone", {
+      timeZone: "America/New_York",
+    }),
+  );
 });

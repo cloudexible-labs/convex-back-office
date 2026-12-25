@@ -4,12 +4,16 @@ import type { BackOfficeApi } from "../client/index.js";
 import type { Me, StaffMember } from "../shared.js";
 import { Archived } from "./Archived.js";
 import { Board } from "./Board.js";
+import { Calendar } from "./Calendar.js";
 import { ConnectionNote } from "./ConnectionNote.js";
 import { StaffContext, useDocumentTitle } from "./context.js";
 import { NewTask } from "./NewTask.js";
 import { NotFound } from "./NotFound.js";
 import { Link, RouterProvider } from "./router.js";
 import { expectNewPage, useRouter, type Route } from "./routes.js";
+import { SchedulePage } from "./SchedulePage.js";
+import { Schedules } from "./Schedules.js";
+import { Settings } from "./Settings.js";
 import { Staff } from "./Staff.js";
 import { useSubmit } from "./forms.js";
 import { TaskPage } from "./TaskPage.js";
@@ -140,22 +144,36 @@ function Shell({ api, me }: { api: BackOfficeApi; me: StaffMember }) {
     (text: string) => setNews(({ count }) => ({ text, count: count + 1 })),
     [],
   );
-  const context = useMemo(() => ({ api, me, announce }), [api, me, announce]);
+  // Every page shows times, and in the wrong time zone they would be wrong.
+  const settings = useQuery(api.getSettings, {});
+  const context = useMemo(
+    () => settings && { api, me, settings, announce },
+    [api, me, settings, announce],
+  );
   return (
-    <StaffContext.Provider value={context}>
+    <>
       <header className="bo-header">
         <Link to="" className="bo-brand">
           Back Office
         </Link>
         <nav className="bo-nav" aria-label="Back Office">
-          <NavLink to="" current={route.page === "board"}>
+          <NavLink to="" pages={["board", "archived"]}>
             Board
           </NavLink>
-          <NavLink to="/archived" current={route.page === "archived"}>
-            Archived
+          <NavLink to="/calendar" pages={["calendar"]}>
+            Calendar
           </NavLink>
-          <NavLink to="/staff" current={route.page === "staff"}>
+          <NavLink
+            to="/schedules"
+            pages={["schedules", "schedule", "new_schedule"]}
+          >
+            Schedules
+          </NavLink>
+          <NavLink to="/staff" pages={["staff"]}>
             Staff
+          </NavLink>
+          <NavLink to="/settings" pages={["settings"]}>
+            Settings
           </NavLink>
         </nav>
         <Link to="/tasks/new" className="bo-button bo-button-primary">
@@ -164,22 +182,35 @@ function Shell({ api, me }: { api: BackOfficeApi; me: StaffMember }) {
       </header>
       {/* Keyed, so an error or half-typed text on one page stays there. */}
       <ErrorBoundary key={JSON.stringify(route)}>
-        <Page route={route} />
+        {context ? (
+          <StaffContext.Provider value={context}>
+            <Page route={route} />
+          </StaffContext.Provider>
+        ) : (
+          <Loading />
+        )}
       </ErrorBoundary>
       <div className="bo-visually-hidden" role="status">
         {/* A new element each time, so the same words are read out again. */}
         <span key={news.count}>{news.text}</span>
       </div>
-    </StaffContext.Provider>
+    </>
   );
 }
 
-function NavLink(props: { to: string; current: boolean; children: string }) {
+function NavLink(props: {
+  to: string;
+  /** The page it goes to, and then the ones that belong to it. */
+  pages: Route["page"][];
+  children: string;
+}) {
+  const { page } = useRouter().route;
+  const place = props.pages.indexOf(page);
   return (
     <Link
       to={props.to}
       className="bo-nav-link"
-      aria-current={props.current ? "page" : undefined}
+      aria-current={place === 0 ? "page" : place > 0 ? "true" : undefined}
     >
       {props.children}
     </Link>
@@ -196,8 +227,19 @@ function Page({ route }: { route: Route }) {
       return <TaskPage number={route.number} />;
     case "archived":
       return <Archived />;
+    case "calendar":
+      return <Calendar />;
+    case "schedules":
+      return <Schedules />;
+    case "new_schedule":
+      // Keyed, as it is another form with its own draft.
+      return <NewTask key="schedule" repeats />;
+    case "schedule":
+      return <SchedulePage id={route.id} />;
     case "staff":
       return <Staff />;
+    case "settings":
+      return <Settings />;
     case "not_found":
       return (
         <NotFound title="There is no page here">

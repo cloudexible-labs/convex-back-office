@@ -1,0 +1,29 @@
+import { useDocumentTitle, useStaff } from "./context.js";
+import { zoneName } from "./time.js";
+import { TimeZoneForm } from "./TimeZone.js";
+import { PageHeading } from "./ui.js";
+
+export function Settings() {
+  const { me, settings } = useStaff();
+  useDocumentTitle("Settings");
+  return (
+    <div className="bo-page">
+      <PageHeading>Settings</PageHeading>
+      <p className="bo-muted">
+        Everyone here sees times in one time zone, so “Monday at 9:00” is the
+        same moment for all.
+      </p>
+      {me.role === "owner" ? (
+        <TimeZoneForm />
+      ) : (
+        <>
+          <p>
+            The time zone is <strong>{zoneName(settings.timeZone)}</strong>
+            {settings.isTimeZoneSet ? "." : ", as no owner has set it yet."}
+          </p>
+          <p className="bo-muted">Ask an owner to change it.</p>
+        </>
+      )}
+    </div>
+  );
+}

@@ -255,10 +255,12 @@ function labelWord(labels: string[]) {
 export function Field(props: {
   id: string;
   label: string;
+  /** Takes the whole row where fields are side by side. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="bo-field">
+    <div className={props.wide ? "bo-field bo-field-wide" : "bo-field"}>
       <label className="bo-field-label" htmlFor={props.id}>
         {props.label}
       </label>

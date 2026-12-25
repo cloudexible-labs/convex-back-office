@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect } from "react";
 import type { BackOfficeApi } from "../client/index.js";
-import type { StaffMember } from "../shared.js";
+import type { Settings, StaffMember } from "../shared.js";
 
 /** What every page needs. Only there once the caller is known to be staff. */
 export const StaffContext = createContext<{
   api: BackOfficeApi;
   me: StaffMember;
+  settings: Settings;
   /** Tells screen reader users about a change they may not notice. */
   announce: (text: string) => void;
 } | null>(null);
