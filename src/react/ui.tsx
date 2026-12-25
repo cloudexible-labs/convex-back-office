@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ComponentPropsWithoutRef,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import type { Person, Status, TaskCard } from "../shared.js";
@@ -129,9 +130,12 @@ export function SaveNote(props: { pending: boolean; error: string | null }) {
   );
 }
 
-/** Shows what went wrong when a page can't be shown, with a way to retry. */
+/**
+ * Shows what went wrong when a page can't be shown, with a way to retry. Or
+ * else `fallback`, for a part of a page.
+ */
 export class ErrorBoundary extends Component<
-  { children: ReactNode },
+  { children: ReactNode; fallback?: ReactNode },
   { error: unknown }
 > {
   state: { error: unknown } = { error: null };
@@ -141,7 +145,9 @@ export class ErrorBoundary extends Component<
   }
 
   render() {
-    if (this.state.error === null) return this.props.children;
+    const { children, fallback } = this.props;
+    if (this.state.error === null) return children;
+    if (fallback) return fallback;
     return (
       <section className="bo-notice" role="alert">
         <h1 className="bo-heading">This page didn’t load</h1>
@@ -167,7 +173,10 @@ export class ErrorBoundary extends Component<
  */
 export function Dialog(props: {
   title: string;
-  /** Takes the whole window, with a button to close it. */
+  /**
+   * Takes the whole window, with a button to close it. So does a press next to
+   * it, as Escape doesn't reach us while a frame in it has the keyboard focus.
+   */
   isFull?: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -187,6 +196,12 @@ export function Dialog(props: {
       aria-labelledby={titleId}
       // Skipped when it is open again, as in React's strict mode.
       onClose={() => !ref.current?.open && props.onClose()}
+      onMouseDown={(event) => {
+        if (!props.isFull || !isNextTo(event)) return;
+        // Or the focus would go where the press is, once it was given back.
+        event.preventDefault();
+        props.onClose();
+      }}
     >
       <div className="bo-dialog-head">
         <h2 id={titleId} className="bo-dialog-title">
@@ -201,6 +216,14 @@ export function Dialog(props: {
       {props.children}
     </dialog>
   );
+}
+
+/** For the browser, what is around a dialog belongs to it. */
+function isNextTo(event: MouseEvent) {
+  const { left, right, top, bottom } =
+    event.currentTarget.getBoundingClientRect();
+  const { clientX: x, clientY: y } = event;
+  return x < left || x > right || y < top || y > bottom;
 }
 
 /** Asks before something that can't be undone. */

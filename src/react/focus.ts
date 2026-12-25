@@ -26,12 +26,17 @@ export function useFocusNext(container: RefObject<HTMLElement | null>) {
     const { from, selectors } = request;
     const active = document.activeElement;
     if (from.isConnected && active === from) return;
-    settled.current = request;
-    if (from.isConnected || (active && active !== document.body)) return;
+    if (from.isConnected || (active && active !== document.body)) {
+      settled.current = request;
+      return;
+    }
     for (const selector of selectors) {
       const next = container.current?.querySelector<HTMLElement>(selector);
-      if (next) return next.focus();
+      if (!next) continue;
+      settled.current = request;
+      return next.focus();
     }
+    // None of them is there yet, such as while something loads.
   });
 
   return useCallback((...selectors: string[]) => {

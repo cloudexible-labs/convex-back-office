@@ -1433,20 +1433,17 @@
   width: calc(100vw - 32px);
   height: calc(100dvh - 32px);
 }
-.back-office .bo-dialog-full[open] {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-.back-office .bo-file-view-full {
-  max-height: none;
-}
+.back-office .bo-dialog-full[open],
 .back-office .bo-page-frame[data-full] {
-  grid-template-rows: 1fr;
+  display: flex;
+  flex-direction: column;
 }
-.back-office .bo-page-frame[data-full]:has(.bo-banner) {
-  grid-template-rows: auto 1fr;
-}
+.back-office .bo-file-view-full,
+.back-office .bo-page-frame[data-full],
 .back-office .bo-page-frame[data-full] .bo-frame {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
 }
 .back-office .bo-dialog::backdrop {
   background: rgb(0 0 0 / 45%);

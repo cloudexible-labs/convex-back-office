@@ -71,17 +71,22 @@ function LoadedFile({ file }: { file: LibraryFile }) {
 
   return (
     <article ref={container} className="bo-page bo-page-wide">
-      <FileName file={file} />
+      <FileName file={file} canEdit={!isWaiting} />
       <div className="bo-file-place">
         <ApprovalMark file={file} />
-        <TaskOfFile file={file} canMove={!isWaiting} />
+        <TaskOfFile
+          file={file}
+          canMove={!isWaiting}
+          onTakeOff={() => focusNext(".bo-file-place button")}
+        />
       </div>
       {isWaiting && file.task && (
         <div className="bo-banner">
           <p>
             It can be approved on{" "}
             <Link to={`/tasks/${file.task.number}`}>#{file.task.number}</Link>.
-            Until then it stays on that task and can’t be deleted.
+            Until then it keeps its name, stays on that task and can’t be
+            deleted.
           </p>
         </div>
       )}
@@ -109,7 +114,7 @@ function LoadedFile({ file }: { file: LibraryFile }) {
   );
 }
 
-function FileName({ file }: { file: LibraryFile }) {
+function FileName({ file, canEdit }: { file: LibraryFile; canEdit: boolean }) {
   const { isEditing, setIsEditing, button } = useEditing();
   if (isEditing) {
     return <NameForm file={file} onDone={() => setIsEditing(false)} />;
@@ -117,11 +122,13 @@ function FileName({ file }: { file: LibraryFile }) {
   return (
     <header className="bo-task-head">
       <PageHeading>{file.name}</PageHeading>
-      <EditButton
-        ref={button}
-        label="Edit name"
-        onClick={() => setIsEditing(true)}
-      />
+      {canEdit && (
+        <EditButton
+          ref={button}
+          label="Edit name"
+          onClick={() => setIsEditing(true)}
+        />
+      )}
     </header>
   );
 }
@@ -162,7 +169,12 @@ function NameForm(props: { file: LibraryFile; onDone: () => void }) {
 }
 
 /** Which task it is on, and a way to change that. */
-function TaskOfFile(props: { file: LibraryFile; canMove: boolean }) {
+function TaskOfFile(props: {
+  file: LibraryFile;
+  canMove: boolean;
+  /** Called right before that button goes away. */
+  onTakeOff: () => void;
+}) {
   const { file, canMove } = props;
   const { api, announce } = useStaff();
   const move = useMutation(api.moveFile);
@@ -196,12 +208,13 @@ function TaskOfFile(props: { file: LibraryFile; canMove: boolean }) {
             <Button
               className="bo-text-button"
               inactive={pending}
-              onClick={() =>
+              onClick={() => {
+                props.onTakeOff();
                 void submit(async () => {
                   await move({ fileId: file.id, taskId: null });
                   announce(`Took ${file.name} off its task.`);
-                })
-              }
+                });
+              }}
             >
               Take it off
             </Button>

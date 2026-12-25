@@ -41,7 +41,7 @@ export function useSaves() {
 
 /** `useSaves` for a form or a button, where a second press is a mistake. */
 export function useSubmit() {
-  const { pending, error, save } = useSaves();
+  const { pending, error, save, clearError } = useSaves();
   // Not `pending`, which only changes with the next render. A second press can
   // come before that.
   const isBusy = useRef(false);
@@ -54,7 +54,7 @@ export function useSubmit() {
     return worked;
   }
 
-  return { pending, error, submit };
+  return { pending, error, submit, clearError };
 }
 
 /**

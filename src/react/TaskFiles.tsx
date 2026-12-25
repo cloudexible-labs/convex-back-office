@@ -10,6 +10,8 @@ import type { Uploads } from "./uploads.js";
 
 /** Opens this many by itself, so a page with many files stays short. */
 const STARTS_OPEN = 2;
+/** In bytes. A larger web page or text can hold the task up for seconds. */
+const LARGE = 1024 * 1024;
 
 /** Every file on a task, also the ones in comments, newest first. */
 export function TaskFiles(props: { task: Task; uploads: Uploads }) {
@@ -74,8 +76,10 @@ export function TaskFiles(props: { task: Task; uploads: Uploads }) {
 
 /** Not what is on the page already: to be approved, or in a comment. */
 function startsOpen(file: LibraryFile, task: Task) {
+  const { type, size } = file.version;
   return (
-    file.version.type !== "other" &&
+    type !== "other" &&
+    (type === "image" || size <= LARGE) &&
     file.commentId === null &&
     file.id !== task.awaitingApproval?.id
   );

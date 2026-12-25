@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { formatSize } from "./fileWords.js";
 import { ErrorNote } from "./ui.js";
 import type { Upload, Uploads } from "./uploads.js";
@@ -28,6 +28,7 @@ export function FilePicker(props: {
       <button
         type="button"
         className={props.className ?? "bo-button"}
+        data-file-picker
         onClick={() => input.current?.click()}
       >
         {props.children}
@@ -42,7 +43,7 @@ export function UploadList({ uploads }: { uploads: Uploads }) {
   return (
     <ul className="bo-uploads" aria-label="Files being added">
       {uploads.list.map((upload) => (
-        <li key={upload.key} className="bo-upload">
+        <Row key={upload.key}>
           <span className="bo-upload-name">{upload.file.name}</span>
           <UploadState upload={upload} />
           {upload.state === "failed" && upload.canRetry && (
@@ -62,20 +63,39 @@ export function UploadList({ uploads }: { uploads: Uploads }) {
             type="button"
             className="bo-text-button"
             aria-label={`${upload.state === "sending" ? "Cancel" : "Remove"} ${upload.file.name}`}
-            onClick={(event) => {
-              const row = event.currentTarget.closest("li");
-              const near =
-                row?.nextElementSibling ?? row?.previousElementSibling;
-              const around = near ?? row?.parentElement?.parentElement;
-              focusOn(around?.querySelector("button"));
-              uploads.remove(upload);
-            }}
+            onClick={() => uploads.remove(upload)}
           >
             {upload.state === "sending" ? "Cancel" : "Remove"}
           </button>
-        </li>
+        </Row>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Goes away when its file has arrived, or by a press on its button. Then the
+ * keyboard focus moves to the row next to it, or to the button to add files.
+ */
+function Row({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    // This runs right before it is taken out of the page.
+    return () => {
+      if (!row?.contains(document.activeElement)) return;
+      const near = row.nextElementSibling ?? row.previousElementSibling;
+      const around = row.parentElement?.parentElement;
+      focusOn(
+        near?.querySelector("button") ??
+          around?.querySelector("[data-file-picker]"),
+      );
+    };
+  }, []);
+  return (
+    <li ref={ref} className="bo-upload">
+      {children}
+    </li>
   );
 }
 

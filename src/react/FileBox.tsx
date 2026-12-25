@@ -2,6 +2,7 @@ import { useMutation } from "convex/react";
 import {
   useContext,
   useId,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -24,6 +25,7 @@ import {
 } from "./fileData.js";
 import { FilePreview } from "./FilePreview.js";
 import { TYPE_NAMES } from "./fileWords.js";
+import { useFocusNext } from "./focus.js";
 import { useSubmit } from "./forms.js";
 import { Link } from "./router.js";
 import {
@@ -113,6 +115,8 @@ export function FileVersions(props: {
 }) {
   const { file, onChoose } = props;
   const { versions, isLoading } = useVersions(file);
+  const container = useRef<HTMLDivElement>(null);
+  const focusNext = useFocusNext(container);
   const latest = file.version;
   // With `chosen` 1, this waits until it knows what version 1 was.
   if (props.chosen !== null && isLoading) return <Loading />;
@@ -122,7 +126,7 @@ export function FileVersions(props: {
     onChoose(number === latest.number ? null : number);
 
   return (
-    <div className="bo-file-body">
+    <div ref={container} className="bo-file-body">
       <div className="bo-file-about">
         {versions.length > 1 && (
           <div className="bo-version-select">
@@ -156,7 +160,10 @@ export function FileVersions(props: {
             <button
               type="button"
               className="bo-text-button"
-              onClick={() => choose(approvedVersion)}
+              onClick={() => {
+                focusNext(".bo-version-select select", "button");
+                choose(approvedVersion);
+              }}
             >
               Show version {approvedVersion}
             </button>
@@ -168,7 +175,9 @@ export function FileVersions(props: {
           There is a newer one, version {latest.number}.
         </p>
       )}
-      <Preview key={version.id} name={file.name} version={version}>
+      {/* Not keyed by the version, as a new one can come while someone is
+          writing in a dialog in here, or adding a version themselves. */}
+      <Preview name={file.name} version={version}>
         <AskForApproval file={file} version={version} />
         <AddVersion file={file} onAdded={() => onChoose(null)} />
         {props.children}
@@ -206,25 +215,36 @@ function Approved({ version }: { version: FileVersion }) {
 function AskForApproval(props: { file: LibraryFile; version: FileVersion }) {
   const { file, version } = props;
   const { task } = useContext(FileTaskContext);
-  const [isAsking, setIsAsking] = useState(false);
-  if (!task || task.id !== file.task?.id) return null;
-  if (task.status === "done" || task.awaitingApproval) return null;
-  if (version.id !== file.version.id || version.approval) return null;
+  // Stays open whatever changes meanwhile, as they may be writing in it.
+  const [asking, setAsking] = useState<{
+    task: Task;
+    version: FileVersion;
+  } | null>(null);
+  const canAsk =
+    task !== null &&
+    task.id === file.task?.id &&
+    task.status !== "done" &&
+    !task.awaitingApproval &&
+    version.id === file.version.id &&
+    !version.approval;
   return (
     <>
-      <button
-        type="button"
-        className="bo-button"
-        onClick={() => setIsAsking(true)}
-      >
-        Ask for approval
-      </button>
-      {isAsking && (
+      {canAsk && (
+        <button
+          type="button"
+          className="bo-button"
+          onClick={() => setAsking({ task, version })}
+        >
+          Ask for approval
+        </button>
+      )}
+      {asking && (
         <AskDialog
-          task={task}
+          {...asking}
           name={file.name}
-          version={version}
-          onClose={() => setIsAsking(false)}
+          latest={file.version}
+          onChooseLatest={() => setAsking({ ...asking, version: file.version })}
+          onClose={() => setAsking(null)}
         />
       )}
     </>
@@ -234,21 +254,25 @@ function AskForApproval(props: { file: LibraryFile; version: FileVersion }) {
 function AskDialog(props: {
   task: Task;
   name: string;
+  /** The one they looked at. */
   version: FileVersion;
+  latest: FileVersion;
+  onChooseLatest: () => void;
   onClose: () => void;
 }) {
-  const { task, name } = props;
+  const { task, name, version, latest } = props;
   const { api, announce } = useStaff();
   const { onAsk } = useContext(FileTaskContext);
   const request = useMutation(api.requestApproval);
   const { pending, error, submit } = useSubmit();
-  // The one they looked at, whatever is added meanwhile.
-  const [version] = useState(props.version);
+  const isLatest = version.id === latest.id;
   const [nextStep, setNextStep] = useState("");
   const id = useId();
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    // Also reached with Enter.
+    if (!isLatest) return;
     onAsk();
     void submit(async () => {
       await request({ taskId: task.id, versionId: version.id, nextStep });
@@ -284,12 +308,31 @@ function AskDialog(props: {
             ? `Approving moves it to ${STATUS_NAMES.in_progress}, for this next step.`
             : `Approving moves it to ${STATUS_NAMES.done}, as there is no next step.`}
         </p>
+        {!isLatest && (
+          <div className="bo-warning bo-actions" role="status">
+            <p>
+              There is a newer one now, version {latest.number}. Only that one
+              can be approved.
+            </p>
+            <Button
+              className="bo-text-button"
+              inactive={pending}
+              onClick={(event) => {
+                // This button goes away.
+                event.currentTarget.form?.querySelector("input")?.focus();
+                props.onChooseLatest();
+              }}
+            >
+              Ask about version {latest.number}
+            </Button>
+          </div>
+        )}
         <ErrorNote>{error}</ErrorNote>
         <div className="bo-actions">
           <Button
             type="submit"
             className="bo-button bo-button-primary"
-            inactive={pending}
+            inactive={pending || !isLatest}
           >
             {pending ? "Asking…" : "Ask for approval"}
           </Button>

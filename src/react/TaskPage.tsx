@@ -1,8 +1,8 @@
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { toInstant, toLocal } from "../recurrence.js";
-import type { Task } from "../shared.js";
-import { ApprovalBox } from "./ApprovalBox.js";
+import { LIMITS, type Task } from "../shared.js";
+import { Approval } from "./ApprovalBox.js";
 import { STATUS_NAMES, changeLabels } from "./columns.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { useDraft } from "./drafts.js";
@@ -114,7 +114,11 @@ function LoadedTask({ task }: { task: Task }) {
     () => ({ task, onAsk: () => focusNext(".bo-approval h2", "h1") }),
     [task, focusNext],
   );
-  const waiting = task.awaitingApproval;
+  const history = usePaginatedQuery(
+    api.listTimeline,
+    { taskId: task.id },
+    { initialNumItems: LIMITS.page },
+  );
   useDocumentTitle(`#${task.number} ${task.title}`);
   // The buttons to archive and to restore both go away once pressed.
   const focusTitle = () => focusNext("h1");
@@ -130,20 +134,17 @@ function LoadedTask({ task }: { task: Task }) {
         <ArchivedNote task={task} onRestore={focusTitle} />
       )}
       <div className="bo-task-body">
-        {waiting && (
-          <ApprovalBox
-            key={waiting.version.approval?.id}
-            task={task}
-            file={waiting}
-            onAnswer={() => focusNext(`[data-file="${waiting.id}"] button`)}
-          />
-        )}
+        <Approval
+          task={task}
+          entries={history.results}
+          onDone={(next) => focusNext(next, "h1")}
+        />
         <Details task={task} onArchive={focusTitle} />
         <FileTaskContext.Provider value={surroundings}>
           <div className="bo-task-main">
             <Description task={task} />
             <TaskFiles task={task} uploads={uploads} />
-            <Timeline taskId={task.id} />
+            <Timeline taskId={task.id} history={history} />
           </div>
         </FileTaskContext.Provider>
       </div>

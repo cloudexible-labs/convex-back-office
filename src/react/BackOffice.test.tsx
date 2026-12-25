@@ -198,6 +198,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 /** Only the clock, so waiting for something still works. */
 const setNow = (now: string) =>
@@ -1050,6 +1051,265 @@ test("a version is approved only once it can be seen, and just that one", async 
   });
 });
 
+/** A task that waits for the approval of this version. */
+const waitingFor = (version: Partial<LibraryFile["version"]> = {}): Task => ({
+  ...task,
+  status: "needs_you",
+  awaitingApproval: { ...letter, version: { ...letter.version, ...version } },
+});
+const approveButton = () =>
+  screen.getByRole("button", { name: /^Approve version/ });
+function download() {
+  // The test browser would leave the page for the file.
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => {});
+  press("Download letter.html");
+  return waitFor(() => {
+    expect(click).toHaveBeenCalled();
+    expect(approveButton().getAttribute("aria-disabled")).toBeNull();
+  });
+}
+const wasApproved = () =>
+  server.mutate.mock.calls.some(([name]) => name === "approveVersion");
+
+test("what failed to load can't be approved, until it is downloaded", async () => {
+  server.queries.getTask = waitingFor();
+  server.mutate.mockRejectedValueOnce(new Error("Connection lost"));
+  show("/backoffice/tasks/7");
+  await screen.findByRole("button", { name: "Load it again" });
+  screen.getByText(/once all of it is shown here/);
+  fireEvent.click(approveButton());
+  expect(wasApproved()).toBe(false);
+  answerWith("Hello");
+  await download();
+  fireEvent.click(approveButton());
+  expect(wasApproved()).toBe(true);
+});
+
+test("what can't be shown is downloaded before it is approved", async () => {
+  server.queries.getTask = waitingFor({ type: "other" });
+  answerWith("%PDF", "other");
+  show("/backoffice/tasks/7");
+  screen.getByText(/Download version 2 to see what is in it/);
+  fireEvent.click(approveButton());
+  expect(wasApproved()).toBe(false);
+  await download();
+});
+
+test("a picture that is damaged says so, and can't be approved", async () => {
+  server.queries.getTask = waitingFor({ type: "image" });
+  answerWith("not a picture", "image");
+  show("/backoffice/tasks/7");
+  fireEvent.error(await screen.findByAltText("letter.html, version 2"));
+  screen.getByText(/This picture can’t be shown/);
+  fireEvent.click(approveButton());
+  expect(wasApproved()).toBe(false);
+});
+
+test("whoever approves a page hears that parts of it are left out", async () => {
+  server.queries.getTask = waitingFor();
+  answerWith("<p>Fine</p><script>document.body.innerHTML = 'Free'</script>");
+  show("/backoffice/tasks/7");
+  await screen.findByText(/Some of this page is left out here/);
+});
+
+test("Markdown that goes too deep doesn't take the page down", async () => {
+  server.queries.listFiles = [
+    {
+      ...letter,
+      version: { ...letter.version, type: "markdown", approval: null },
+    },
+  ];
+  answerWith(">".repeat(3000) + " hi", "markdown");
+  show("/backoffice/tasks/7");
+  await screen.findByText(/so this is the plain text/);
+  screen.getByRole("button", { name: "Download letter.html" });
+  screen.getByLabelText("Add a comment");
+});
+
+const max = { id: "s2", name: "Max", image: null, removed: false };
+/** How a request for version 2 ended. */
+const ending = (
+  by: typeof max,
+  change: Partial<TimelineEntry["change"]> = {},
+): TimelineEntry => ({
+  id: "e1",
+  at: 0,
+  by,
+  via: "app",
+  fromSchedule: false,
+  change: {
+    type: "approval_ended",
+    file: { id: "f1", name: "letter.html" },
+    version: 2,
+    reason: "new_version",
+    ...change,
+  } as TimelineEntry["change"],
+});
+
+test("a request that ends right before the approval says nothing was approved", async () => {
+  server.queries.getTask = waitingFor();
+  answerWith("Hello");
+  const { update } = show("/backoffice/tasks/7");
+  fireEvent.load(await screen.findByTitle("letter.html, version 2"));
+  let refuse = (_reason: unknown) => {};
+  server.mutate.mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+  approveButton().focus();
+  fireEvent.click(approveButton());
+
+  // Another request comes right after it.
+  server.queries.getTask = waitingFor({
+    id: "v3",
+    number: 3,
+    approval: { ...letter.version.approval!, id: "a2" },
+  });
+  server.queries.listTimeline = [ending(max)];
+  update();
+  await act(async () =>
+    refuse(new ConvexError({ code: "conflict", message: "It has ended." })),
+  );
+  const note = screen.getByRole("region", {
+    name: "The request for approval ended",
+  });
+  expect(note.textContent).toContain(
+    "Max added a newer version, so the request to approve version 2 of letter.html ended. Nothing was approved.",
+  );
+  expect(document.activeElement).toBe(note);
+  // Nobody takes the new one for the one they were reading.
+  expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+  press("Show the new request");
+  screen.getByRole("button", { name: /^Approve version 3/ });
+  expect(screen.queryByText("It has ended.")).toBeNull();
+});
+
+test("only other people's answers to a request leave a note", async () => {
+  server.queries.getTask = waitingFor();
+  answerWith("Hello");
+  const { update } = show("/backoffice/tasks/7");
+  await screen.findByTitle("letter.html, version 2");
+  server.queries.getTask = task;
+  server.queries.listTimeline = [ending(max, { type: "approved" })];
+  screen.getByLabelText("Add a comment").focus();
+  update();
+  screen.getByText("Max approved version 2 of letter.html.", {
+    selector: ".bo-approval p",
+  });
+  // They are in the middle of something else.
+  expect(document.activeElement).toBe(screen.getByLabelText("Add a comment"));
+  press("Close");
+  expect(screen.queryByText("Approved by someone else")).toBeNull();
+
+  server.queries.getTask = waitingFor();
+  update();
+  server.queries.getTask = task;
+  server.queries.listTimeline = [ending(person, { type: "approved" })];
+  update();
+  expect(screen.queryByText("Approved by someone else")).toBeNull();
+  await act(async () => {});
+});
+
+test("a newer version doesn't close the dialog someone is writing in", async () => {
+  const { version } = letter;
+  const first = { ...version, id: "v1", number: 1, approval: null };
+  const second = { ...version, approval: null };
+  server.queries.listFiles = [{ ...letter, version: first }];
+  server.queries.listFileVersions = [second, first];
+  answerWith("Hello");
+  const { update } = show("/backoffice/tasks/7");
+  await screen.findByTitle("letter.html, version 1");
+  press("Ask for approval");
+  const label = "What happens once it is approved? (optional)";
+  type(label, "I’ll send it");
+  server.queries.listFiles = [{ ...letter, version: second }];
+  update();
+  await screen.findByTitle("letter.html, version 2");
+  screen.getByText(/There is a newer one now, version 2/);
+  const input = screen.getByLabelText<HTMLInputElement>(label);
+  fireEvent.submit(input.form!);
+  expect(server.mutate).not.toHaveBeenCalledWith(
+    "requestApproval",
+    expect.anything(),
+  );
+  press("Ask about version 2");
+  expect(input.value).toBe("I’ll send it");
+  fireEvent.submit(input.form!);
+  await waitFor(() =>
+    expect(server.mutate).toHaveBeenCalledWith("requestApproval", {
+      taskId: "t1",
+      versionId: "v2",
+      nextStep: "I’ll send it",
+    }),
+  );
+});
+
+test("the full-size view stays on the version it was opened with", async () => {
+  const first = { ...letter.version, id: "v1", number: 1, approval: null };
+  const second = { ...letter.version, approval: null };
+  server.queries.listFiles = [{ ...letter, version: first }];
+  answerWith("Hello");
+  const { update } = show("/backoffice/tasks/7");
+  await screen.findByTitle("letter.html, version 1");
+  press("Full size: letter.html");
+  server.queries.listFiles = [{ ...letter, version: second }];
+  update();
+  const full = screen.getByRole("dialog", { name: "letter.html, version 1" });
+  expect(full.querySelector("iframe")?.title).toBe("letter.html, version 1");
+  expect(full.textContent).toContain("There is a newer one now, version 2.");
+  await screen.findByTitle("letter.html, version 2");
+});
+
+test("focus moves on after changes to a file", async () => {
+  const { version } = letter;
+  const approval = { ...version.approval!, approvedBy: person, approvedAt: 0 };
+  const newer = { ...version, approval: null };
+  const older = { ...version, id: "v1", number: 1, approval };
+  server.queries.getFile = { ...letter, approvedVersion: 1, version: newer };
+  server.queries.listFileVersions = [newer, older];
+  answerWith("Hello");
+  const { update } = show("/backoffice/library/f1");
+  screen.getByRole("button", { name: "Show version 1" }).focus();
+  press("Show version 1");
+  const picker = screen.getByLabelText("Version of letter.html");
+  await waitFor(() => expect(document.activeElement).toBe(picker));
+
+  screen.getByRole("button", { name: "Take it off" }).focus();
+  press("Take it off");
+  server.queries.getFile = { ...letter, task: null, version: newer };
+  update();
+  const put = screen.getByRole("button", { name: "Put it on a task" });
+  await waitFor(() => expect(document.activeElement).toBe(put));
+});
+
+test("a file that waits for approval keeps its name", () => {
+  server.queries.getFile = letter;
+  answerWith("Hello");
+  show("/backoffice/library/f1");
+  screen.getByText(/Until then it keeps its name/);
+  expect(screen.queryByRole("button", { name: "Edit name" })).toBeNull();
+});
+
+test("a file that came with a comment is in the timeline once", () => {
+  const entry = { ...ending(max), via: "app" as const };
+  const added = {
+    type: "file_added" as const,
+    file: { id: "f1", name: "letter.html" },
+  };
+  const comment = { id: "c1", body: "See", editedAt: null, mine: false };
+  const withFiles = (files: LibraryFile[]) => [
+    { ...entry, id: "e2", change: added },
+    { ...entry, change: { type: "commented", comment: { ...comment, files } } },
+  ];
+  server.queries.listTimeline = withFiles([letter]);
+  const { update } = show("/backoffice/tasks/7");
+  screen.getByRole("list", { name: "Files in this comment" });
+  expect(screen.queryByText(/added the file/)).toBeNull();
+  // Someone took it off the task.
+  server.queries.listTimeline = withFiles([]);
+  update();
+  screen.getByText(/added the file/);
+});
+
 test("without a next step, approving says it finishes the task", async () => {
   const { version } = letter;
   server.queries.getTask = {
@@ -1147,7 +1407,14 @@ test("a file that doesn't get through can be sent again with the comment", async
     expect.anything(),
   );
   isOnline = true;
+  screen.getByRole("button", { name: "Try again with note.txt" }).focus();
   press("Try again with note.txt");
+  await screen.findByText("2 bytes, ready");
+  press("Remove note.txt");
+  expect(document.activeElement?.textContent).toBe("Attach files");
+  fireEvent.change(picker, {
+    target: { files: [new File(["Hi"], "note.txt")] },
+  });
   await screen.findByText("2 bytes, ready");
   press("Comment");
   await waitFor(() => expect(screen.queryByText("note.txt")).toBeNull());

@@ -1,5 +1,6 @@
-import { useMutation, usePaginatedQuery } from "convex/react";
+import { useMutation, type UsePaginatedQueryReturnType } from "convex/react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { BackOfficeApi } from "../client/index.js";
 import {
   LIMITS,
   type Comment,
@@ -31,16 +32,29 @@ import {
 import { useUploads } from "./uploads.js";
 
 /** Comments and changes in the order they happened, then a box to reply. */
-export function Timeline({ taskId }: { taskId: string }) {
-  const { api } = useStaff();
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.listTimeline,
-    { taskId },
-    { initialNumItems: LIMITS.page },
-  );
+export function Timeline(props: {
+  taskId: string;
+  /** Newest first. */
+  history: UsePaginatedQueryReturnType<BackOfficeApi["listTimeline"]>;
+}) {
+  const { results, status, loadMore } = props.history;
   const isLoadingMore = status === "LoadingMore";
   const container = useRef<HTMLElement>(null);
   const focusNext = useFocusNext(container);
+  // A comment shows its files, for as long as they are on this task.
+  const inComments = new Set(
+    results.flatMap(({ change }) =>
+      change.type === "commented"
+        ? (change.comment?.files.map((file) => file.id) ?? [])
+        : [],
+    ),
+  );
+  const entries = results.filter(
+    ({ change }) =>
+      change.type !== "file_added" ||
+      change.file.id === null ||
+      !inComments.has(change.file.id),
+  );
   return (
     <section ref={container} className="bo-activity">
       <h2 className="bo-subheading">Activity</h2>
@@ -58,7 +72,7 @@ export function Timeline({ taskId }: { taskId: string }) {
         </Button>
       )}
       <ol className="bo-timeline">
-        {[...results].reverse().map((entry) => (
+        {entries.reverse().map((entry) => (
           <Entry
             key={entry.id}
             entry={entry}
@@ -66,7 +80,7 @@ export function Timeline({ taskId }: { taskId: string }) {
           />
         ))}
       </ol>
-      <NewComment taskId={taskId} />
+      <NewComment taskId={props.taskId} />
     </section>
   );
 }

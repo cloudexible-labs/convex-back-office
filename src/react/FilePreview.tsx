@@ -4,10 +4,11 @@ import type { FileContent, FileVersion } from "../shared.js";
 import { useStaff } from "./context.js";
 import type { Content } from "./fileData.js";
 import { formatSize } from "./fileWords.js";
+import { useFocusNext } from "./focus.js";
 import { useSubmit } from "./forms.js";
 import { Markdown } from "./Markdown.js";
 import { SANDBOX, toSafePage } from "./sandbox.js";
-import { Button, Dialog, ErrorNote, Loading } from "./ui.js";
+import { Button, Dialog, ErrorBoundary, ErrorNote, Loading } from "./ui.js";
 
 /** More than this in one go makes a page slow. */
 const SHOWN_CHARACTERS = 200_000;
@@ -17,56 +18,99 @@ export function FilePreview(props: {
   name: string;
   version: FileVersion;
   content: Content;
+  /**
+   * Called once the person could see all of this version, here or by
+   * downloading it.
+   */
+  onSeen?: () => void;
   /** More buttons. */
   children?: ReactNode;
 }) {
-  const { name, version, content } = props;
-  const [showPictures, setShowPictures] = useState(false);
-  const [isFull, setIsFull] = useState(false);
-  const title = `${name}, version ${version.number}`;
-  const view = (full: boolean) => (
-    <Shown
-      title={title}
-      content={content}
-      isFull={full}
-      showPictures={showPictures}
-      onShowPictures={() => setShowPictures(true)}
-    />
+  const { name, version, content, onSeen } = props;
+  // The version whose pictures may load. The next one has others.
+  const [picturesOf, setPicturesOf] = useState<string | null>(null);
+  // Stays on the version it was opened with.
+  const [full, setFull] = useState<{
+    version: FileVersion;
+    content: Content;
+  } | null>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const focusNext = useFocusNext(container);
+  const view = (shown: FileVersion, of: Content, isFull: boolean) => (
+    <ErrorBoundary
+      key={shown.id}
+      fallback={<p className="bo-warning">{CANT_SHOW}</p>}
+    >
+      <Shown
+        title={titleOf(name, shown)}
+        content={of}
+        isFull={isFull}
+        showPictures={picturesOf === shown.id}
+        onShowPictures={() => setPicturesOf(shown.id)}
+        onSeen={isFull ? undefined : onSeen}
+      />
+    </ErrorBoundary>
   );
   return (
-    <div className="bo-preview-box">
-      {view(false)}
+    <div ref={container} className="bo-preview-box">
+      {view(version, content, false)}
       <div className="bo-actions">
-        {content.file && (
-          <button
-            type="button"
+        {content.canShow && (
+          <Button
             className="bo-button"
             aria-label={`Full size: ${name}`}
-            onClick={() => setIsFull(true)}
+            inactive={!content.file}
+            onClick={() => setFull({ version, content })}
           >
             Full size
-          </button>
+          </Button>
         )}
-        <DownloadButton name={name} version={version} loaded={content.file} />
+        <DownloadButton
+          name={name}
+          version={version}
+          loaded={content.file}
+          onSaved={onSeen}
+        />
         {props.children}
       </div>
-      {isFull && (
-        <Dialog title={title} isFull onClose={() => setIsFull(false)}>
-          {view(true)}
+      {full && (
+        <Dialog
+          title={titleOf(name, full.version)}
+          isFull
+          onClose={() => {
+            // For when the next version can't be shown, and has no such button.
+            focusNext(".bo-actions button");
+            setFull(null);
+          }}
+        >
+          {full.version.id !== version.id && (
+            <p className="bo-hint" role="status">
+              There is a newer one now, version {version.number}.
+            </p>
+          )}
+          {view(full.version, full.content, true)}
         </Dialog>
       )}
     </div>
   );
 }
 
-function Shown(props: {
+const titleOf = (name: string, version: FileVersion) =>
+  `${name}, version ${version.number}`;
+
+const CANT_SHOW =
+  "This file can’t be shown here. Download it to see what is in it.";
+
+type ViewProps = {
   title: string;
-  content: Content;
   isFull: boolean;
   showPictures: boolean;
   onShowPictures: () => void;
-}) {
-  const { title, content, isFull } = props;
+  onSeen?: () => void;
+};
+
+function Shown(props: ViewProps & { content: Content }) {
+  const { title, content, isFull, onSeen } = props;
   const { file } = content;
   if (!content.canShow) {
     return (
@@ -88,28 +132,19 @@ function Shown(props: {
   if (!file) return <Loading />;
   const className = isFull ? "bo-file-view bo-file-view-full" : "bo-file-view";
   if (file.type === "html") return <HtmlPage {...props} file={file} />;
-  if (file.type === "image") {
-    return (
-      // Focusable, so the arrow keys can scroll it.
-      <div className={className} tabIndex={0} role="group" aria-label={title}>
-        <Picture file={file} title={title} />
-      </div>
-    );
-  }
   return (
+    // Focusable, so the arrow keys can scroll it.
     <div className={className} tabIndex={0} role="group" aria-label={title}>
-      <TextFile file={file} />
+      {file.type === "image" ? (
+        <Picture file={file} title={title} onSeen={onSeen} />
+      ) : (
+        <TextFile file={file} onSeen={onSeen} />
+      )}
     </div>
   );
 }
 
-function HtmlPage(props: {
-  title: string;
-  file: FileContent;
-  isFull: boolean;
-  showPictures: boolean;
-  onShowPictures: () => void;
-}) {
+function HtmlPage(props: ViewProps & { file: FileContent }) {
   const { file, isFull, showPictures } = props;
   const page = useMemo(() => {
     try {
@@ -121,13 +156,19 @@ function HtmlPage(props: {
   if (!page) {
     return (
       <p className="bo-warning">
-        The HTML in this file is too broken to show it safely. Download it to
-        see what is in it.
+        The HTML in this file is too broken or too deeply nested to show it
+        safely. Download it to see what is in it.
       </p>
     );
   }
   return (
     <div className="bo-page-frame" data-full={isFull || undefined}>
+      {page.isPartial && (
+        <p className="bo-warning">
+          Some of this page is left out here, such as scripts, videos, embedded
+          pages or styles from other sites. Download it to see all of it.
+        </p>
+      )}
       {page.hasPictures && !showPictures && (
         <div className="bo-banner">
           <p>
@@ -152,31 +193,58 @@ function HtmlPage(props: {
         sandbox={SANDBOX}
         referrerPolicy="no-referrer"
         srcDoc={page.html}
+        onLoad={props.onSeen}
       />
     </div>
   );
 }
 
-function Picture({ file, title }: { file: FileContent; title: string }) {
+function Picture(props: {
+  file: FileContent;
+  title: string;
+  onSeen?: () => void;
+}) {
+  const { file } = props;
   const image = useRef<HTMLImageElement>(null);
+  const [isBroken, setIsBroken] = useState(false);
   useEffect(() => {
+    if (isBroken) return;
     // The server only says it is a picture when the bytes are one.
     const url = URL.createObjectURL(toBlob(file));
     image.current!.src = url;
     return () => URL.revokeObjectURL(url);
-  }, [file]);
-  // Dragging it would look like adding a file.
+  }, [file, isBroken]);
+  if (isBroken) {
+    return (
+      <p>
+        This picture can’t be shown, so it may be damaged. Download it to check.
+      </p>
+    );
+  }
   return (
-    <img ref={image} className="bo-picture" alt={title} draggable={false} />
+    <img
+      ref={image}
+      className="bo-picture"
+      alt={props.title}
+      // Dragging it would look like adding a file.
+      draggable={false}
+      onLoad={props.onSeen}
+      onError={() => setIsBroken(true)}
+    />
   );
 }
 
-function TextFile({ file }: { file: FileContent }) {
+function TextFile(props: { file: FileContent; onSeen?: () => void }) {
+  const { file, onSeen } = props;
   const text = useMemo(() => textOf(file), [file]);
   const shown = text.slice(0, SHOWN_CHARACTERS);
+  const isWhole = shown.length === text.length;
+  useEffect(() => {
+    if (isWhole) onSeen?.();
+  }, [isWhole, onSeen]);
   return (
     <>
-      {shown.length < text.length && (
+      {!isWhole && (
         <p className="bo-warning">
           This is only the first part. Download the file to see all of it.
         </p>
@@ -195,6 +263,7 @@ function DownloadButton(props: {
   version: FileVersion;
   /** When it is on screen already. */
   loaded: FileContent | null;
+  onSaved?: () => void;
 }) {
   const { version } = props;
   const { api } = useStaff();
@@ -207,9 +276,10 @@ function DownloadButton(props: {
         aria-label={`Download ${props.name}`}
         inactive={pending}
         onClick={() =>
-          void submit(async () =>
-            save(props.loaded ?? (await read({ versionId: version.id }))),
-          )
+          void submit(async () => {
+            save(props.loaded ?? (await read({ versionId: version.id })));
+            props.onSaved?.();
+          })
         }
       >
         {pending ? "Downloading…" : `Download, ${formatSize(version.size)}`}
@@ -233,4 +303,7 @@ function save(file: FileContent) {
 const toBlob = (file: FileContent) =>
   new Blob([file.content], { type: file.contentType });
 
-const textOf = (file: FileContent) => new TextDecoder().decode(file.content);
+function textOf({ content, contentType }: FileContent) {
+  const charset = contentType.split("charset=")[1];
+  return new TextDecoder(charset).decode(content);
+}
