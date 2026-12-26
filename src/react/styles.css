@@ -37,15 +37,16 @@
   --bo-accent: var(--back-office-accent, light-dark(#1d5fbf, #86b4ff));
   --bo-on-accent: var(--back-office-on-accent, light-dark(#ffffff, #0c1a30));
   --bo-radius: var(--back-office-radius, 6px);
-  /* The edge of a field has to stand out more than a line between things. */
-  --bo-field-border: light-dark(#858e98, #6e7782);
+  /* The edge of a field has to stand out more than a line between things: three
+     to one, on cards and next to them. */
+  --bo-field-border: color-mix(in oklab, var(--bo-text) 52%, var(--bo-surface));
   --bo-danger: light-dark(#b3261e, #ff9d94);
   --bo-needs-you: light-dark(#b45309, #f2b25c);
   --bo-done: light-dark(#2b7a35, #7ac888);
   /* Between the background and the cards, whatever an app makes those. */
   --bo-column: color-mix(in srgb, var(--bo-text) 5%, var(--bo-background));
-  --bo-hover: light-dark(#eceef1, #2d3238);
-  --bo-code: light-dark(#eef0f2, #30353c);
+  /* Over whatever is below. For hovering, notes, code and what is selected. */
+  --bo-tint: color-mix(in srgb, var(--bo-text) 7%, transparent);
 
   /* As wide as there is room for, also where the page around it shrinks things
      to fit, such as a centered column: this says 100vw is welcome and nothing is
@@ -195,7 +196,7 @@
 .back-office .bo-warning {
   padding: 8px 10px;
   border-inline-start: 3px solid var(--bo-needs-you);
-  background: var(--bo-hover);
+  background: var(--bo-tint);
 }
 
 .back-office .bo-button {
@@ -219,7 +220,8 @@
   white-space: nowrap;
 }
 .back-office .bo-button:hover {
-  background: var(--bo-hover);
+  /* Not the tint alone, which could look like the button does without it. */
+  background: color-mix(in srgb, var(--bo-text) 7%, var(--bo-surface));
 }
 .back-office .bo-button-primary {
   border-color: var(--bo-accent);
@@ -260,7 +262,7 @@
 }
 .back-office .bo-text-button:hover,
 .back-office .bo-text-button[aria-pressed="true"] {
-  background: var(--bo-hover);
+  background: var(--bo-tint);
   color: var(--bo-text);
 }
 .back-office .bo-actions {
@@ -422,7 +424,7 @@
   font: 400 15px/1 var(--bo-font);
 }
 .back-office .bo-label-remove:hover {
-  background: var(--bo-hover);
+  background: var(--bo-tint);
   color: var(--bo-text);
 }
 .back-office .bo-labels-field {
@@ -438,7 +440,7 @@
   height: 20px;
   max-width: none;
   border-radius: 50%;
-  background: light-dark(#dfe3e7, #3b4148);
+  background: color-mix(in srgb, var(--bo-text) 14%, transparent);
   color: var(--bo-text);
   font-size: 9px;
   font-weight: 600;
@@ -469,11 +471,19 @@
   border-bottom: 1px solid var(--bo-border);
   background: var(--bo-surface);
 }
+/* The app chooses this name. The pages to go to have more use for the room. */
 .back-office .bo-brand {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
   color: var(--bo-text);
   font-weight: 600;
   text-decoration: none;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.back-office .bo-header > :not(.bo-brand) {
+  flex-shrink: 0;
 }
 .back-office :is(.bo-nav, .bo-nav-more) {
   display: flex;
@@ -490,11 +500,11 @@
   text-decoration: none;
 }
 .back-office .bo-nav-link:hover {
-  background: var(--bo-hover);
+  background: var(--bo-tint);
   color: var(--bo-text);
 }
 .back-office .bo-nav-link[aria-current] {
-  background: var(--bo-hover);
+  background: var(--bo-tint);
   color: var(--bo-text);
 }
 .back-office .bo-page,
@@ -516,6 +526,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
+}
+.back-office .bo-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  overflow-wrap: anywhere;
 }
 .back-office .bo-section {
   display: grid;
@@ -639,7 +656,7 @@
   text-align: start;
 }
 .back-office .bo-later:hover {
-  background: var(--bo-hover);
+  background: var(--bo-tint);
   color: var(--bo-text);
 }
 .back-office .bo-later[data-drop] {
@@ -797,7 +814,7 @@
   padding: 8px 12px;
   border: 1px solid var(--bo-border);
   border-radius: var(--bo-radius);
-  background: var(--bo-hover);
+  background: var(--bo-tint);
 }
 .back-office .bo-box {
   min-width: 0;
@@ -982,7 +999,7 @@
 .back-office .bo-approved {
   padding: 8px 10px;
   border-inline-start: 3px solid var(--bo-done);
-  background: var(--bo-hover);
+  background: var(--bo-tint);
 }
 .back-office .bo-file-view {
   max-height: 420px;
@@ -1103,7 +1120,7 @@
   text-align: start;
 }
 .back-office .bo-choice:hover {
-  background: var(--bo-hover);
+  background: var(--bo-tint);
 }
 .back-office .bo-choices li + li {
   border-top: 1px solid var(--bo-border);
@@ -1243,13 +1260,13 @@
 .back-office .bo-client-steps .bo-copy {
   margin-top: 6px;
 }
-.back-office .bo-new-key,
+.back-office .bo-with-copy,
 .back-office .bo-code-check {
   display: grid;
   gap: 10px;
   justify-items: start;
 }
-.back-office .bo-new-key .bo-copy {
+.back-office .bo-with-copy .bo-copy {
   width: 100%;
 }
 .back-office .bo-connect {
@@ -1348,7 +1365,7 @@
 .back-office .bo-rule-preview {
   padding: 8px 10px;
   border-radius: var(--bo-radius);
-  background: var(--bo-hover);
+  background: var(--bo-tint);
 }
 .back-office .bo-rule-preview time {
   white-space: nowrap;
@@ -1551,7 +1568,7 @@
   text-decoration: none;
 }
 .back-office .bo-day-item:hover {
-  background: var(--bo-hover);
+  background: var(--bo-tint);
 }
 .back-office .bo-day-item[data-look="overdue"] {
   border-inline-start-color: var(--bo-danger);
@@ -1713,7 +1730,7 @@
 .back-office .bo-markdown code {
   padding: 1px 4px;
   border-radius: 4px;
-  background: var(--bo-code);
+  background: var(--bo-tint);
   color: inherit;
   font:
     0.9em/1.5 ui-monospace,
@@ -1727,7 +1744,7 @@
   padding: 10px 12px;
   overflow-x: auto;
   border-radius: var(--bo-radius);
-  background: var(--bo-code);
+  background: var(--bo-tint);
   color: inherit;
 }
 .back-office .bo-markdown pre code {
@@ -1765,7 +1782,7 @@
   text-align: start;
 }
 .back-office .bo-markdown th {
-  background: var(--bo-hover);
+  background: var(--bo-tint);
   font-weight: 600;
 }
 .back-office .bo-markdown .sr-only {
@@ -1914,7 +1931,8 @@
     gap: 6px 8px;
   }
   .back-office .bo-brand {
-    flex: 1;
+    flex: 1 1 0;
+    max-width: none;
   }
   .back-office .bo-nav {
     order: 1;
