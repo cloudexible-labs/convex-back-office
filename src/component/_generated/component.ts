@@ -2008,6 +2008,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             };
           }>;
           status: "open" | "in_progress" | "needs_you" | "done";
+          template: { id: string | null; title: string } | null;
           title: string;
         } | null,
         Name

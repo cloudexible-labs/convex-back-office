@@ -94,12 +94,14 @@ export async function addNextTask(
 ) {
   const next = await nextAfterNow(ctx, schedule);
   if (!next) return false;
-  const { id: taskId } = await insertTask(ctx, by, {
+  const template = await templateOf(ctx, schedule);
+  const task = {
     ...(await contentFor(ctx, schedule)),
-    status: "open",
+    status: "open" as const,
     startAt: next.at,
     occurrence: { scheduleId: schedule._id, date: next.date },
-  });
+  };
+  const { id: taskId } = await insertTask(ctx, by, task, template ?? undefined);
   await ctx.db.patch("schedules", schedule._id, { taskId });
   return true;
 }

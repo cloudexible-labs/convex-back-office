@@ -245,6 +245,7 @@ describe("a task made from a template", () => {
       description: "Start from `email.html`",
       labels: ["marketing"],
       scheduleId: null,
+      template: { id: templateId, title: "Send the newsletter" },
     });
     expect(starts(before)).toEqual(["email.html 1"]);
     expect(await changes(t, id)).toEqual([
@@ -270,10 +271,9 @@ describe("a task made from a template", () => {
     await t.mutation(api.files.move, { ...max, fileId, taskId: next.id });
     await t.mutation(api.templates.remove, { ...max, templateId });
     expect(await t.query(api.templates.get, { ...me, templateId })).toBeNull();
-    expect(await readTask(t, number)).toEqual(before);
-    expect(await changes(t, id)).toMatchObject([
-      { type: "created", template: { id: null, title: "Send the newsletter" } },
-    ]);
+    const template = { id: null, title: "Send the newsletter" };
+    expect(await readTask(t, number)).toEqual({ ...before, template });
+    expect(await changes(t, id)).toMatchObject([{ type: "created", template }]);
   });
 
   test("can have words of its own", async () => {
@@ -441,7 +441,10 @@ describe("a repeating task made from a template", () => {
       template: null,
       status: "active",
     });
-    expect(await readTask(t, 1)).toEqual(task);
+    expect(await readTask(t, 1)).toEqual({
+      ...task,
+      template: { id: null, title: "Send the newsletter" },
+    });
     await t.mutation(api.tasks.move, {
       ...max,
       taskId: task.id,

@@ -53,6 +53,15 @@ export async function templateContent(
   };
 }
 
+/** The template in a `created` event, with a null id once it is deleted. */
+export async function madeFrom(
+  ctx: QueryCtx,
+  { id, title }: { id: Id<"templates">; title: string },
+) {
+  const isThere = (await ctx.db.get("templates", id)) !== null;
+  return { id: isThere ? id : null, title };
+}
+
 /** Adds a template whose fields have been checked, with its files. */
 export async function insertTemplate(
   ctx: MutationCtx,

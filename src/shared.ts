@@ -385,12 +385,17 @@ export const vStartingFile = v.object({
 });
 export type StartingFile = Infer<typeof vStartingFile>;
 
+/** The template of a task, as it was called then. */
+const vMadeFrom = v.object({ id: v.nullable(v.string()), title: v.string() });
+
 /** Everything on the task page except its files and its timeline. */
 export const vTask = v.object({
   ...cardFields,
   /** Markdown. */
   description: v.string(),
   createdBy: vPerson,
+  /** What it was made from, or null. The id is null once that is deleted. */
+  template: v.nullable(vMadeFrom),
   startingFiles: v.array(vStartingFile),
   /** The file whose latest version is waiting to be approved, or null. */
   awaitingApproval: v.nullable(vFile),
@@ -644,9 +649,7 @@ export const vTimelineEntry = v.object({
     v.object({
       type: v.literal("created"),
       /** What it was made from, if anything. Its id is null once deleted. */
-      template: v.optional(
-        v.object({ id: v.nullable(v.string()), title: v.string() }),
-      ),
+      template: v.optional(vMadeFrom),
     }),
     // Null once its author deletes the comment.
     v.object({ type: v.literal("commented"), comment: v.nullable(vComment) }),
