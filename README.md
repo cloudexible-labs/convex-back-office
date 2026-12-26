@@ -70,6 +70,15 @@ export const {
   resumeSchedule,
   endSchedule,
   getCalendar,
+  listTemplates,
+  getTemplate,
+  createTemplate,
+  updateTemplate,
+  deleteTemplate,
+  listPublicTemplates,
+  getPublicTemplate,
+  refreshPublicTemplates,
+  copyPublicTemplate,
   addComment,
   editComment,
   deleteComment,
@@ -282,6 +291,8 @@ acts switched on when an agent can also reach things outside of Back Office.
 | `read_calendar`                                                                                | What starts when                                                  |
 | `list_files`, `read_file`, `add_file`, `add_file_version`, `update_file`, `delete_file`        | The library. Text goes in directly                                |
 | `start_upload`                                                                                 | An address to send other and larger files to, which takes a shell |
+| `list_templates`, `read_template`, `create_template`, `update_template`, `delete_template`     | Templates. `create_task` and `create_schedule` use them           |
+| `read_public_template`, `copy_public_template`                                                 | The ones that others share                                        |
 | `request_approval`, `withdraw_approval`                                                        | Approvals                                                         |
 | `list_staff`, `set_time_zone`, `get_link_for_person`                                           | Who is there, the time zone, and links for what an agent can't do |
 
@@ -361,6 +372,7 @@ does. It needs a browser from mid-2024 or later.
 | Edit or delete a comment                                  | no        | their own | their own |
 | Create, change, pause, resume and end schedules           | no        | yes       | yes       |
 | Add files and versions, rename and move files             | no        | yes       | yes       |
+| Create, copy, change and delete templates                 | no        | yes       | yes       |
 | Delete a file                                             | no        | their own | yes       |
 | Ask for approval, approve, and withdraw a request         | no        | yes       | yes       |
 | Connect AI apps, make keys, see and remove their own      | no        | yes       | yes       |
@@ -404,6 +416,66 @@ start time by then keep the moment and not the clock time.
 The calendar's address has what it shows, so
 `/backoffice/calendar?view=week&date=2027-01-04` is a link to that week.
 
+## Templates
+
+A template is work that comes up more than once: a title, a summary, a
+description, labels, what it needs, a schedule to suggest, and up to 10 files to
+start from.
+
+```ts
+const templateId = await createTemplate({
+  title: "Send the product update",
+  summary: "An email about what is new.",
+  description: "Write one email. Start from `email.html`.",
+  needs: ["Release notes (read access)"],
+  // As a rule, but without dates. A month has a `day`, a year a `month` too.
+  schedule: { unit: "month", interval: 1, day: 3, time: "09:00" },
+  uploadIds: [uploadId], // see below, under files
+});
+
+await createTask({ templateId }); // once
+await createSchedule({ templateId, rule }); // again and again
+```
+
+- A **task** takes over the text, unless you give another, and links to the
+  files as they are at that moment. `getTask` has them as `startingFiles`, each
+  with its version. Later changes to the template don't reach it.
+- A **schedule** follows its template. When the template or its files change, so
+  do the schedule and its next task, unless someone has started, edited or
+  commented on that task. To stop it, call `updateSchedule` with a `templateId`
+  of null. A schedule that is made with a `title`, `description` or `labels` of
+  its own never follows.
+- To **save a task as a template**, pass its `taskId` to `createTemplate`. What
+  you leave out comes from the task, with the files that it started from. Pass
+  `versionIds` to copy other files from the library instead.
+
+**Public templates** come from
+[back-office-templates](https://github.com/cloudexible-labs/back-office-templates)
+on GitHub. To use a public repository of your own, with an `index.json` in the
+same format, or none at all, say so in `createBackOffice`:
+
+```ts
+publicTemplates: "acme/templates", // or false
+```
+
+Your deployment loads the list when someone wants to see it, at most once in ten
+minutes, without a token or the GitHub API. It keeps what it got, so when GitHub
+can't be reached only the list is older. It checks every hash and field, and
+leaves out what isn't right. That says nothing about whether a template is a
+good idea, so read all of one before you copy it: an agent will do what it says,
+with your access. While you write your own, `publicTemplates` can also be the
+address of a server on your machine, such as `"http://localhost:8080"`.
+
+| Function                                             |                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `listTemplates`, `getTemplate`                       | All of them, and one with its files and the schedules that follow it                       |
+| `createTemplate`, `updateTemplate`, `deleteTemplate` | What was made from a deleted one stays as it is, and its files stay in the library         |
+| `addFile`, `moveFile`                                | Take a `templateId`, to put a file on a template                                           |
+| `refreshPublicTemplates`                             | An action. Call it when you show the public ones                                           |
+| `listPublicTemplates`                                | What was loaded last, with `loadedAt`, and in `problem` why the last try failed            |
+| `getPublicTemplate`                                  | All of one, with the content of its files. Show all of that before copying                 |
+| `copyPublicTemplate`                                 | Takes the `id` and the `sha256` of what the person read, and fails if it has changed since |
+
 ## Files and approvals
 
 Files are added on a task, in a comment or in the library, with a button, by
@@ -433,17 +505,17 @@ await addFile({ uploadId, taskId });
 within a day, and only by the person who started it. A cron job in the component
 deletes the rest every six hours.
 
-| Function                               |                                                                                       |
-| -------------------------------------- | ------------------------------------------------------------------------------------- |
-| `listFiles`                            | The library, page by page. Takes `text`, `type` and `taskId`                          |
-| `getFile`, `listFileVersions`          | One file, and its versions                                                            |
-| `readFile`                             | An action that returns the content of a version                                       |
-| `addFile`, `addFileVersion`            | Use an upload. Without a `taskId`, a file is only in the library                      |
-| `renameFile`, `moveFile`, `deleteFile` | A `taskId` of null takes a file off its task                                          |
-| `requestApproval`                      | Moves the task to Needs you. Give a `nextStep` if there is something to do afterwards |
-| `approveVersion`                       | Takes the version the person saw, and fails if the request has changed or ended since |
-| `withdrawApproval`                     | Ends a request. So does a newer version, or moving the task out of Needs you by hand  |
-| `caller`                               | Internal, for every action here. Keep it in the same file, and under this name        |
+| Function                               |                                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `listFiles`                            | The library, page by page. Takes `text`, `type` and `taskId`                               |
+| `getFile`, `listFileVersions`          | One file, and its versions                                                                 |
+| `readFile`                             | An action that returns the content of a version                                            |
+| `addFile`, `addFileVersion`            | Use an upload. Without a `taskId`, a file is only in the library                           |
+| `renameFile`, `moveFile`, `deleteFile` | A `taskId` of null takes a file off its task. One that a task starts from can't be deleted |
+| `requestApproval`                      | Moves the task to Needs you. Give a `nextStep` if there is something to do afterwards      |
+| `approveVersion`                       | Takes the version the person saw, and fails if the request has changed or ended since      |
+| `withdrawApproval`                     | Ends a request. So does a newer version, or moving the task out of Needs you by hand       |
+| `caller`                               | Internal, for every action here. Keep it in the same file, and under this name             |
 
 **Who can open a file.** Only active staff, checked on every call. A Convex
 storage URL would open for anyone who has it, until the file is deleted, so Back
@@ -474,6 +546,10 @@ themselves.
 | Labels                            | 20 on a task, 50 characters |
 | Active staff and open invitations | 200                         |
 | Schedules that haven't ended      | 100                         |
+| Templates                         | 100, with 10 files each     |
+| Summary of a template             | 300 characters              |
+| What a template needs             | 10 things of 200 characters |
+| The `index.json` of public ones   | 1 MB and 200 templates      |
 | AI apps and keys of one person    | 20                          |
 
 A file that turns out too large is refused after it has arrived, and deleted
@@ -484,16 +560,16 @@ about a day later.
 Expected errors are `ConvexError`s whose `data` is `{ code, message }`. The
 message is written for the person using the app.
 
-| Code         | Meaning                                                         |
-| ------------ | --------------------------------------------------------------- |
-| `signed_out` | `getUser` returned null                                         |
-| `not_staff`  | They aren't active staff, or there is no invitation to claim    |
-| `not_owner`  | Only owners can do this                                         |
-| `not_author` | Only who wrote the comment, or who added the file and owners    |
-| `app_only`   | Only a person in the interface can do this, and not their agent |
-| `not_found`  | There is no such task, schedule, comment, file or staff member  |
-| `invalid`    | The input breaks a rule. The message says which                 |
-| `conflict`   | Not possible as things are now, such as removing the last owner |
+| Code         | Meaning                                                                  |
+| ------------ | ------------------------------------------------------------------------ |
+| `signed_out` | `getUser` returned null                                                  |
+| `not_staff`  | They aren't active staff, or there is no invitation to claim             |
+| `not_owner`  | Only owners can do this                                                  |
+| `not_author` | Only who wrote the comment, or who added the file and owners             |
+| `app_only`   | Only a person in the interface can do this, and not their agent          |
+| `not_found`  | There is no such task, schedule, template, comment, file or staff member |
+| `invalid`    | The input breaks a rule. The message says which                          |
+| `conflict`   | Not possible as things are now, such as removing the last owner          |
 
 ## Testing your app
 
@@ -515,8 +591,8 @@ npm run dev
 ```
 
 This runs the example app's backend on your machine, without a Convex account.
-In a second terminal, `npm run seed` adds sample staff, tasks, schedules and
-files, and `npm run dev:frontend` starts the example app at
+In a second terminal, `npm run seed` adds sample staff, tasks, schedules,
+templates and files, and `npm run dev:frontend` starts the example app at
 <http://localhost:5173/backoffice>. Its sign-in is pretend and only for trying
 things out: you pick a made-up person from a list, without a password. See
 [CONTRIBUTING.md](./CONTRIBUTING.md).

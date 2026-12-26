@@ -284,13 +284,39 @@ by while the one before them was still open.
   every file can be read, with a link to its source. The copy belongs to Back
   Office: people and their agents change it freely, and later changes to the
   public one never reach it.
+- A template's files are in the library, with versions, like any other. A file
+  is on a task or on a template, and never on both.
+- A suggested schedule has no dates. The first one is worked out when the
+  template is used.
+- Public templates are loaded when someone wants to see them, at most once in
+  ten minutes, and kept here. So the page opens at once, and when GitHub is away
+  it says so, shows what it has, and nothing else notices.
+- What comes from a repository is checked as something that anyone could have
+  written. An entry is left out, and counted, when a hash or a size is wrong,
+  when a field isn't as the format says, or when it has characters that nobody
+  would see, as an agent could read those. Copying says which text the person
+  read, and is refused when that has changed since.
 - A task made from a template takes over its text, and links to its files as
   they are when the task is made. Changing the template later leaves the task
-  alone.
+  alone. So a file can't be deleted while a task or a schedule starts from it.
+  It can be taken off the template.
+- An agent that reads the task is told which files and versions to start from,
+  and to add what it makes as new files. A new version would change the
+  template.
 - A repeating task made from a template follows it: each new task uses the
   template as it is by then. Someone can stop that, and the schedule then keeps
   its own text.
-- A task can be saved as a template.
+- The next task is there already when the template changes. It changes along
+  under the same rule as when its schedule changes: only while nobody has
+  started, edited or commented on it.
+- While a schedule follows a template, its title, description and labels are
+  changed in the template. One that is given words of its own when it is made
+  only starts out from the template.
+- When a template is deleted, its schedules go on with the text and the files
+  they have, and its files stay in the library.
+- A task can be saved as a template. That takes its text, when it repeats and
+  the files it started from. Other files are only copied when someone chooses
+  them, as what was made for one time is often not for the next.
 - Everything here can be done through someone's agent too.
 
 ## Later
