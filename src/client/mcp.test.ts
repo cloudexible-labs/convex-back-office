@@ -1029,12 +1029,32 @@ describe("templates", () => {
 
     // An unfinished task can come first, and stays as it was written.
     await max.call("create_task", { title: "The first one" });
-    expect(
-      await max.call("create_schedule", { template, task: 2 }),
-    ).toMatchObject({ title: "Send the update", followsTemplate: template });
+    expect(made).not.toHaveProperty("aboutTask");
+    const second = await max.call("create_schedule", { template, task: 2 });
+    expect(second).toMatchObject({
+      title: "Send the update",
+      followsTemplate: template,
+      aboutTask: expect.stringContaining("#2 stays as it was"),
+    });
     expect(await max.call("read_task", { task: 2 })).toMatchObject({
       title: "The first one",
     });
+
+    // What the template suggests is only for new ones, and the answer says so.
+    const day = { ...WEEKLY, weekdays: ["tue"] };
+    expect(
+      await max.call("update_template", { template, schedule: day }),
+    ).toMatchObject({
+      schedule: day,
+      followedBy: [second.schedule],
+      aboutSchedule: expect.stringContaining("update_schedule"),
+    });
+    expect(
+      await max.call("read_schedule", { schedule: second.schedule }),
+    ).toMatchObject({ rule: WEEKLY });
+    expect(
+      await max.call("update_template", { template, summary: "Other" }),
+    ).not.toHaveProperty("aboutSchedule");
 
     await max.call("update_template", { template, schedule: null });
     expect(await max.refusal("create_schedule", { template })).toContain(

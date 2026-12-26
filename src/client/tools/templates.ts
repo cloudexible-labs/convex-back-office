@@ -116,7 +116,7 @@ export function templateTools(make: MakeTool, repository: string | null) {
     }),
 
     update_template: make({
-      description: `Changes what you give and leaves the rest. ${ABOUT_FIELDS} Schedules that follow the template change too, and so does the next task of each while nobody has touched it. For its files, use add_file, add_file_version and update_file.`,
+      description: `Changes what you give and leaves the rest. ${ABOUT_FIELDS} Schedules that follow the template take over a new title, description and labels, and so does the next task of each while nobody has touched it. A new \`schedule\` doesn't move those: it only counts for ones that are made later. For its files, use add_file, add_file_version and update_file.`,
       args: { template: v.string(), ...fields },
       does: "change",
       handler: async (agent, { template: templateId, ...given }) => {
@@ -125,7 +125,14 @@ export function templateTools(make: MakeTool, repository: string | null) {
           actor: agent.actor,
           templateId,
         });
-        return await changed(agent, templateId);
+        const template = await changed(agent, templateId);
+        return {
+          ...template,
+          aboutSchedule:
+            given.schedule !== undefined && template.followedBy.length > 0
+              ? "The schedules in `followedBy` still repeat when they did before. To change that, use update_schedule with a `rule` for each."
+              : undefined,
+        };
       },
     }),
 

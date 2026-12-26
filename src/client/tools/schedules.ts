@@ -71,7 +71,7 @@ export function scheduleTools(make: MakeTool) {
     }),
 
     create_schedule: make({
-      description: `Makes a task that repeats. The next one is there as soon as the one before it is done. ${ABOUT_RULE} \`assignee\` is "me", "nobody", a name or an email address. With \`task\`, that unfinished task becomes the first, and what you leave out is taken from it. With \`template\`, it follows that one, so give no title, description or labels: with any of those it only starts as a copy. Without \`rule\`, it repeats as the template suggests.`,
+      description: `Makes a task that repeats. The next one is there once the one before it is done. ${ABOUT_RULE} \`assignee\` is "me", "nobody", a name or an email address. With \`task\`, that unfinished task comes first, and what you leave out comes from it. With \`template\`, it follows that one, and repeats as it suggests without a \`rule\`, but with a title, description or labels it's only a copy. With both, the task keeps its own words.`,
       args: {
         title: v.optional(v.string()),
         description: v.optional(v.string()),
@@ -106,6 +106,10 @@ export function scheduleTools(make: MakeTool) {
         });
         return {
           ...(await card(agent, await find(agent, scheduleId))),
+          aboutTask:
+            first && args.template !== undefined
+              ? `#${first.number} stays as it was. It has nothing from the template, which counts from the task after it. To do this one by the template too, use read_template.`
+              : undefined,
           aboutTimeZone: await agent.aboutTimeZone(),
         };
       },
