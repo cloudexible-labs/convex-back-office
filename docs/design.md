@@ -272,11 +272,29 @@ by while the one before them was still open.
   last used. Owners see all of them and can remove any. Boards and tasks have no
   settings for agents.
 
+## Task templates
+
+- A template is a title, a summary, a description of the work, a suggested
+  schedule, what it needs (such as access to an analytics tool) and files to
+  start from, such as an email layout.
+- The Templates page shows the ones Back Office has, and the public ones from
+  `cloudexible-labs/back-office-templates`. An app can point to a repository of
+  its own, or turn public ones off.
+- Using a public one copies it, files included. Before that, its whole text and
+  every file can be read, with a link to its source. The copy belongs to Back
+  Office: people and their agents change it freely, and later changes to the
+  public one never reach it.
+- A task made from a template takes over its text, and links to its files as
+  they are when the task is made. Changing the template later leaves the task
+  alone.
+- A repeating task made from a template follows it: each new task uses the
+  template as it is by then. Someone can stop that, and the schedule then keeps
+  its own text.
+- A task can be saved as a template.
+- Everything here can be done through someone's agent too.
+
 ## Later
 
-- **Task templates.** From `cloudexible-labs/back-office-templates`. Using one
-  copies it, files included, into Back Office, where people or their agents can
-  change it. Later changes to the public one never reach the copy.
 - **Plugins**, only for what Back Office does itself after an approval. Email is
   the first: an email is a task output with "Send me a test" and "Approve and
   send".
