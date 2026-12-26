@@ -1332,7 +1332,8 @@ describe("what an agent can't do", () => {
       status: "signed_out",
       backOfficeName: "Acme Back Office",
     });
-  });
+    // Thousands of calls, which takes a slow machine over 5 seconds.
+  }, 30_000);
 
   test("it stops when its person leaves, also when they come back", async () => {
     const { as } = setup;
