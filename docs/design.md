@@ -336,10 +336,30 @@ by while the one before them was still open.
   them, as what was made for one time is often not for the next.
 - Everything here can be done through someone's agent too.
 
+## Installing, by an agent
+
+Most people will give their agent a link and say "install this". So the install
+guide is part of the product, and is tested like it.
+
+- There is one guide, `docs/install.md`, for agents and people alike. It is also
+  in the npm package, so it matches the installed version. The README stays
+  short and sends agents there in its first lines.
+- An agent first looks up what it can in the app: the framework, the sign-in,
+  where the Convex functions are, and what is already there. It then asks the
+  person only what it can't know, all at once, each with a suggestion: where the
+  Back Office lives, what it is called, and who the first owner is.
+- Each step says exactly what to add and how to check that it worked. What the
+  app already has, such as an HTTP router or another MCP server, stays as it is.
+- It covers the usual sign-ins and frameworks with complete files, and says how
+  to work out the rest.
+- An agent installs on a development deployment. Putting it in production,
+  adding staff and connecting agents are left to the person, with the exact
+  steps.
+- It is only finished when agents that never saw this project, given nothing but
+  the link, have installed it in apps they never saw either.
+
 ## Later
 
 - **Plugins**, only for what Back Office does itself after an approval. Email is
   the first: an email is a task output with "Send me a test" and "Approve and
   send".
-- **Install guide for agents.** Someone gives their agent only the link, and the
-  agent can install Back Office in their app.
