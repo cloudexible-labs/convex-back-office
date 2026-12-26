@@ -466,11 +466,13 @@ test("only owners can manage staff, and see who did", () => {
     email: "olivia@example.com",
     role: "owner",
   };
+  // With an address, as anyone can take another person's name.
+  const actor = { ...person, email: "max@x.y" };
   server.queries.listStaffChanges = [
     { ...change, id: "c5", type: "withdrawn", email: null },
     { ...change, id: "c4", type: "removed", name: "Ada", email: null },
     { ...change, id: "c3", type: "removed", name: "Max", email: "max@x.y" },
-    { ...change, id: "c2", type: "removed", by: person, email: "ivy@x.y" },
+    { ...change, id: "c2", type: "removed", by: actor, email: "ivy@x.y" },
     change,
   ];
   show("/backoffice/staff");
@@ -478,7 +480,7 @@ test("only owners can manage staff, and see who did", () => {
   screen.getByText("The app withdrew the invitation of someone who has left");
   screen.getByText("The app ended the access of Ada");
   screen.getByText("The app ended the access of Max (max@x.y)");
-  screen.getByText("Olivia removed ivy@x.y");
+  screen.getByText("Olivia (max@x.y) removed ivy@x.y");
   screen.getByText(/^olivia@example.com was invited as an owner/);
   cleanup();
   show("/backoffice/staff", {
@@ -487,7 +489,7 @@ test("only owners can manage staff, and see who did", () => {
   });
   screen.getByText("olivia@example.com");
   expect(screen.queryByRole("button")).toBeNull();
-  expect(screen.queryByText("Olivia removed ivy@x.y")).toBeNull();
+  expect(screen.queryByText("Olivia (max@x.y) removed ivy@x.y")).toBeNull();
 });
 
 test("says so when there is no such task or page", () => {

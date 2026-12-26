@@ -293,26 +293,30 @@ function Changes() {
 }
 
 function describe({ type, by, name, email, role }: StaffChange) {
-  // With the address if there is one, as anyone can take another person's name.
-  const who =
-    name && email && name !== email
-      ? `${name} (${email})`
-      : (email ?? name ?? "someone who has left");
+  const who = withAddress(name, email);
+  const actor = by && withAddress(by.name, by.email);
   const asRole = role === "owner" ? "an owner" : "a member";
   switch (type) {
     case "invited":
-      return by
-        ? `${by.name} invited ${who} as ${asRole}`
+      return actor
+        ? `${actor} invited ${who} as ${asRole}`
         : `${who} was invited as ${asRole} from the command line`;
     case "joined":
       return `${who} joined as ${asRole}`;
     case "role_changed":
-      return `${by?.name} made ${who} ${asRole}`;
+      return `${actor} made ${who} ${asRole}`;
     case "removed":
-      return by
-        ? `${by.name} removed ${who}`
+      return actor
+        ? `${actor} removed ${who}`
         : `The app ended the access of ${who}`;
     case "withdrawn":
-      return `${by ? by.name : "The app"} withdrew the invitation of ${who}`;
+      return `${actor ?? "The app"} withdrew the invitation of ${who}`;
   }
+}
+
+/** With the address if there is one, as anyone can take another person's name. */
+function withAddress(name: string | null, email: string | null) {
+  return name && email && name !== email
+    ? `${name} (${email})`
+    : (email ?? name ?? "someone who has left");
 }

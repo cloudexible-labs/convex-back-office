@@ -834,6 +834,15 @@ test("owners can see who gave and took away access", async () => {
       paginationOpts: { numItems: 50, cursor: null },
     });
   const { page } = await list("olivia");
+  // Max can call himself Olivia, but not have her address.
+  expect(
+    page.map((one) => one.by && [one.by.name, one.by.email]).slice(0, 4),
+  ).toEqual([
+    null,
+    ["Olivia", "olivia@example.com"],
+    ["Max", "max@example.com"],
+    ["Olivia", "olivia@example.com"],
+  ]);
   expect(
     page.map((one) => [one.by?.name, one.type, one.name, one.email, one.role]),
   ).toEqual([

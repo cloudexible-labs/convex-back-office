@@ -88,7 +88,8 @@ Back Office keeps its own staff list. The product's users table is not touched.
 - Owners see who invited, joined, changed or removed whom, and when. This is
   kept for good, also for what the command line and the app did. It has people's
   names and addresses as they are now, and no address once the app has ended
-  their access.
+  their access. Whoever did something is shown with their address too, as anyone
+  can give themselves another person's name.
 - The app can refuse to let someone give access, such as when they signed in too
   long ago: to invite a person, make one an owner, allow an AI app or make a
   key. Refusing an app and taking access away never wait for that. The page to

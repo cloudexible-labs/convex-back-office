@@ -33,7 +33,6 @@ import {
   forgetDetails,
   isPromotion,
   normalizeEmail,
-  peopleLoader,
   profile,
   recordChange,
   requireOwner,
@@ -41,6 +40,7 @@ import {
   requireStaff,
   staffByEmail,
   staffByUserId,
+  toPerson,
   updateProfile,
 } from "./helpers/staff.js";
 import { limitPage } from "./helpers/tasks.js";
@@ -137,7 +137,6 @@ export const changes = query({
   returns: paginationResultValidator(vStaffChange),
   handler: async (ctx, args) => {
     checkOwner(await requireStaff(ctx, args.userId));
-    const person = peopleLoader(ctx);
     const result = await ctx.db
       .query("staffChanges")
       .order("desc")
@@ -149,7 +148,7 @@ export const changes = query({
           id: change._id,
           at: change._creationTime,
           type: change.type,
-          by: change.actorId ? await person(change.actorId) : null,
+          by: change.actorId ? await actorOf(ctx, change.actorId) : null,
           ...(await namesOf(ctx, change.staffId)),
           role: change.role,
         })),
@@ -360,6 +359,14 @@ async function forgetAddress(
       forgetName,
     });
   }
+}
+
+/** Who made a change, with the address, as anyone can change their own name. */
+async function actorOf(ctx: QueryCtx, staffId: Id<"staff">) {
+  const staff = await ctx.db.get("staff", staffId);
+  // Rows of people who joined are never deleted.
+  if (!staff) throw new Error(`Staff row ${staffId} is missing`);
+  return { ...toPerson(staff), email: staff.email || null };
 }
 
 /** Whom a change was about. Both are null when nothing is known any more. */

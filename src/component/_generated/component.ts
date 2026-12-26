@@ -1645,6 +1645,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           page: Array<{
             at: number;
             by: {
+              email: string | null;
               id: string;
               image: string | null;
               name: string;
