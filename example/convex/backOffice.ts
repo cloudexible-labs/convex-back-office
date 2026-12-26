@@ -1,6 +1,6 @@
 import { createBackOffice } from "convex-back-office";
 import { components } from "./_generated/api.js";
-import type { QueryCtx } from "./_generated/server.js";
+import { env, type QueryCtx } from "./_generated/server.js";
 
 export const {
   me,
@@ -59,7 +59,7 @@ export const {
   createKey,
 } = createBackOffice(components.backOffice, {
   name: "Example Back Office",
-  url: "http://localhost:5173/backoffice",
+  url: `${env.APP_URL ?? "http://localhost:5173"}/backoffice`,
   getUser: async (ctx: QueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;

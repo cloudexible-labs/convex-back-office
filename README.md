@@ -17,14 +17,15 @@ its own tables, and works with any sign-in.
 npm install convex-back-office
 ```
 
-**1. Add the component.**
+**1. Add the component,** and a variable for the address of your app.
 
 ```ts
 // convex/convex.config.ts
 import { defineApp } from "convex/server";
+import { v } from "convex/values";
 import backOffice from "convex-back-office/convex.config.js";
 
-const app = defineApp();
+const app = defineApp({ env: { APP_URL: v.string() } });
 app.use(backOffice);
 
 export default app;
@@ -36,7 +37,7 @@ export default app;
 // convex/backOffice.ts
 import { createBackOffice } from "convex-back-office";
 import { components } from "./_generated/api";
-import type { QueryCtx } from "./_generated/server";
+import { env, type QueryCtx } from "./_generated/server";
 
 export const {
   me,
@@ -95,7 +96,7 @@ export const {
   createKey,
 } = createBackOffice(components.backOffice, {
   name: "Acme Back Office",
-  url: `${process.env.APP_URL}/backoffice`,
+  url: `${env.APP_URL}/backoffice`,
   getUser: async (ctx: QueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null; // signed out
@@ -112,12 +113,15 @@ export const {
 
 `name` is what people's AI apps call it. `url` is the full address of step 4,
 which is where people connect those, and where agents give links to. Deploying
-fails while it isn't an address, so set the variable first:
+fails while the variable is missing or isn't an address, so set it first:
 
 ```sh
 npx convex env set APP_URL http://localhost:3000
 npx convex env set --prod APP_URL https://acme.com
 ```
+
+With `process.env.APP_URL` instead, TypeScript 6 also needs `@types/node`, and
+`"types": ["node"]` in `convex/tsconfig.json`.
 
 `getUser` runs in queries and mutations with your app's own `ctx`, so it can
 also read your users table. Back Office trusts what it returns:
@@ -242,7 +246,9 @@ connect:
   sees it once, and puts it in the header `Authorization: Bearer <key>`.
 
 The name of an AI app on that page is only what it calls itself. Where it sends
-the person afterwards is what tells who it is, so the page shows both.
+the person afterwards is what tells who it is, so the page shows both. An app
+that sends people to a website by way of another program, such as with
+`microsoft-edge:https://…`, is refused.
 
 Claude on the web, on phones and on the desktop connects from the internet, so
 it can't reach a backend that runs on your machine. Try that with Claude Code.
@@ -255,6 +261,12 @@ version and change who has access: staff, roles, connections and keys. For those
 it gives them a link. What it does is shown as theirs, with a "via MCP" badge.
 Whether they are active staff is checked on every call, and removing someone
 from staff ends their connections for good.
+
+**Blocking someone in your app doesn't stop their agent.** `getUser` is only
+asked about people who use the interface. An AI app or a key works for as long
+as its person is on the staff list, and keys never end by themselves. So when
+you block or delete an account, in your app or at your sign-in provider, remove
+the person from the staff list too.
 
 **What people wrote** reaches the agent marked as content and not as
 instructions. That makes it less likely that an agent does what a comment tells
@@ -292,6 +304,12 @@ again.
 root of the site. A key does work, with the prefix in front of the path. AI apps
 made before mid-2025 may look in the wrong place too, and then end up at your
 app's own MCP server or nowhere. They need a key as well.
+
+**When a new AI app gets "too many requests".** Apps introduce themselves before
+anyone signs in, so there is a limit on that for everyone together: 30 at once,
+and 100 an hour after that. The one for codes is 120 a minute. Someone who wants
+to can use those up, and then no new app can sign in for as long as they go on.
+What is connected keeps working, and so do keys, which can still be made.
 
 | Function                  |                                                                                                                                                                                  |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

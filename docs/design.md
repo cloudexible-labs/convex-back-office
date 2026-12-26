@@ -221,7 +221,9 @@ by while the one before them was still open.
   always do, and allows it on a page inside Back Office.
 - That page says who is asking, in whose name it will work, and what it can and
   can't do. The name of an app is marked as not verified, next to where it sends
-  the person afterwards, which is what tells who it is. The page doesn't work
+  the person afterwards, which is what tells who it is. For an address that
+  isn't a website or this device, all of it is shown with a warning, and one
+  that only has another program open a website is refused. The page doesn't work
   inside of another page. Someone who has to sign in first comes back to the
   same request. A request can be answered once, within ten minutes.
 - An agent without a browser gives its person a link and a code instead. It can
@@ -230,8 +232,12 @@ by while the one before them was still open.
 - For clients that can do neither, a person can make a key for themselves. It is
   shown once.
 - A connection is that person: the same access, checked on every call. It stops
-  at once when it is removed or the person leaves the staff list. What it does
-  carries the "via MCP" badge.
+  at once when it is removed or the person leaves the staff list. What they had
+  allowed and no app had collected yet is void then, so someone who comes back
+  can allow the next app ten minutes after they left. What it does carries the
+  "via MCP" badge.
+- A person has 20 connections and keys at most. That is checked when they allow
+  an app and again when the app collects it.
 - It can do anything the person can do in the interface, except approve a
   version, and change who has access: staff, roles, connections and keys. For
   those it gives a link to the right page.
@@ -242,12 +248,22 @@ by while the one before them was still open.
   next step is on the list too, until someone starts on that step.
 - "Since the agent last worked on them" goes by what it had read when it last
   did something. So a comment written while it was working counts as new. Other
-  words of the same person count too, when they wrote them themselves.
+  words of the same person count too, when they wrote them themselves. When it
+  did something on a task that it never read, such as adding a label, only what
+  comes after that is new.
 - Starting a task moves it to **In progress**, once. A second agent is told that
   it is already being worked on. No other tool moves a task there.
+- A chat can end halfway. So an agent that goes through the tasks also gets the
+  ones in **In progress**, with who started them, when, and what came after. It
+  tells its person, and goes on with one only when they say so.
 - When someone changes a task that an agent is working on, the answer to the
   next thing it does there says so.
-- What other people wrote is handed over marked as content, not instructions.
+- What other people wrote is handed over marked as content, not instructions. A
+  refusal has no such mark, so nothing they wrote is in it.
+- Text that an agent adds needs a name that says it is text. Otherwise nobody
+  could read it on the task page.
+- While nobody has chosen the time zone, an agent that sets a time is told, and
+  asks its person.
 - It works next to an MCP server the app already has, without changing it. It
   signs people in under its own address and not that of the site, so neither
   takes what was made for the other.
