@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { defineTestApp } from "convex-test";
 import {
   defineSchema,
@@ -16,6 +17,7 @@ import {
   test,
   vi,
 } from "vitest";
+import guide from "../../docs/install.md?raw";
 import type { internal } from "../component/_generated/api.js";
 import type { ComponentApi } from "../component/_generated/component.js";
 import componentTest from "../test.js";
@@ -261,6 +263,15 @@ describe("access", () => {
     for (const exported of Object.values(rest)) {
       expect(exported).toHaveProperty("isPublic", true);
     }
+  });
+
+  // People copy that list, and most missing names only show when something
+  // tries to use them.
+  test("the install guide exports every function", () => {
+    const [, list] = guide.match(
+      /export const \{([^}]*)\} = createBackOffice\(/,
+    )!;
+    expect(list.match(/\w+/g)!.sort()).toEqual(Object.keys(backOffice).sort());
   });
 
   test.each(Object.entries(staffFunctions))(

@@ -11,7 +11,7 @@ import { registerRoutes } from "./backOffice";
 import { mcp } from "./mcp";
 import { initConvexTest } from "./setup.test";
 
-// What the README's `convex run --component` command calls. It is internal, so
+// What the guide's `convex run --component` command calls. It is internal, so
 // the component's typed API doesn't have it.
 const { addOwner } = components.backOffice.staff as unknown as {
   addOwner: FunctionReference<"mutation", "internal", { email: string }>;
