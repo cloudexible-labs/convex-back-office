@@ -269,13 +269,9 @@ test("always says which theme it is, and goes along with the page's", async () =
   document.body.removeAttribute("style");
 
   document.head.innerHTML = '<meta name="color-scheme" content="dark">';
-  rerender(
-    <BackOffice
-      api={anyApi.backOffice as unknown as BackOfficeApi}
-      basePath="/backoffice"
-    />,
-  );
-  expect(theme()).toBe("dark");
+  await waitFor(() => expect(theme()).toBe("dark"));
+  document.head.querySelector("meta")!.content = "light";
+  await waitFor(() => expect(theme()).toBe("light"));
   rerender(
     <BackOffice
       api={anyApi.backOffice as unknown as BackOfficeApi}
@@ -285,6 +281,28 @@ test("always says which theme it is, and goes along with the page's", async () =
   );
   expect(theme()).toBe("light");
   document.head.innerHTML = "";
+});
+
+test("notices when the device changes the theme of the page", () => {
+  const device = Object.assign(new EventTarget(), { matches: false });
+  const matchMedia = vi.fn((_query: string) => device);
+  vi.stubGlobal("matchMedia", matchMedia);
+  const { container, unmount } = show("/backoffice");
+  const theme = () =>
+    container.querySelector<HTMLElement>(".back-office")!.dataset.theme;
+  expect(theme()).toBe("light");
+  // From a media query in the app's CSS, so nothing on the page itself changes.
+  const style = vi
+    .spyOn(window, "getComputedStyle")
+    .mockReturnValue({ colorScheme: "dark" } as CSSStyleDeclaration);
+  act(() => void device.dispatchEvent(new Event("change")));
+  expect(theme()).toBe("dark");
+  expect(matchMedia).toHaveBeenCalledWith("(prefers-color-scheme: dark)");
+
+  unmount();
+  style.mockClear();
+  device.dispatchEvent(new Event("change"));
+  expect(style).not.toHaveBeenCalled();
 });
 
 test("staff see whose Back Office this is, who they are, and can sign out", () => {

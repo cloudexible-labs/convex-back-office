@@ -24,10 +24,23 @@ function getPageTheme(): Theme {
   return /\blight\b/i.test(scheme) ? "system" : "dark";
 }
 
-/** Apps switch it with a class, a style or another attribute on one of these. */
+/**
+ * Apps switch it with a class, a style or another attribute on <html> or
+ * <body>, with something in the <head>, or in CSS that asks the device.
+ */
 function onThemeChange(listener: () => void) {
   const observer = new MutationObserver(listener);
   observer.observe(document.documentElement, { attributes: true });
   observer.observe(document.body, { attributes: true });
-  return () => observer.disconnect();
+  observer.observe(document.head, {
+    attributes: true,
+    childList: true,
+    subtree: true,
+  });
+  const device = window.matchMedia("(prefers-color-scheme: dark)");
+  device.addEventListener("change", listener);
+  return () => {
+    observer.disconnect();
+    device.removeEventListener("change", listener);
+  };
 }
