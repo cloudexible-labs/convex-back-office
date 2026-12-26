@@ -7,7 +7,7 @@
  * to give a color for each theme. On another element, bundlers can make that go
  * by the theme of that element, or drop the color.
  *
- *   --back-office-font        font family
+ *   --back-office-font        font family, instead of the page's
  *   --back-office-background  behind everything
  *   --back-office-surface     cards, fields and dialogs
  *   --back-office-text        text
@@ -19,16 +19,6 @@
  */
 
 .back-office {
-  --bo-font: var(
-    --back-office-font,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    "Helvetica Neue",
-    Arial,
-    sans-serif
-  );
   --bo-background: var(--back-office-background, light-dark(#f6f7f8, #111316));
   --bo-surface: var(--back-office-surface, light-dark(#ffffff, #23272c));
   --bo-text: var(--back-office-text, light-dark(#1c2024, #e6e8eb));
@@ -57,7 +47,12 @@
   min-width: 0;
   background: var(--bo-background);
   color: var(--bo-text);
-  font: 400 14px/1.45 var(--bo-font);
+  /* That of the page, unless the app gives another one. */
+  font-family: var(--back-office-font, inherit);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.45;
   letter-spacing: normal;
   text-align: start;
   text-transform: none;
@@ -213,7 +208,9 @@
   box-shadow: none;
   color: var(--bo-text);
   cursor: pointer;
-  font: 500 14px/1.2 var(--bo-font);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
   letter-spacing: normal;
   text-decoration: none;
   text-transform: none;
@@ -255,7 +252,9 @@
   box-shadow: none;
   color: var(--bo-muted);
   cursor: pointer;
-  font: 500 13px/1.4 var(--bo-font);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
   letter-spacing: normal;
   text-decoration: none;
   text-transform: none;
@@ -288,7 +287,9 @@
   background: var(--bo-surface);
   box-shadow: none;
   color: var(--bo-text);
-  font: 400 14px/1.45 var(--bo-font);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
   letter-spacing: normal;
 }
 .back-office input.bo-input,
@@ -338,7 +339,9 @@
   display: block;
   margin: 0;
   color: var(--bo-text);
-  font: 500 13px/1.45 var(--bo-font);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
 }
 .back-office .bo-preview {
   min-height: 80px;
@@ -421,7 +424,9 @@
   background: transparent;
   color: var(--bo-muted);
   cursor: pointer;
-  font: 400 15px/1 var(--bo-font);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1;
 }
 .back-office .bo-label-remove:hover {
   background: var(--bo-tint);
@@ -652,7 +657,9 @@
   background: none;
   color: var(--bo-muted);
   cursor: pointer;
-  font: 500 13px/1.4 var(--bo-font);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
   text-align: start;
 }
 .back-office .bo-later:hover {
@@ -908,7 +915,9 @@
   background: none;
   color: var(--bo-text);
   cursor: pointer;
-  font: 500 14px/1.4 var(--bo-font);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
   overflow-wrap: anywhere;
   text-align: start;
 }
@@ -1115,7 +1124,9 @@
   background: none;
   color: var(--bo-text);
   cursor: pointer;
-  font: 500 14px/1.45 var(--bo-font);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
   overflow-wrap: anywhere;
   text-align: start;
 }
