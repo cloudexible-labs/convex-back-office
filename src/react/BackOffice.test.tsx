@@ -20,6 +20,7 @@ import {
   type PublicTemplate,
   type PublicTemplates,
   type Schedule,
+  type StaffChange,
   type StaffMember,
   type Task,
   type Template,
@@ -452,9 +453,26 @@ test("a new task includes a label that was typed but not added", async () => {
   });
 });
 
-test("only owners can manage staff", () => {
+test("only owners can manage staff, and see who did", () => {
+  const change: StaffChange = {
+    id: "c1",
+    at: 0,
+    type: "invited",
+    by: null,
+    name: null,
+    email: "olivia@example.com",
+    role: "owner",
+  };
+  server.queries.listStaffChanges = [
+    { ...change, id: "c3", type: "removed", name: "Max", email: "max@x.y" },
+    { ...change, id: "c2", type: "removed", by: person, email: "ivy@x.y" },
+    change,
+  ];
   show("/backoffice/staff");
   screen.getByRole("button", { name: "Remove Olivia" });
+  screen.getByText("The app ended the access of Max (max@x.y)");
+  screen.getByText("Olivia removed ivy@x.y");
+  screen.getByText(/^olivia@example.com was invited as an owner/);
   cleanup();
   show("/backoffice/staff", {
     status: "active",
@@ -462,6 +480,7 @@ test("only owners can manage staff", () => {
   });
   screen.getByText("olivia@example.com");
   expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByText("Olivia removed ivy@x.y")).toBeNull();
 });
 
 test("says so when there is no such task or page", () => {
@@ -1340,6 +1359,10 @@ describe("connections in Settings", () => {
   test("a key is shown once", async () => {
     showSettings([]);
     type("What is it for?", " Laptop ");
+    // The app's own words, from its `beforeGivingAccess`.
+    server.mutate.mockRejectedValueOnce(new ConvexError("Sign in again."));
+    press("Make a key");
+    await screen.findByText("Sign in again.");
     server.mutate.mockResolvedValue({ apiKey: "mcp_sk_1" });
     press("Make a key");
     await screen.findByText("mcp_sk_1");

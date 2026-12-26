@@ -5,9 +5,11 @@ import { useHasDraft } from "./drafts.js";
 
 export function errorMessage(error: unknown) {
   // Checked by shape, because an app can end up with two copies of the class.
-  const data = (error as { data?: Partial<BackOfficeError> } | null)?.data;
-  return typeof data?.message === "string"
-    ? data.message
+  const { data } = (error ?? {}) as { data?: string | BackOfficeError };
+  // Only text when it is from the app's own `beforeGivingAccess`, usually.
+  const message = typeof data === "string" ? data : data?.message;
+  return typeof message === "string"
+    ? message
     : "Something went wrong. Try again.";
 }
 

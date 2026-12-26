@@ -10,6 +10,7 @@ export const {
   addStaff,
   setStaffRole,
   removeStaff,
+  listStaffChanges,
   getSettings,
   setTimeZone,
   getBoard,

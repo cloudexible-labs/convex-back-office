@@ -1,6 +1,11 @@
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useId, useRef, useState, type FormEvent } from "react";
-import type { Role, StaffMember } from "../shared.js";
+import {
+  LIMITS,
+  type Role,
+  type StaffChange,
+  type StaffMember,
+} from "../shared.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { Field, Select } from "./fields.js";
 import { useFocusNext } from "./focus.js";
@@ -14,6 +19,7 @@ import {
   Loading,
   PageHeading,
   SaveNote,
+  TimeAgo,
 } from "./ui.js";
 
 const ROLE_NAMES: Record<Role, string> = { owner: "Owner", member: "Member" };
@@ -55,6 +61,7 @@ export function Staff() {
           })}
         </ul>
       )}
+      {isOwner && <Changes />}
     </div>
   );
 }
@@ -234,4 +241,75 @@ function StaffRow(props: {
       )}
     </li>
   );
+}
+
+/** Who gave and took away access. For owners. */
+function Changes() {
+  const { api } = useStaff();
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.listStaffChanges,
+    {},
+    { initialNumItems: 10 },
+  );
+  const isLoadingMore = status === "LoadingMore";
+  const container = useRef<HTMLElement>(null);
+  const focusNext = useFocusNext(container);
+  if (results.length === 0) return null;
+  return (
+    <section ref={container} className="bo-section">
+      <h2 className="bo-subheading">Who changed this list</h2>
+      <ul className="bo-rows">
+        {results.map((change) => (
+          <li
+            key={change.id}
+            className="bo-row"
+            data-change={change.id}
+            tabIndex={-1}
+          >
+            <div className="bo-row-main">
+              <p>{describe(change)}</p>
+              <div className="bo-row-meta">
+                <TimeAgo at={change.at} />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {(status === "CanLoadMore" || isLoadingMore) && (
+        <Button
+          className="bo-button"
+          inactive={isLoadingMore}
+          onClick={() => {
+            const last = results[results.length - 1];
+            focusNext(`[data-change="${last.id}"] + li`);
+            loadMore(LIMITS.page);
+          }}
+        >
+          {isLoadingMore ? "Loading…" : "Show more"}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function describe({ type, by, name, email, role }: StaffChange) {
+  // Always with the address, as anyone can take another person's name.
+  const who = name && name !== email ? `${name} (${email})` : email;
+  const asRole = role === "owner" ? "an owner" : "a member";
+  switch (type) {
+    case "invited":
+      return by
+        ? `${by.name} invited ${who} as ${asRole}`
+        : `${who} was invited as ${asRole} from the command line`;
+    case "joined":
+      return `${who} joined as ${asRole}`;
+    case "role_changed":
+      return `${by?.name} made ${who} ${asRole}`;
+    case "removed":
+      return by
+        ? `${by.name} removed ${who}`
+        : `The app ended the access of ${who}`;
+    case "withdrawn":
+      return `${by?.name} withdrew the invitation of ${who}`;
+  }
 }

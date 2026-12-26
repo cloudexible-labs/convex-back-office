@@ -1480,6 +1480,7 @@ describe("nothing is left out", () => {
     addStaff: "who has access",
     setStaffRole: "who has access",
     removeStaff: "who has access",
+    listStaffChanges: "who has access",
     listConnections: "who has access",
     removeConnection: "who has access",
     getConnectionRequest: "who has access",

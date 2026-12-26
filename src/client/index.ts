@@ -6,10 +6,12 @@ import {
   paginationOptsValidator,
   queryGeneric,
   type ApiFromModules,
+  type DefaultFunctionArgs,
   type FilterApi,
   type FunctionArgs,
   type FunctionReference,
   type FunctionReturnType,
+  type GenericActionCtx,
   type GenericDataModel,
   type GenericMutationCtx,
   type GenericQueryCtx,
@@ -50,6 +52,17 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
   getUser: (
     ctx: GenericQueryCtx<DataModel>,
   ) => Promise<BackOfficeUser | null> | BackOfficeUser | null;
+  /**
+   * Runs before someone gives access: invites a person, makes one an owner,
+   * allows an AI app or makes a key. Throw a `ConvexError` to refuse it, with
+   * the words for the person as its data, such as when they signed in too long
+   * ago. Taking access away never waits for this.
+   *
+   * Like `getUser`, it runs with the app's own `ctx`.
+   */
+  beforeGivingAccess?: (
+    ctx: GenericQueryCtx<DataModel>,
+  ) => Promise<unknown> | unknown;
   /**
    * What people call it, such as "Acme Back Office". Their AI apps show it, so
    * it should tell this one from the Back Offices of other products.
@@ -120,6 +133,13 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     return pickUser(user);
   }
 
+  /** The signed-in user, once the app agrees that they can give access. */
+  async function userGivingAccess(ctx: AppCtx<DataModel>) {
+    const user = await signedInUser(ctx);
+    await options.beforeGivingAccess?.(ctx as GenericQueryCtx<DataModel>);
+    return user;
+  }
+
   // The three ways to make a staff function. All take the caller from
   // `getUser` and hand it to the component, which checks the staff list before
   // it does anything else. The caller is spread last, and Convex refuses
@@ -144,11 +164,18 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   function staffMutation<
     Ref extends FunctionReference<"mutation", "internal", any, any>,
     Args extends ArgsFor<Ref, "actor">,
-  >(ref: Ref, args: Args, fixed: Fixed = {}) {
+  >(
+    ref: Ref,
+    args: Args,
+    fixed: Fixed = {},
+    givesAccess: (input: ObjectType<Args>) => boolean = () => false,
+  ) {
     return mutationGeneric({
       args,
       handler: async (ctx: any, input: any) => {
-        const user = await signedInUser(ctx);
+        const user = givesAccess(input)
+          ? await userGivingAccess(ctx)
+          : await signedInUser(ctx);
         // Always "app": only a server that has checked an agent's token may
         // say "mcp".
         const actor = { userId: user.id, via: "app", user };
@@ -163,10 +190,15 @@ export function createBackOffice<DataModel extends GenericDataModel>(
 
   // An action has no database for `getUser` to read, so it asks `caller`, which
   // the app exports next to it. That works in a mutation as well.
-  async function callerOfAction(ctx: any): Promise<BackOfficeUser> {
+  async function callerOfAction(
+    ctx: any,
+    givesAccess = false,
+  ): Promise<BackOfficeUser> {
     const { name } = await ctx.meta.getFunctionMetadata();
     const caller = name.replace(/[^:]*$/, "caller");
-    return await ctx.runQuery(makeFunctionReference<"query">(caller), {});
+    return await ctx.runQuery(makeFunctionReference<"query">(caller), {
+      givesAccess,
+    });
   }
 
   function staffAction<
@@ -205,6 +237,9 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   const signIn = server.api<DataModel>({
     getUserId: async (ctx) => (await callerOfAction(ctx)).id,
   });
+  const giveAccess = server.api<DataModel>({
+    getUserId: async (ctx) => (await callerOfAction(ctx, true)).id,
+  });
 
   return {
     /** Where the caller stands: signed out, not staff, invited or active. */
@@ -229,22 +264,38 @@ export function createBackOffice<DataModel extends GenericDataModel>(
 
     /** Internal, so browsers can't call it. It has to be exported for `readFile`. */
     caller: internalQueryGeneric({
-      args: {},
-      handler: async (ctx: any): Promise<BackOfficeUser> =>
-        await signedInUser(ctx),
+      args: { givesAccess: v.boolean() },
+      handler: async (ctx: any, args): Promise<BackOfficeUser> =>
+        args.givesAccess
+          ? await userGivingAccess(ctx)
+          : await signedInUser(ctx),
     }),
 
     /** Active staff by name, then open invitations. */
     listStaff: staffQuery(staff.list, {}),
     /** Owners only. Invites someone by email. Returns their staff id. */
-    addStaff: staffMutation(staff.add, { email: v.string(), role: vRole }),
+    addStaff: staffMutation(
+      staff.add,
+      { email: v.string(), role: vRole },
+      {},
+      () => true,
+    ),
     /** Owners only. */
-    setStaffRole: staffMutation(staff.setRole, {
-      staffId: v.string(),
-      role: vRole,
-    }),
+    setStaffRole: staffMutation(
+      staff.setRole,
+      { staffId: v.string(), role: vRole },
+      {},
+      ({ role }) => role === "owner",
+    ),
     /** Owners only. Takes away access, or withdraws an invitation. */
     removeStaff: staffMutation(staff.remove, { staffId: v.string() }),
+    /**
+     * Owners only. Who invited, joined, changed and removed, newest first, for
+     * `usePaginatedQuery`.
+     */
+    listStaffChanges: staffQuery(staff.changes, {
+      paginationOpts: paginationOptsValidator,
+    }),
 
     /**
      * The time zone, whether an owner has set it yet, and what is wrong with the
@@ -613,13 +664,34 @@ export function createBackOffice<DataModel extends GenericDataModel>(
      * with a `userCode`. To allow one of those, pass the code once the person
      * has said that their agent shows the same.
      */
-    answerConnectionRequest: signIn.authorize,
+    answerConnectionRequest: actionGeneric({
+      args: {
+        requestId: v.string(),
+        approve: v.boolean(),
+        userCode: v.optional(v.string()),
+      },
+      handler: async (ctx, args): Promise<{ redirectUrl: string | null }> => {
+        const { authorize } = args.approve ? giveAccess : signIn;
+        return await handlerOf(authorize)(ctx, args);
+      },
+    }),
     /**
      * An action, called with a `name`. Makes a key for an AI app that can't sign
      * in. The `apiKey` it returns can't be shown again.
      */
-    createKey: signIn.createApiKey,
+    createKey: giveAccess.createApiKey,
   };
+}
+
+/**
+ * What a function of `McpServer` does, to do it as a part of ours. Convex keeps
+ * it on every function it makes, and leaves it out of the types.
+ */
+function handlerOf<Args extends DefaultFunctionArgs, Returns>(
+  action: RegisteredAction<"public", Args, Returns>,
+) {
+  type Handler = (ctx: GenericActionCtx<any>, args: Args) => Returns;
+  return (action as unknown as { _handler: Handler })._handler;
 }
 
 /** Null for no public templates. */

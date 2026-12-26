@@ -41,6 +41,7 @@ const schema = defineSchema({
     name: v.string(),
     email: v.string(),
     emailVerified: v.boolean(),
+    signedInLongAgo: v.optional(v.boolean()),
   }).index("by_login", ["login"]),
 });
 type AppQueryCtx = GenericQueryCtx<
@@ -54,18 +55,26 @@ const app = defineTestApp({
   components: { backOffice: componentTest },
 });
 
+async function signedInPerson(ctx: AppQueryCtx) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return null;
+  return await ctx.db
+    .query("people")
+    .withIndex("by_login", (q) => q.eq("login", identity.subject))
+    .unique();
+}
+
 const backOffice = createBackOffice(app.components.backOffice, {
   name: "Acme Back Office",
   appUrl: "https://acme.example/",
   basePath: "/backoffice/",
   mcp: { siteUrl: "https://api.acme.example" },
+  beforeGivingAccess: async (ctx: AppQueryCtx) => {
+    const person = await signedInPerson(ctx);
+    if (person?.signedInLongAgo) throw new ConvexError("Sign in again.");
+  },
   getUser: async (ctx: AppQueryCtx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return null;
-    const person = await ctx.db
-      .query("people")
-      .withIndex("by_login", (q) => q.eq("login", identity.subject))
-      .unique();
+    const person = await signedInPerson(ctx);
     // The whole document, extra fields and all, as many apps would do.
     return person && { ...person, id: person._id };
   },
@@ -150,6 +159,8 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
   setStaffRole: (t) =>
     t.mutation(api.backOffice.setStaffRole, { staffId: id, role: "owner" }),
   removeStaff: (t) => t.mutation(api.backOffice.removeStaff, { staffId: id }),
+  listStaffChanges: (t) =>
+    t.query(api.backOffice.listStaffChanges, { paginationOpts }),
   getSettings: (t) => t.query(api.backOffice.getSettings, {}),
   setTimeZone: (t) =>
     t.mutation(api.backOffice.setTimeZone, { timeZone: "Europe/Paris" }),
@@ -300,6 +311,7 @@ describe("access", () => {
       "addStaff",
       "setStaffRole",
       "removeStaff",
+      "listStaffChanges",
       "setTimeZone",
     ]) {
       expect(await errorCode(staffFunctions[name](as("max")))).toBe(
@@ -331,6 +343,84 @@ describe("access", () => {
       paginationOpts,
     });
     expect(page).toMatchObject([{ by: { name: "max" }, via: "app" }]);
+  });
+});
+
+describe("what the app can do about access", () => {
+  test("refuse to give any, but not to take it away", async () => {
+    const { t, as } = await start();
+    const olivia = as("olivia");
+    const { oauth, clients } = app.components.backOffice.mcp;
+    const redirectUri = "https://claude.ai/callback";
+    await t.mutation(clients.register, {
+      clientId: "claude",
+      redirectUris: [redirectUri],
+    });
+    await t.mutation(oauth.createAuthRequest, {
+      requestId: "request",
+      clientId: "claude",
+      redirectUri,
+      codeChallenge: "challenge",
+      scopes: [],
+      resource: "https://api.acme.example/back-office/mcp",
+      ttlMs: 600_000,
+    });
+    const setSignedInLongAgo = (signedInLongAgo: boolean) =>
+      t.run(async (ctx) => {
+        const people = await ctx.db.query("people").take(10);
+        const { _id } = people.find((one) => one.login === "olivia")!;
+        await ctx.db.patch("people", _id, { signedInLongAgo });
+      });
+    const staff = await olivia.query(api.backOffice.listStaff, {});
+    const max = staff.find((one) => one.name === "max")!;
+    const makeKey = () =>
+      olivia.action(api.backOffice.createKey, { name: "Laptop" });
+    const answer = (approve: boolean) =>
+      olivia.action(api.backOffice.answerConnectionRequest, {
+        requestId: "request",
+        approve,
+      });
+    const setRole = (role: "owner" | "member") =>
+      olivia.mutation(api.backOffice.setStaffRole, { staffId: max.id, role });
+
+    await setSignedInLongAgo(true);
+    for (const attempt of [
+      makeKey,
+      () => answer(true),
+      () => staffFunctions.addStaff(olivia),
+      () => setRole("owner"),
+    ]) {
+      await expect(attempt()).rejects.toMatchObject({ data: "Sign in again." });
+    }
+    expect(
+      await olivia.query(api.backOffice.listConnections, {}),
+    ).toMatchObject({ connections: [] });
+    expect((await answer(false)).redirectUrl).toContain("error=access_denied");
+    await setRole("member");
+    await olivia.mutation(api.backOffice.removeStaff, { staffId: max.id });
+
+    await setSignedInLongAgo(false);
+    await makeKey();
+  });
+
+  test("end someone's, with the id that it gave them", async () => {
+    const { t, as } = await start();
+    await as("max").action(api.backOffice.createKey, { name: "Laptop" });
+    const people = await t.run((ctx) => ctx.db.query("people").take(10));
+    const { _id: userId } = people.find((one) => one.login === "max")!;
+    // As the app would, in a mutation of its own.
+    await t.run(async (ctx) => {
+      await ctx.runMutation(app.components.backOffice.staff.endAccess, {
+        userId,
+      });
+      await ctx.db.delete("people", userId);
+    });
+    const olivia = as("olivia");
+    const staff = await olivia.query(api.backOffice.listStaff, {});
+    expect(staff.map((one) => one.name)).not.toContain("max");
+    expect(
+      await olivia.query(api.backOffice.listConnections, { everyone: true }),
+    ).toMatchObject({ connections: [] });
   });
 });
 
