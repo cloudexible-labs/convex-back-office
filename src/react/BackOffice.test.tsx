@@ -945,8 +945,11 @@ test("editing a schedule says what happens, and saves only what changed", async 
       { scheduleId: "sch1", rule: { ...schedule.rule, time: "10:30" } },
     ],
   ]);
-  expect(document.activeElement?.getAttribute("aria-label")).toBe(
-    "Edit schedule",
+  // An effect moves the focus, which can come after the heading.
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Edit schedule",
+    ),
   );
 });
 
