@@ -256,7 +256,7 @@ function TakeOff(props: { file: LibraryFile; onTakeOff: () => void }) {
     <>
       <Button
         className="bo-text-button"
-        aria-label={`Take ${file.name} off this template`}
+        aria-label={`Take it off: ${file.name}`}
         inactive={pending}
         onClick={() => {
           props.onTakeOff();

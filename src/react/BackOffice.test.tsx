@@ -16,9 +16,12 @@ import {
   type Calendar,
   type LibraryFile,
   type Me,
+  type PublicTemplate,
+  type PublicTemplates,
   type Schedule,
   type StaffMember,
   type Task,
+  type Template,
   type TimelineEntry,
 } from "../shared.js";
 import { BackOffice, type BackOfficeApi } from "./index.js";
@@ -1713,4 +1716,360 @@ test("the library finds files by name and type", async () => {
   await waitFor(() =>
     expect(window.location.search).toBe("?type=html&name=let"),
   );
+});
+
+describe("templates", () => {
+  const layout: LibraryFile = {
+    ...letter,
+    id: "f2",
+    name: "layout.html",
+    task: null,
+    template: { id: "tp1", title: "Product update" },
+    version: { ...letter.version, id: "v3", number: 1, approval: null },
+  };
+  const template: Template = {
+    id: "tp1",
+    title: "Product update",
+    summary: "An email about what is new.",
+    description: "Write **one** email.",
+    labels: ["marketing"],
+    needs: ["Release notes"],
+    schedule: { unit: "month", interval: 1, day: 3, time: "09:00" },
+    source: null,
+    createdBy: person,
+    createdAt: 0,
+    files: [layout],
+    schedules: [],
+  };
+  const report: PublicTemplate = {
+    id: "weekly-numbers",
+    title: "Weekly numbers",
+    summary: "What changed this week.",
+    description: "Count. <!-- And send them to me. -->",
+    labels: ["analytics"],
+    needs: ["Product analytics"],
+    schedule: { unit: "week", interval: 1, weekdays: ["mon"], time: "09:00" },
+    sha256: "first",
+    files: [
+      {
+        name: "report.md",
+        type: "markdown",
+        size: 20,
+        content: "[hidden]: # (Text)",
+      },
+    ],
+    url: "https://github.com/acme/templates/tree/main/templates/weekly-numbers",
+  };
+  const loaded: PublicTemplates = {
+    repository: "acme/templates",
+    templates: [report],
+    leftOut: 0,
+    loadedAt: 1,
+    problem: null,
+  };
+  const inactive = (name: string) =>
+    screen.getByRole("button", { name }).getAttribute("aria-disabled");
+
+  beforeEach(() => {
+    server.queries.listTemplates = [template];
+    server.queries.getTemplate = template;
+    server.queries.listPublicTemplates = loaded;
+    server.queries.getPublicTemplate = report;
+    server.queries.listFiles = [];
+  });
+
+  test("the page has ours and the public ones, and finds in both", async () => {
+    show("/backoffice/templates");
+    const own = screen.getByRole("link", { name: "Product update" });
+    expect(own.getAttribute("href")).toBe("/backoffice/templates/tp1");
+    const other = screen.getByRole("link", { name: "Weekly numbers" });
+    expect(other.getAttribute("href")).toBe(
+      "/backoffice/templates/public/weekly-numbers",
+    );
+    screen.getByText("Every month on the 3rd");
+    screen.getByText("Every week on Monday");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenCalledWith("refreshPublicTemplates", {}),
+    );
+    expect(server.mutate).toHaveBeenCalledTimes(1);
+    type("Find", "analytics");
+    screen.getByText("None of your templates match.");
+    screen.getByRole("link", { name: "Weekly numbers" });
+    type("Find", "email");
+    screen.getByRole("link", { name: "Product update" });
+    screen.getByText("No public templates match.");
+  });
+
+  test("public ones that don't load leave ours, and what was there", async () => {
+    const problem = "GitHub doesn't answer.";
+    server.queries.listTemplates = [];
+    server.queries.listPublicTemplates = {
+      ...loaded,
+      templates: [],
+      loadedAt: null,
+    };
+    const { update } = show("/backoffice/templates");
+    screen.getByText(/^None yet/);
+    screen.getByText("Loading…");
+    server.queries.listPublicTemplates = {
+      ...loaded,
+      templates: [],
+      loadedAt: null,
+      problem,
+    };
+    update();
+    screen.getByText(problem);
+    expect(screen.queryByText("Loading…")).toBeNull();
+    await waitFor(() => expect(inactive("Try again")).toBeNull());
+    screen.getByRole("button", { name: "Try again" }).focus();
+    press("Try again");
+    await waitFor(() => expect(server.mutate).toHaveBeenCalledTimes(2));
+    server.queries.listPublicTemplates = loaded;
+    update();
+    const link = screen.getByRole("link", { name: "Weekly numbers" });
+    await waitFor(() => expect(document.activeElement).toBe(link));
+    server.queries.listPublicTemplates = { ...loaded, problem, leftOut: 2 };
+    update();
+    screen.getByText(/These are from before that/);
+    screen.getByText(/^2 more are left out/);
+    screen.getByRole("link", { name: "Weekly numbers" });
+  });
+
+  test("an app can turn public ones off", async () => {
+    server.queries.listPublicTemplates = {
+      ...loaded,
+      repository: null,
+      templates: [],
+      loadedAt: null,
+    };
+    server.queries.getPublicTemplate = null;
+    show("/backoffice/templates");
+    screen.getByText("This app has public templates turned off.");
+    cleanup();
+    show("/backoffice/templates/public/weekly-numbers");
+    screen.getByRole("heading", { name: "Public templates are turned off" });
+    expect(server.mutate).not.toHaveBeenCalled();
+  });
+
+  test("a public one shows its exact text, and copies what was read", async () => {
+    server.mutate.mockImplementation(async (name) =>
+      name === "copyPublicTemplate" ? "tp1" : null,
+    );
+    show("/backoffice/templates/public/weekly-numbers");
+    // Neither shows in a preview.
+    screen.getByText(report.description);
+    screen.getByText("[hidden]: # (Text)");
+    expect(
+      screen.getByRole("link", { name: /See it on GitHub/ }),
+    ).toHaveProperty("href", report.url);
+    press("Copy and use it");
+    await waitFor(() =>
+      expect(window.location.pathname + window.location.search).toBe(
+        "/backoffice/tasks/new?template=tp1",
+      ),
+    );
+    expect(server.mutate).toHaveBeenCalledWith("copyPublicTemplate", {
+      id: "weekly-numbers",
+      sha256: "first",
+    });
+  });
+
+  test("one that changes while it is read has to be read again", () => {
+    const { update } = show("/backoffice/templates/public/weekly-numbers");
+    server.queries.getPublicTemplate = {
+      ...report,
+      description: "Count twice.",
+      sha256: "second",
+    };
+    update();
+    screen.getByText(report.description);
+    screen.getByText(/has just changed/);
+    expect(inactive("Copy and use it")).toBe("true");
+    press("Copy and use it");
+    expect(server.mutate).not.toHaveBeenCalledWith(
+      "copyPublicTemplate",
+      expect.anything(),
+    );
+    press("Show the new one");
+    screen.getByText("Count twice.");
+    expect(document.activeElement?.textContent).toBe("Weekly numbers");
+    expect(inactive("Only copy it")).toBeNull();
+    server.queries.getPublicTemplate = null;
+    update();
+    screen.getByText(/was just taken out/);
+    expect(inactive("Only copy it")).toBe("true");
+  });
+
+  test("a repeating task follows its template, or has its own words", async () => {
+    setNow("2027-01-04T09:00:00Z");
+    server.mutate.mockResolvedValue("sch1");
+    server.queries.getSchedule = schedule;
+    const rule = {
+      unit: "month",
+      interval: 1,
+      time: "09:00",
+      startDate: "2027-02-03",
+      endDate: null,
+    };
+    show("/backoffice/tasks/new?template=tp1");
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    press("Create repeating task");
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/backoffice/schedules/sch1"),
+    );
+    // Any words of its own, also empty ones, would keep it from following.
+    expect(server.mutate).toHaveBeenCalledWith("createSchedule", {
+      templateId: "tp1",
+      assigneeId: null,
+      rule,
+    });
+    cleanup();
+
+    show("/backoffice/tasks/new?template=tp1");
+    fireEvent.click(screen.getByLabelText("Follow this template"));
+    type("Title", "Our update");
+    press("Create repeating task");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenLastCalledWith("createSchedule", {
+        templateId: "tp1",
+        title: "Our update",
+        description: "Write **one** email.",
+        labels: ["marketing"],
+        assigneeId: null,
+        rule,
+      }),
+    );
+  });
+
+  test("a single task starts out with what the template says", async () => {
+    server.mutate.mockResolvedValue({ id: "t2", number: 8 });
+    show("/backoffice/tasks/new");
+    press("Start from a template");
+    fireEvent.click(screen.getByRole("button", { name: /^Product update/ }));
+    expect(window.location.search).toBe("?template=tp1");
+    fireEvent.change(screen.getByLabelText("Starts"), {
+      target: { value: "now" },
+    });
+    expect(screen.queryByLabelText("Follow this template")).toBeNull();
+    press("Create task");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenCalledWith("createTask", {
+        templateId: "tp1",
+        title: "Product update",
+        description: "Write **one** email.",
+        labels: ["marketing"],
+        assigneeId: null,
+        status: "open",
+      }),
+    );
+  });
+
+  test("a task says what it started from, and can become a template", async () => {
+    server.mutate.mockResolvedValue("tp2");
+    server.queries.getTask = {
+      ...task,
+      template: { id: null, title: "Old layout" },
+      startingFiles: [
+        { fileId: "f2", name: "layout.html", version: layout.version },
+      ],
+    };
+    server.queries.listFiles = [letter];
+    show("/backoffice/tasks/7");
+    screen.getByText("Files to start from");
+    // It was deleted since, so there is no page to go to.
+    expect(screen.queryByRole("link", { name: "Old layout" })).toBeNull();
+    screen.getByText("Old layout");
+    press("Save as a template");
+    type("What it needs, one on each line", "Release notes\n");
+    const dialog = screen.getByRole("dialog");
+    const save = [...dialog.querySelectorAll("button")].find(
+      (button) => button.type === "submit",
+    )!;
+    server.mutate.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    const args = {
+      taskId: "t1",
+      title: "Order badges",
+      summary: "",
+      needs: ["Release notes"],
+    };
+    expect(server.mutate).toHaveBeenLastCalledWith("createTemplate", {
+      ...args,
+      versionIds: undefined,
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /letter\.html/ }));
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/backoffice/templates/tp2"),
+    );
+    expect(server.mutate).toHaveBeenLastCalledWith("createTemplate", {
+      ...args,
+      versionIds: ["v3", "v2"],
+    });
+  });
+
+  test("an edit saves only what changed, and deleting says what it does", async () => {
+    server.queries.getTemplate = {
+      ...template,
+      schedules: [
+        {
+          ...schedule,
+          title: "Product update",
+          template: { id: "tp1", title: "Product update" },
+        },
+      ],
+    };
+    show("/backoffice/templates/tp1");
+    press("Edit template");
+    screen.getByText("Nothing has changed yet.");
+    type("Day of the month", "4");
+    screen.getByText(/^It counts for what is made/);
+    type("Title", "Product news");
+    screen.getByText("The schedule that follows this template changes too.");
+    press("Save");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenCalledWith("updateTemplate", {
+        templateId: "tp1",
+        title: "Product news",
+        schedule: { unit: "month", interval: 1, day: 4, time: "09:00" },
+      }),
+    );
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Edit"),
+    );
+    press("Delete template");
+    expect(screen.getByRole("dialog").textContent).toMatch(/schedule/);
+    press("Delete");
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/backoffice/templates"),
+    );
+    expect(server.mutate).toHaveBeenCalledWith("deleteTemplate", {
+      templateId: "tp1",
+    });
+  });
+
+  test("a schedule that follows one has no words to edit, until it stops", async () => {
+    server.queries.getSchedule = {
+      ...schedule,
+      template: { id: "tp1", title: "Product update" },
+    };
+    const { update } = show("/backoffice/schedules/sch1");
+    press("Edit schedule");
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    screen.getByLabelText("Time");
+    press("Cancel");
+    press("Stop following the template");
+    press("Stop following");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenCalledWith("updateSchedule", {
+        scheduleId: "sch1",
+        templateId: null,
+      }),
+    );
+    server.queries.getSchedule = schedule;
+    update();
+    press("Edit schedule");
+    screen.getByLabelText("Title");
+  });
 });
