@@ -402,6 +402,22 @@ Hello! Add the name in *Settings*, and the next invoice has it.
 Hello! You can switch at any time, and we take off what you have paid already.
 `;
 
+/** A template that Olivia made, with a file to start from. */
+const TEMPLATE = {
+  title: "Send the product update",
+  summary: "An email to all customers about what is new.",
+  description: `Write one email about what customers will notice since the last update.
+
+1. Read the release notes since then. Leave out what isn't live for everyone.
+2. Start from \`product update.html\`. Replace all of its words, and keep its layout.
+3. Put the finished email on this task and ask for approval of it.
+
+If nothing is worth an email, say so in a comment and move the task to Done.`,
+  labels: ["marketing"],
+  needs: ["Release notes (read access)"],
+  schedule: { unit: "month" as const, interval: 1, day: 3, time: "09:00" },
+};
+
 /** In the order they are added, so the last one is on top of the library. */
 const FILES: SampleFile[] = [
   {
@@ -502,9 +518,36 @@ export const seed = internalAction({
       const taskId = added.find((task) => task.title === file.task)?.id;
       await addSampleFile(ctx, file, taskId);
     }
-    return "Added sample staff, tasks, schedules and files.";
+    await addSampleTemplate(ctx);
+    return "Added sample staff, tasks, schedules, templates and files.";
   },
 });
+
+/** With a task that repeats and follows it, and one that is done once. */
+async function addSampleTemplate(ctx: ActionCtx) {
+  const { templates, schedules, tasks } = components.backOffice;
+  const actor = { userId: idOf("olivia"), via: "app" as const };
+  const fileName = "product update.html";
+  const content = newsletter("What is new", "One thing to try this month.");
+  const templateId = await ctx.runMutation(templates.create, {
+    ...TEMPLATE,
+    actor,
+    uploadIds: [await upload(ctx, actor, { fileName, content })],
+  });
+  const { day, ...rule } = TEMPLATE.schedule;
+  const month = new Date().toISOString().slice(0, 7);
+  await ctx.runMutation(schedules.create, {
+    actor,
+    templateId,
+    rule: { ...rule, startDate: `${month}-0${day}`, endDate: null },
+  });
+  await ctx.runMutation(tasks.create, {
+    actor,
+    templateId,
+    title: "Tell customers about the new receipts",
+    startAt: Date.now() + 2 * DAY,
+  });
+}
 
 async function addSampleFile(
   ctx: ActionCtx,

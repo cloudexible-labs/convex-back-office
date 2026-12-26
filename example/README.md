@@ -7,7 +7,7 @@ Run it from the root of the repo:
 
 ```sh
 npm run dev           # the backend, on this machine
-npm run seed          # in a second terminal: sample staff, tasks, schedules and files
+npm run seed          # in a second terminal: sample staff, tasks, schedules, templates and files
 npm run dev:frontend  # the app
 ```
 
@@ -18,6 +18,15 @@ The Back Office's MCP server is at `http://127.0.0.1:3211/back-office/mcp`, and
 Settings says how to connect an AI app on this machine to it. The example has a
 tiny one of its own as well, in `convex/mcp.ts`, to show and test that both work
 next to each other.
+
+To try public templates that you are writing, serve the folder with their
+`index.json` on this machine and say where that is:
+
+```sh
+npx convex env set PUBLIC_TEMPLATES http://localhost:8080
+```
+
+It also takes the name of a GitHub repository.
 
 **The sign-in is for this demo only.** `convex/demo.ts` and `src/demoAuth.ts`
 let anyone be any of a few made-up people, without a password: an owner, a

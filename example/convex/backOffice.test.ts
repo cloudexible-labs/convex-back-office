@@ -62,11 +62,12 @@ test("sample tasks are added once", async () => {
   // Signed in the way the demo does it, to check that the seed uses the same id.
   const olivia = t.withIdentity({ subject: "olivia", issuer });
   const board = await olivia.query(api.backOffice.getBoard, {});
-  expect(board.map((column) => column.tasks.length)).toEqual([10, 2, 2, 3]);
+  expect(board.map((column) => column.tasks.length)).toEqual([12, 2, 2, 3]);
   const { page } = await olivia.query(api.backOffice.listFiles, {
     paginationOpts: { numItems: 10, cursor: null },
   });
   expect(page.map((file) => [file.name, file.version.type])).toEqual([
+    ["product update.html", "html"],
     ["newsletter.html", "html"],
     ["replies.md", "markdown"],
     ["report.md", "markdown"],
@@ -76,15 +77,35 @@ test("sample tasks are added once", async () => {
   ]);
   // One that is approved, and one with a newer version that isn't.
   expect(
-    page.slice(1, 3).map((file) => [file.version.number, file.approvedVersion]),
+    page.slice(2, 4).map((file) => [file.version.number, file.approvedVersion]),
   ).toEqual([
     [2, 1],
     [1, 1],
   ]);
   const { content } = await olivia.action(api.backOffice.readFile, {
-    versionId: page[0].version.id,
+    versionId: page[1].version.id,
   });
   expect(new TextDecoder().decode(content)).toContain("Spring is here");
+
+  // A template, with a task that repeats and one that doesn't.
+  const [{ id: templateId }] = await olivia.query(
+    api.backOffice.listTemplates,
+    {},
+  );
+  const template = await olivia.query(api.backOffice.getTemplate, {
+    templateId,
+  });
+  expect(template).toMatchObject({
+    title: "Send the product update",
+    files: [{ name: "product update.html" }],
+    schedules: [{ task: { title: "Send the product update" } }],
+  });
+  const { number } = board[0].tasks.find(
+    ({ title }) => title === "Tell customers about the new receipts",
+  )!;
+  expect(await olivia.query(api.backOffice.getTask, { number })).toMatchObject({
+    startingFiles: [{ name: "product update.html" }],
+  });
 });
 
 test("the exported functions are what the interface expects", () => {
