@@ -1,32 +1,22 @@
 import { useMutation, useQuery } from "convex/react";
-import {
-  useCallback,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { LIMITS, type LibraryFile } from "../shared.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { ChangedMeanwhile, EditButton, FormActions } from "./editing.js";
-import { Field } from "./fields.js";
 import { FileTaskContext, useVersions } from "./fileData.js";
 import { ApprovalMark, FileVersions } from "./FileBox.js";
-import { TYPE_NAMES, formatSize } from "./fileWords.js";
+import { formatSize } from "./fileWords.js";
 import { useFocusNext } from "./focus.js";
 import { useEditing, useSubmit } from "./forms.js";
+import { FilePlace } from "./FilePlace.js";
 import { NotFound } from "./NotFound.js";
 import { Link } from "./router.js";
 import { changeSearch, navigate, useRouter } from "./routes.js";
 import {
-  Button,
   ConfirmDialog,
-  Dialog,
   ErrorNote,
   Loading,
   PageHeading,
-  StatusName,
   TimeAgo,
   ViaAgent,
 } from "./ui.js";
@@ -74,7 +64,7 @@ function LoadedFile({ file }: { file: LibraryFile }) {
       <FileName file={file} canEdit={!isWaiting} />
       <div className="bo-file-place">
         <ApprovalMark file={file} />
-        <TaskOfFile
+        <FilePlace
           file={file}
           canMove={!isWaiting}
           onTakeOff={() => focusNext(".bo-file-place button")}
@@ -173,140 +163,6 @@ function NameForm(props: { file: LibraryFile; onDone: () => void }) {
       <ErrorNote>{error}</ErrorNote>
       <FormActions pending={pending} onCancel={onDone} />
     </form>
-  );
-}
-
-/** Which task or template it is on, and a way to change that. */
-function TaskOfFile(props: {
-  file: LibraryFile;
-  canMove: boolean;
-  /** Called right before that button goes away. */
-  onTakeOff: () => void;
-}) {
-  const { file, canMove } = props;
-  const { api, announce } = useStaff();
-  const move = useMutation(api.moveFile);
-  const { pending, error, submit } = useSubmit();
-  const [isChoosing, setIsChoosing] = useState(false);
-  return (
-    <>
-      <p>
-        {TYPE_NAMES[file.version.type]}
-        {file.task ? (
-          <>
-            {" on "}
-            <Link to={`/tasks/${file.task.number}`}>
-              #{file.task.number} {file.task.title}
-            </Link>
-          </>
-        ) : file.template ? (
-          <>
-            {" to start from, in the template "}
-            <Link to={`/templates/${file.template.id}`}>
-              {file.template.title}
-            </Link>
-          </>
-        ) : (
-          ", on no task"
-        )}
-      </p>
-      {canMove && (
-        <span>
-          <button
-            type="button"
-            className="bo-text-button"
-            onClick={() => setIsChoosing(true)}
-          >
-            {file.task ? "Move to another task" : "Put it on a task"}
-          </button>
-          {(file.task || file.template) && (
-            <Button
-              className="bo-text-button"
-              inactive={pending}
-              onClick={() => {
-                props.onTakeOff();
-                void submit(async () => {
-                  await move({ fileId: file.id, taskId: null });
-                  announce(
-                    `Took ${file.name} off its ${file.task ? "task" : "template"}.`,
-                  );
-                });
-              }}
-            >
-              Take it off
-            </Button>
-          )}
-        </span>
-      )}
-      <ErrorNote>{error}</ErrorNote>
-      {isChoosing && (
-        <TaskDialog file={file} onClose={() => setIsChoosing(false)} />
-      )}
-    </>
-  );
-}
-
-function TaskDialog(props: { file: LibraryFile; onClose: () => void }) {
-  const { file, onClose } = props;
-  const { api, announce } = useStaff();
-  const move = useMutation(api.moveFile);
-  const { pending, error, submit } = useSubmit();
-  const [text, setText] = useState("");
-  const found = useQuery(
-    api.searchTasks,
-    text.trim() ? { text } : "skip",
-  )?.filter((task) => task.id !== file.task?.id);
-  const id = useId();
-  return (
-    <Dialog title="Put it on a task" onClose={onClose}>
-      <p className="bo-muted">{file.name}</p>
-      <Field id={id} label="Find a task by its title or number">
-        <input
-          id={id}
-          type="search"
-          className="bo-input"
-          value={text}
-          autoComplete="off"
-          autoFocus
-          onChange={(event) => setText(event.target.value)}
-        />
-      </Field>
-      <div role="status">
-        {found?.length === 0 && <p className="bo-hint">No tasks match.</p>}
-      </div>
-      {found && found.length > 0 && (
-        <ul className="bo-rows bo-choices">
-          {found.map((task) => (
-            <li key={task.id}>
-              <Button
-                className="bo-choice"
-                inactive={pending}
-                onClick={() =>
-                  void submit(async () => {
-                    await move({ fileId: file.id, taskId: task.id });
-                    announce(`Put ${file.name} on #${task.number}.`);
-                    onClose();
-                  })
-                }
-              >
-                <span>
-                  <span className="bo-number">#{task.number}</span> {task.title}
-                </span>
-                <span className="bo-hint">
-                  <StatusName status={task.status} />
-                </span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ErrorNote>{error}</ErrorNote>
-      <div className="bo-actions">
-        <button type="button" className="bo-button" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </Dialog>
   );
 }
 

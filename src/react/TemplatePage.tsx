@@ -1,12 +1,13 @@
 import { useMutation, useQuery } from "convex/react";
 import { useId, useRef, useState, type FormEvent } from "react";
-import type { LibraryFile, Template } from "../shared.js";
+import type { Template } from "../shared.js";
 import { FilePicker, UploadList } from "./AddFiles.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { useDraft } from "./drafts.js";
 import { useFileDrop, usePaste } from "./drops.js";
 import { ChangedMeanwhile, EditButton, FormActions } from "./editing.js";
 import { FileBox } from "./FileBox.js";
+import { TakeOffTemplate } from "./FilePlace.js";
 import { useFocusNext } from "./focus.js";
 import { changedFields, labelsIn, useEditing, useSubmit } from "./forms.js";
 import { Markdown } from "./Markdown.js";
@@ -23,7 +24,6 @@ import {
   type TemplateContent,
 } from "./templateWords.js";
 import {
-  Button,
   ConfirmDialog,
   ErrorNote,
   Labels,
@@ -227,8 +227,9 @@ function Files(props: { template: Template; uploads: Uploads }) {
           <ul className="bo-file-list">
             {files.map((file) => (
               <FileBox key={file.id} file={file} startsOpen={false}>
-                <TakeOff
+                <TakeOffTemplate
                   file={file}
+                  followers={schedules.length}
                   onTakeOff={() => focusNext("[data-file-picker]")}
                 />
               </FileBox>
@@ -239,37 +240,12 @@ function Files(props: { template: Template; uploads: Uploads }) {
         uploads.list.length === 0 && (
           <p className="bo-hint">
             None yet. Add a layout or a document that each task starts from. You
-            can also drop files on this page, or paste them.
+            can also drop files on this page, or paste them. One that is in the
+            library already can be put here from its own page.
           </p>
         )
       )}
     </section>
-  );
-}
-
-function TakeOff(props: { file: LibraryFile; onTakeOff: () => void }) {
-  const { file } = props;
-  const { api, announce } = useStaff();
-  const move = useMutation(api.moveFile);
-  const { pending, error, submit } = useSubmit();
-  return (
-    <>
-      <Button
-        className="bo-text-button"
-        aria-label={`Take it off: ${file.name}`}
-        inactive={pending}
-        onClick={() => {
-          props.onTakeOff();
-          void submit(async () => {
-            await move({ fileId: file.id, taskId: null });
-            announce(`Took ${file.name} off. It is still in the library.`);
-          });
-        }}
-      >
-        Take it off
-      </Button>
-      <ErrorNote>{error}</ErrorNote>
-    </>
   );
 }
 

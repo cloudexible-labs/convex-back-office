@@ -1765,6 +1765,7 @@ describe("templates", () => {
     templates: [report],
     leftOut: 0,
     loadedAt: 1,
+    triedAt: 1,
     problem: null,
   };
   const inactive = (name: string) =>
@@ -1815,10 +1816,13 @@ describe("templates", () => {
       ...loaded,
       templates: [],
       loadedAt: null,
+      triedAt: Date.now(),
       problem,
     };
     update();
-    screen.getByText(problem);
+    expect(screen.getByText(/doesn't answer/).textContent).toMatch(
+      /Last tried just now/,
+    );
     expect(screen.queryByText("Loading…")).toBeNull();
     await waitFor(() => expect(inactive("Try again")).toBeNull());
     screen.getByRole("button", { name: "Try again" }).focus();
@@ -1939,6 +1943,92 @@ describe("templates", () => {
         rule,
       }),
     );
+  });
+
+  test("a form that was left gets what the template says by now", async () => {
+    setNow("2027-01-04T09:00:00Z");
+    server.mutate.mockResolvedValue({ id: "t2", number: 8 });
+    show("/backoffice/tasks/new?template=tp1");
+    type("Starts", "now");
+    type("Title", "Our update");
+    cleanup();
+    server.queries.getTemplate = {
+      ...template,
+      title: "Product news",
+      description: "Write one email, without a typo.",
+      labels: ["email"],
+      schedule: { unit: "month", interval: 1, day: 20, time: "08:00" },
+    };
+    show("/backoffice/tasks/new?template=tp1");
+    // Theirs, and nothing else.
+    expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
+      "Our update",
+    );
+    type("Starts", "repeats");
+    screen.getByText(/20th/);
+    type("Starts", "now");
+    press("Create task");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenCalledWith("createTask", {
+        templateId: "tp1",
+        title: "Our update",
+        description: "Write one email, without a typo.",
+        labels: ["email"],
+        assigneeId: null,
+        status: "open",
+      }),
+    );
+  });
+
+  test("taking a file off says who else loses it, and it can be put back", async () => {
+    const followed = {
+      ...template,
+      schedules: [{ ...schedule, template: { id: "tp1", title: "x" } }],
+    };
+    server.queries.getTemplate = followed;
+    server.queries.getFile = layout;
+    server.queries.listFileVersions = [layout.version];
+    server.queries.searchTasks = [task];
+    show("/backoffice/templates/tp1");
+    press("layout.html");
+    press("Take it off: layout.html");
+    expect(screen.getByRole("dialog").textContent).toMatch(/schedule .*loses/);
+    expect(server.mutate).not.toHaveBeenCalledWith(
+      "moveFile",
+      expect.anything(),
+    );
+    press("Take it off");
+    const off = { fileId: "f2", taskId: null };
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenLastCalledWith("moveFile", off),
+    );
+    cleanup();
+
+    const { update } = show("/backoffice/library/f2");
+    press("Put it on a task");
+    expect(screen.getByRole("dialog").textContent).toMatch(
+      /leaves the template Product update.*schedule .*loses/,
+    );
+    press("Cancel");
+    // Without schedules there is nobody to warn about.
+    server.queries.getTemplate = template;
+    update();
+    server.mutate.mockClear();
+    press("Take it off: layout.html");
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenLastCalledWith("moveFile", off),
+    );
+    server.queries.getFile = { ...layout, template: null };
+    update();
+    press("Put it on a template");
+    fireEvent.click(screen.getByRole("button", { name: /^Product update/ }));
+    await waitFor(() =>
+      expect(server.mutate).toHaveBeenLastCalledWith("moveFile", {
+        fileId: "f2",
+        templateId: "tp1",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   test("a single task starts out with what the template says", async () => {

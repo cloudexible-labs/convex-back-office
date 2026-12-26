@@ -1405,21 +1405,26 @@
 }
 .back-office .bo-template-needs {
   width: 270px;
+  overflow-wrap: anywhere;
 }
-.back-office :is(.bo-row-meta, .bo-template-needs):empty {
+.back-office .bo-row-meta:empty {
   display: none;
 }
 .back-office .bo-needs {
   display: grid;
   gap: 4px;
+  overflow-wrap: anywhere;
 }
 .back-office .bo-template-head {
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 .back-office .bo-template-body,
 .back-office .bo-choose-files {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  overflow-wrap: anywhere;
 }
 .back-office .bo-template-body .bo-file-view {
   max-height: 240px;
@@ -1428,7 +1433,6 @@
   gap: 6px;
   min-width: 0;
   border: 0;
-  overflow-wrap: anywhere;
 }
 
 /* Calendar */
@@ -1820,6 +1824,9 @@
   .back-office .bo-template-when,
   .back-office .bo-template-needs {
     width: auto;
+  }
+  .back-office .bo-template-needs:empty {
+    display: none;
   }
   .back-office :is(.bo-schedule-row, .bo-file-row) .bo-row-main {
     flex-basis: 100%;

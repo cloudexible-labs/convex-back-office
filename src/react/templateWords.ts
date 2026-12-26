@@ -141,6 +141,20 @@ export const linesOf = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
+/** What a template and its schedules lose with a file, in sentences. */
+export function takeOffEffects(
+  /** How many schedules follow it. Absent while that isn't known. */
+  followers: number | undefined,
+) {
+  const text = "The text of the template may still name it.";
+  if (followers === undefined || followers === 0) return text;
+  const lose =
+    followers === 1
+      ? "The schedule that follows the template loses it too, and so does its next task, unless someone has touched that."
+      : `The ${followers} schedules that follow the template lose it too, and so do their next tasks, unless someone has touched those.`;
+  return `${lose} ${text}`;
+}
+
 /** What saving a change to a template does, in sentences. */
 export function templateEffects(
   changed: Partial<TemplateContent>,

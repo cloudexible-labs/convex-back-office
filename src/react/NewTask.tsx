@@ -12,13 +12,29 @@ import { Link } from "./router.js";
 import { expectNewPage, navigate, useRouter } from "./routes.js";
 import { labelsIn, useSubmit } from "./forms.js";
 import { RuleFields } from "./RuleFields.js";
-import { changeStartDate, suggestedStart, toDraft, toRule } from "./rules.js";
+import {
+  changeStartDate,
+  suggestedStart,
+  toDraft,
+  toRule,
+  type RuleDraft,
+} from "./rules.js";
 import { StartFields, ZoneHint } from "./StartFields.js";
-import { AssigneeField, TaskFields } from "./TaskFields.js";
+import { AssigneeField, TaskFields, type TaskContent } from "./TaskFields.js";
 import { useNow } from "./time.js";
 import { Button, ErrorNote, Labels, Loading, PageHeading } from "./ui.js";
 
 type Starts = "now" | "later" | "repeats";
+
+/** Everything in the form. */
+type TaskDraft = TaskContent & {
+  status: Status;
+  starts: Starts;
+  /** For a set time and for a rule, so going from one to the other keeps it. */
+  when: RuleDraft;
+  /** Only for a task that repeats. Then it has no words of its own. */
+  follows: boolean;
+};
 
 /**
  * With `repeats` it is for a schedule, which makes its own tasks. With a
@@ -75,26 +91,34 @@ function TaskForm(props: {
   const createTask = useMutation(api.createTask);
   const createSchedule = useMutation(api.createSchedule);
   const { pending, error, submit } = useSubmit();
-  const now = useNow();
+  // As it was when the page was opened, so the suggested time stays put.
+  const [now] = useState(useNow());
   const suggestion = template?.schedule ?? null;
   const name = repeats ? "new schedule" : "new task";
-  const draft = useDraft(template ? `${name} ${template.id}` : name, {
+  const start: TaskDraft = {
     title: template?.title ?? "",
     description: template?.description ?? "",
-    status: "open" as Status,
-    assigneeId: null as string | null,
+    status: "open",
+    assigneeId: null,
     labels: template?.labels ?? [],
-    starts: (repeats || suggestion ? "repeats" : "now") as Starts,
-    // For both a set time and a rule, so going from one to the other keeps it.
+    starts: repeats || suggestion ? "repeats" : "now",
     when: suggestion
       ? toDraft(suggestedRule(suggestion, now, timeZone))
       : suggestedStart(now, timeZone),
-    // Only for a task that repeats. Then it has no words of its own.
     follows: true,
-  });
-  const { status, starts, when, follows, assigneeId, ...words } = draft.value;
+  };
+  // Only what the person changed. The rest comes from the template as it is now,
+  // which they may have corrected since they were here.
+  const draft = useDraft<Partial<TaskDraft>>(
+    template ? `${name} ${template.id}` : name,
+    {},
+  );
+  const { status, starts, when, follows, assigneeId, ...words } = {
+    ...start,
+    ...draft.value,
+  };
   const isFollowing = template !== null && starts === "repeats" && follows;
-  const change = (fields: Partial<typeof draft.value>) =>
+  const change = (fields: Partial<TaskDraft>) =>
     draft.change({ ...draft.value, ...fields });
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
