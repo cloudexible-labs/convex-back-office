@@ -127,13 +127,18 @@ function makeSafe(link: Element) {
     link.getAttribute("href") ??
     link.getAttribute("xlink:href") ??
     ""
-  ).trim();
+  )
+    .trim()
+    // What it is after the first round, see below.
+    .replace(/^about:srcdoc(?=#)/, "");
   for (const name of ["href", "xlink:href", "download", "ping"]) {
     link.removeAttribute(name);
   }
   const isInside = address.startsWith("#");
   if (!isInside && !/^(https?|mailto|tel):/i.test(address)) return;
-  link.setAttribute("href", address);
+  // In full, as the app's own policy can switch off the <base> of this page.
+  // Then "#prices" would open the app in here.
+  link.setAttribute("href", isInside ? `about:srcdoc${address}` : address);
   link.setAttribute("target", isInside ? "_self" : "_blank");
   link.setAttribute("rel", "noopener noreferrer nofollow");
 }

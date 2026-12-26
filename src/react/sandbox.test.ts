@@ -69,6 +69,8 @@ test("links open in a new tab, without the app or its address", () => {
   expect(out.getAttribute("rel")).toBe("noopener noreferrer nofollow");
   expect(out.hasAttribute("ping") || out.hasAttribute("download")).toBe(false);
   expect(inside.getAttribute("target")).toBe("_self");
+  // Also works where the app's own policy switches off the <base>.
+  expect(inside.getAttribute("href")).toBe("about:srcdoc#prices");
   expect(script.hasAttribute("href")).toBe(false);
   expect(app.hasAttribute("href")).toBe(false);
 });
