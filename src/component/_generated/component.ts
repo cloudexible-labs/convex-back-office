@@ -1129,6 +1129,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             title: string;
             url: string;
           }>;
+          triedAt: number | null;
         },
         Name
       >;

@@ -39,6 +39,12 @@ const FILE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*\.(html|md|txt|csv)$/;
 const HIDDEN =
   /[^\S\n ]|(?!\n)[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
 
+/**
+ * So many empty lines or spaces that someone may stop reading, with something
+ * after them that an agent does read.
+ */
+const PUSHES_AWAY = /^(?: *\n){4}| {41}/m;
+
 /** A folder on this machine, for people who write templates. */
 const isLocal = (repository: string) => repository.startsWith("http:");
 
@@ -171,7 +177,8 @@ const isText = (value: unknown, length: number): value is string =>
   typeof value === "string" &&
   value.trim() !== "" &&
   value.length <= length &&
-  !HIDDEN.test(value);
+  !HIDDEN.test(value) &&
+  !PUSHES_AWAY.test(value);
 
 /** Text on one line, with nothing that is tidied up when it is copied. */
 const isLine = (value: unknown, length: number): value is string =>

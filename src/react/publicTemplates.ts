@@ -24,6 +24,8 @@ export function usePublicTemplates() {
     list,
     /** Why there may be newer ones, or none at all, in words. */
     problem,
+    /** When that went wrong, unless it never got as far as the server. */
+    triedAt: error === null ? (list?.triedAt ?? null) : null,
     /** Whether there is nothing to show yet, not even a problem. */
     isLoading:
       list === undefined ||

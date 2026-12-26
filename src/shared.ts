@@ -581,6 +581,8 @@ export const vPublicTemplates = v.object({
   leftOut: v.number(),
   /** Null until they have been loaded once. */
   loadedAt: v.nullable(v.number()),
+  /** When the last try to load them began, or null. */
+  triedAt: v.nullable(v.number()),
   /** Why the last try to load them failed, in words, or null. */
   problem: v.nullable(v.string()),
 });

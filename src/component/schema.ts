@@ -116,6 +116,8 @@ export default defineSchema({
   // the repository, and one for each template in it.
   publicIndex: defineTable({
     repository: v.string(),
+    // When the last try to load them began. Only what that one brings counts.
+    startedAt: v.number(),
     // Absent until it has worked once.
     loadedAt: v.optional(v.number()),
     leftOut: v.number(),

@@ -78,7 +78,8 @@ export function Templates() {
 }
 
 function PublicSection({ text, own }: { text: string; own: TemplateCard[] }) {
-  const { list, problem, isLoading, isRefreshing, load } = usePublicTemplates();
+  const { list, problem, triedAt, isLoading, isRefreshing, load } =
+    usePublicTemplates();
   const container = useRef<HTMLElement>(null);
   const focusNext = useFocusNext(container);
   if (list?.repository === null) {
@@ -114,6 +115,7 @@ function PublicSection({ text, own }: { text: string; own: TemplateCard[] }) {
             {list &&
               list.templates.length > 0 &&
               " These are from before that."}
+            <Tried at={triedAt} />
           </p>
           <Button
             className="bo-button"
@@ -162,6 +164,17 @@ function PublicSection({ text, own }: { text: string; own: TemplateCard[] }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** Why pressing "Try again" twice in a row changes nothing. */
+export function Tried({ at }: { at: number | null }) {
+  if (at === null) return null;
+  return (
+    <>
+      {" "}
+      Last tried <TimeAgo at={at} />, and once a minute at most.
+    </>
   );
 }
 

@@ -10,6 +10,7 @@ import { usePublicTemplates } from "./publicTemplates.js";
 import { Link } from "./router.js";
 import { expectNewPage, navigate, useRouter } from "./routes.js";
 import { AboutTemplate } from "./TemplatePage.js";
+import { Tried } from "./Templates.js";
 import {
   Button,
   ErrorNote,
@@ -23,7 +24,8 @@ import {
 export function PublicTemplatePage({ id }: { id: string }) {
   const { api } = useStaff();
   const latest = useQuery(api.getPublicTemplate, { id });
-  const { list, problem, isLoading, isRefreshing, load } = usePublicTemplates();
+  const { list, problem, triedAt, isLoading, isRefreshing, load } =
+    usePublicTemplates();
   // Stays the one they are reading when another comes. Only that can be copied.
   const [shown, setShown] = useState<PublicTemplate | null>(null);
   if (latest && !shown) setShown(latest);
@@ -53,7 +55,10 @@ export function PublicTemplatePage({ id }: { id: string }) {
   if (problem) {
     return (
       <Notice title="This template can’t be shown now">
-        <p>{problem}</p>
+        <p>
+          {problem}
+          <Tried at={triedAt} />
+        </p>
         <div className="bo-actions">
           <Button
             className="bo-button"

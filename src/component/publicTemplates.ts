@@ -10,9 +10,9 @@ import { internal } from "./_generated/api.js";
 import {
   action,
   internalMutation,
-  internalQuery,
   mutation,
   query,
+  type MutationCtx,
   type QueryCtx,
 } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
@@ -31,6 +31,8 @@ const vRepository = v.nullable(v.string());
 
 /** How long what was loaded is new enough. */
 const FRESH_FOR = 10 * 60 * 1000;
+/** How long to wait after a try that failed, or that is still under way. */
+const RETRY_AFTER = 60 * 1000;
 const TIMEOUT = 10_000;
 /** The most bytes in an index.json. */
 const MAX_SIZE = 1_000_000;
@@ -64,6 +66,7 @@ export const list = query({
         }),
       leftOut: index?.leftOut ?? 0,
       loadedAt: index?.loadedAt ?? null,
+      triedAt: index?.startedAt ?? null,
       problem: index?.problem ?? null,
     };
   },
@@ -132,40 +135,54 @@ export const copy = mutation({
 });
 
 /**
- * Loads the public templates, unless that was done a moment ago. It never fails
- * because of GitHub: `list` says what went wrong, and has what was loaded before.
+ * Loads the public templates, unless that was done in the last ten minutes or
+ * tried in the last one. It never fails because of GitHub: `list` says what went wrong, and has what was loaded before.
  */
 export const refresh = action({
   args: { userId: v.string(), repository: vRepository },
   returns: v.null(),
   handler: async (ctx, { userId, repository }) => {
-    const isDue = await ctx.runQuery(internal.publicTemplates.isDue, {
-      userId,
-      repository,
-      now: Date.now(),
-    });
-    if (repository === null || !isDue) return null;
+    const startedAt: number | null = await ctx.runMutation(
+      internal.publicTemplates.begin,
+      { userId, repository },
+    );
+    if (repository === null || startedAt === null) return null;
     const result = await load(repository);
     await ctx.runMutation(internal.publicTemplates.save, {
       repository,
+      startedAt,
       result,
     });
     return null;
   },
 });
 
-/** For `refresh`, which can't look anything up itself. */
-export const isDue = internalQuery({
-  args: { userId: v.string(), repository: vRepository, now: v.number() },
-  returns: v.boolean(),
-  handler: async (ctx, { userId, repository, now }) => {
+/**
+ * Whether to load them now. If so it returns when that began, and saves it, so
+ * that nobody else does the same meanwhile.
+ */
+export const begin = internalMutation({
+  args: { userId: v.string(), repository: vRepository },
+  returns: v.nullable(v.number()),
+  handler: async (ctx, { userId, repository }) => {
     await requireStaff(ctx, userId);
+    if (repository === null) return null;
+    const startedAt = Date.now();
     const index = await indexRow(ctx, repository);
-    return (
-      index?.loadedAt === undefined ||
-      index.problem !== undefined ||
-      index.loadedAt < now - FRESH_FOR
-    );
+    if (!index) {
+      // What is there is from another repository.
+      await clear(ctx);
+      const row = { repository, startedAt, leftOut: 0 };
+      await ctx.db.insert("publicIndex", row);
+      return startedAt;
+    }
+    const isFresh =
+      index.problem === undefined &&
+      index.loadedAt !== undefined &&
+      index.loadedAt > startedAt - FRESH_FOR;
+    if (isFresh || index.startedAt > startedAt - RETRY_AFTER) return null;
+    await ctx.db.patch("publicIndex", index._id, { startedAt });
+    return startedAt;
   },
 });
 
@@ -174,37 +191,42 @@ const vResult = v.union(
   v.object({ problem: v.string() }),
 );
 
-/** Keeps what was loaded, in place of what was there. */
+/**
+ * Keeps what was loaded, in place of what was there. Not when another try has
+ * begun since: an old answer could bring back a template that was taken out.
+ */
 export const save = internalMutation({
-  args: { repository: v.string(), result: vResult },
+  args: { repository: v.string(), startedAt: v.number(), result: vResult },
   returns: v.null(),
-  handler: async (ctx, { repository, result }) => {
-    const before = await indexRow(ctx, repository);
-    if ("problem" in result && before) {
-      await ctx.db.patch("publicIndex", before._id, result);
-      return null;
-    }
-    // Also what came from another repository.
-    for (const { _id } of await ctx.db.query("publicIndex").take(10)) {
-      await ctx.db.delete("publicIndex", _id);
-    }
-    const old = await ctx.db
-      .query("publicTemplates")
-      .take(LIMITS.publicTemplates);
-    for (const { _id } of old) await ctx.db.delete("publicTemplates", _id);
+  handler: async (ctx, { repository, startedAt, result }) => {
+    const index = await indexRow(ctx, repository);
+    if (index?.startedAt !== startedAt) return null;
     if ("problem" in result) {
-      await ctx.db.insert("publicIndex", { repository, leftOut: 0, ...result });
+      await ctx.db.patch("publicIndex", index._id, result);
       return null;
     }
+    await clear(ctx);
     const { templates, leftOut } = result;
     const loadedAt = Date.now();
-    await ctx.db.insert("publicIndex", { repository, loadedAt, leftOut });
+    await ctx.db.insert("publicIndex", {
+      ...{ repository, startedAt, loadedAt, leftOut },
+    });
     for (const template of templates) {
       await ctx.db.insert("publicTemplates", template);
     }
     return null;
   },
 });
+
+/** Leaves nothing of what was loaded. */
+async function clear(ctx: MutationCtx) {
+  const index = await ctx.db.query("publicIndex").first();
+  if (index) await ctx.db.delete("publicIndex", index._id);
+  const templates = await ctx.db
+    .query("publicTemplates")
+    .take(LIMITS.publicTemplates);
+  for (const { _id } of templates) await ctx.db.delete("publicTemplates", _id);
+}
 
 async function load(repository: string): Promise<Infer<typeof vResult>> {
   let bytes;

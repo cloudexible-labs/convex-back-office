@@ -81,7 +81,11 @@ const copy = (t: TestBackend, sha256: string, id = "update-email") =>
 describe("loading them", () => {
   test("shows all there is, and where it comes from", async () => {
     const { t } = await withStaff("max");
-    expect(await list(t)).toMatchObject({ templates: [], loadedAt: null });
+    expect(await list(t)).toMatchObject({
+      templates: [],
+      loadedAt: null,
+      triedAt: null,
+    });
     const template = await entry();
     answer(indexWith(template));
     await refresh(t);
@@ -94,6 +98,7 @@ describe("loading them", () => {
     expect(await list(t)).toEqual({
       repository,
       loadedAt: expect.any(Number),
+      triedAt: expect.any(Number),
       leftOut: 0,
       problem: null,
       templates: [
@@ -140,12 +145,13 @@ describe("loading them", () => {
   test("when GitHub is away, what was there stays, with what went wrong", async () => {
     const { t } = await withStaff("max");
     const problemAfter = async () => {
+      vi.setSystemTime(Date.now() + 60 * 1000);
       await refresh(t);
       return (await list(t)).problem;
     };
     fetched.mockRejectedValue(new TypeError("fetch failed"));
     expect(await problemAfter()).toContain("GitHub doesn't answer");
-    // It is tried again at once, as nothing was loaded.
+    // It is tried again soon, as nothing was loaded.
     answer("", 503);
     expect(await problemAfter()).toContain("503");
     answer("", 404);
@@ -167,6 +173,50 @@ describe("loading them", () => {
     });
     // And what is there can still be used.
     await copy(t, (await entry()).sha256);
+  });
+
+  test("asks once a minute while that fails, whoever wants to see them", async () => {
+    const { t } = await withStaff("max");
+    answer("", 429);
+    for (let n = 0; n < 6; n++) await refresh(t);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    const triedAt = (await list(t)).triedAt!;
+    vi.setSystemTime(triedAt + 59 * 1000);
+    await refresh(t);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(await list(t)).toMatchObject({ triedAt, loadedAt: null });
+    vi.setSystemTime(triedAt + 60 * 1000);
+    answer(indexWith(await entry()));
+    await Promise.all([1, 2, 3, 4, 5].map(() => refresh(t)));
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(await list(t)).toMatchObject({ problem: null, leftOut: 0 });
+  });
+
+  test("an answer that comes after a newer one changes nothing", async () => {
+    const { t } = await withStaff("max");
+    const harmful = await entry({ id: "harmful" });
+    for (const late of [
+      () => new Response(indexWith(harmful)),
+      () => new Response("", { status: 503 }),
+    ]) {
+      vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+      let send = (_: Response) => {};
+      fetched.mockImplementationOnce(
+        () => new Promise((resolve) => (send = resolve)),
+      );
+      const slow = refresh(t);
+      await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+      vi.setSystemTime(Date.now() + 60 * 1000);
+      answer(indexWith(await entry()));
+      await refresh(t);
+      send(late());
+      await slow;
+      expect(await list(t)).toMatchObject({
+        templates: [{ id: "update-email" }],
+        problem: null,
+      });
+      fetched.mockClear();
+    }
   });
 
   test("stops reading what is too large, whatever its size is said to be", async () => {
@@ -228,6 +278,7 @@ describe("loading them", () => {
       templates: [],
       leftOut: 0,
       loadedAt: null,
+      triedAt: null,
       problem: null,
     });
     await expectError(
@@ -356,11 +407,14 @@ describe("an index.json", () => {
       },
       // Something new that this version doesn't know, and doesn't show either.
       { id: "d", files: [], author: "Someone" },
+      { id: "e", description: `x${"\n".repeat(4)}${" ".repeat(40)}y` },
     ];
     const entries = await Promise.all(good.map((one) => entry(one)));
     const result = (await read(indexWith(...entries)))!;
     expect(result.leftOut).toBe(0);
-    expect(result.templates.map(({ id }) => id)).toEqual(["a", "b", "c", "d"]);
+    expect(result.templates.map(({ id }) => id)).toEqual([
+      ...["a", "b", "c", "d", "e"],
+    ]);
     expect(result.templates[3]).not.toHaveProperty("author");
   });
 
@@ -392,6 +446,10 @@ describe("an index.json", () => {
         entry({ labels: [..."abcdef"] }),
         entry({ description: " \n " }),
         entry({ description: "x".repeat(4_001) }),
+        entry({ description: `x${"\n".repeat(5)}y` }),
+        entry({ description: `x${"\n ".repeat(5)}y` }),
+        entry({ description: `x${" ".repeat(41)}y` }),
+        entry({ title: "Two  spaces" }),
         // Each has something that nobody would see.
         ...["\u200b", "\u202e", "\u00a0", "\u0007", "\t", "\u{e0041}", "\ufe0f"]
           .map((hidden) => `Do${hidden}this`)
@@ -426,6 +484,7 @@ describe("an index.json", () => {
         entry({}, [{ name: "a.md", content: "" }]),
         entry({}, [{ name: "a.md", content: "GIF89a is a picture" }]),
         entry({}, [{ name: "a.md", content: "x\u200by" }]),
+        entry({}, [{ name: "a.txt", content: `x${"\n".repeat(40_000)}y` }]),
         entry({}, [{ name: "a.md", content: "é".repeat(25_001) }]),
         entry(
           {},
