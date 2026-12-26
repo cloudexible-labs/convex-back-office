@@ -3,8 +3,9 @@
  * Every element used gets all it needs from here, so it looks the same with or
  * without a CSS reset in the app.
  *
- * Set any of these on :root, or on an element around <BackOffice />, to change
- * how it looks. Use light-dark(a, b) to give a color for each theme.
+ * Set any of these on .back-office to change how it looks. Use light-dark(a, b)
+ * to give a color for each theme. On another element, bundlers can make that go
+ * by the theme of that element, or drop the color.
  *
  *   --back-office-font        font family
  *   --back-office-background  behind everything

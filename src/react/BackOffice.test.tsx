@@ -172,6 +172,7 @@ function show(
       api={anyApi.backOffice as unknown as BackOfficeApi}
       basePath={basePath}
       signIn={<a href="/login">Sign in here</a>}
+      signOut={<button>Sign out</button>}
     />
   );
   const view = render(element());
@@ -225,6 +226,10 @@ test("people outside see where they stand, and never the board", () => {
       "Verify your email address first",
     ],
     [
+      { status: "not_staff", email: "", emailVerified: false },
+      "This account can’t join",
+    ],
+    [
       { status: "invited", email: "ivy@example.com", role: "member" },
       "You’re invited to the Back Office",
     ],
@@ -233,8 +238,45 @@ test("people outside see where they stand, and never the board", () => {
     show("/backoffice", me);
     screen.getByRole("heading", { name: title });
     expect(screen.queryByText("Order badges")).toBeNull();
+    expect(screen.queryAllByRole("button", { name: "Sign out" })).toHaveLength(
+      me.status === "not_staff" ? 1 : 0,
+    );
     cleanup();
   }
+});
+
+// Bundlers take our colors away where nothing says which theme it is.
+test("always says which theme it is, and goes along with the page's", async () => {
+  const { container, rerender } = show("/backoffice");
+  const { style } = document.body;
+  const theme = () =>
+    container.querySelector<HTMLElement>(".back-office")!.dataset.theme;
+  expect(theme()).toBe("light");
+  style.colorScheme = "dark";
+  await waitFor(() => expect(theme()).toBe("dark"));
+  style.colorScheme = "light dark";
+  await waitFor(() => expect(theme()).toBe("system"));
+  style.colorScheme = "only light";
+  await waitFor(() => expect(theme()).toBe("light"));
+  document.body.removeAttribute("style");
+
+  document.head.innerHTML = '<meta name="color-scheme" content="dark">';
+  rerender(
+    <BackOffice
+      api={anyApi.backOffice as unknown as BackOfficeApi}
+      basePath="/backoffice"
+    />,
+  );
+  expect(theme()).toBe("dark");
+  rerender(
+    <BackOffice
+      api={anyApi.backOffice as unknown as BackOfficeApi}
+      basePath="/backoffice"
+      theme="light"
+    />,
+  );
+  expect(theme()).toBe("light");
+  document.head.innerHTML = "";
 });
 
 test("signed out people get the app's own sign-in", () => {
@@ -1123,15 +1165,38 @@ test("a request that is over can't be allowed", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe("Too old.");
 });
 
-test("nothing can be allowed inside of another page", () => {
-  vi.spyOn(window, "top", "get").mockReturnValue(
-    {} as Window & typeof globalThis,
+/** Shows it in a frame, on a page of the app or of another site. */
+function putInFrame(on: "app" | "other site") {
+  const outer = {
+    get location() {
+      if (on === "app") return { href: "https://acme.example/" };
+      throw new DOMException("Blocked", "SecurityError");
+    },
+  };
+  vi.spyOn(window, "parent", "get").mockReturnValue(
+    Object.assign(outer, { parent: outer }) as unknown as Window &
+      typeof globalThis,
   );
+}
+
+test("nothing can be allowed inside of another page", () => {
+  putInFrame("app");
   showRequest({});
   screen.getByRole("heading", { name: "Open this page by itself" });
   expect(screen.queryByRole("button")).toBeNull();
   const link = screen.getByRole("link", { name: "Open it in a new tab" });
   expect(link.getAttribute("href")).toBe("/backoffice/connect?request=r1");
+});
+
+test("another site can't show it inside of its page, but the app can", () => {
+  putInFrame("app");
+  show("/backoffice");
+  screen.getByText("Order badges");
+  cleanup();
+  putInFrame("other site");
+  show("/backoffice");
+  screen.getByRole("heading", { name: "Open this page by itself" });
+  expect(screen.queryByText("Order badges")).toBeNull();
 });
 
 test("the app's sign-in hears where to come back to", () => {

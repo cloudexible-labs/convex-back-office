@@ -19,29 +19,6 @@ export function Connect() {
   );
 }
 
-/**
- * Instead of the page above when another page shows it inside of itself. That
- * page could cover ours, and have people press Allow without knowing.
- */
-export function Framed() {
-  return (
-    <Notice title="Open this page by itself">
-      <p>
-        Another page is showing this one inside of it. To be sure that you see
-        what you allow, an AI app can only be allowed on a page of its own.
-      </p>
-      <a
-        className="bo-button"
-        href={useRouter().address}
-        target="_blank"
-        rel="noopener"
-      >
-        Open it in a new tab
-      </a>
-    </Notice>
-  );
-}
-
 function Request({ requestId }: { requestId: string }) {
   const { api } = useStaff();
   const request = useQuery(api.getConnectionRequest, { requestId });
