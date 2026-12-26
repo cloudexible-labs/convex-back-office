@@ -312,7 +312,7 @@ await ctx.runMutation(components.backOffice.staff.endAccess, {
 - **It is safe to call twice,** or first when you block someone and again when
   you delete them.
 - An address they had before the one on the staff list can still be in an
-  invitation that was withdrawn at the time.
+  invitation that was withdrawn, or replaced from the command line, at the time.
 
 Removing someone under Staff keeps their address and picture, so that owners can
 tell who it was.

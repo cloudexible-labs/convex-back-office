@@ -575,6 +575,28 @@ describe("the app ending someone's access", () => {
     expect(await t.query(api.staff.list, { userId: "olivia" })).toHaveLength(2);
   });
 
+  test("leaves the last owner a way back in, also by an address invited before", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { t } = await withStaff();
+    // She has a new address, which the staff list hasn't heard of.
+    const olivia = user("olivia", { email: "new@example.com" });
+    const addOwner = () =>
+      t.mutation(internal.staff.addOwner, { email: "new@example.com" });
+    await addOwner();
+    vi.advanceTimersByTime(1000);
+    await t.mutation(api.staff.endAccess, { userId: "olivia" });
+    await expectError(
+      t.mutation(api.staff.join, { user: olivia }),
+      "not_staff",
+    );
+    vi.advanceTimersByTime(1000);
+    await addOwner();
+    await t.mutation(api.staff.join, { user: olivia });
+    expect(await t.query(api.staff.list, { userId: "olivia" })).toMatchObject([
+      { status: "active", role: "owner", email: "new@example.com" },
+    ]);
+  });
+
   const picture = "https://example.com/max.png";
   /** Max, with a picture and a task, and whatever his account says else. */
   async function withMax(changes: Parameters<typeof user>[1] = {}) {

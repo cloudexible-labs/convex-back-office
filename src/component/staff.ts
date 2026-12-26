@@ -306,15 +306,13 @@ export const addOwner = internalMutation({
   returns: v.string(),
   handler: async (ctx, args) => {
     const email = validEmail(args.email);
+    // Always a new one, as someone who was removed can't claim an invitation
+    // from before that.
     const invitation = await staffByEmail(ctx, email, "invited");
-    if (!invitation) {
-      await checkRoomForInvitation(ctx);
-      const staffId = await invite(ctx, email, "owner");
-      await recordChange(ctx, "invited", staffId, "owner");
-    } else if (invitation.role !== "owner") {
-      await ctx.db.patch("staff", invitation._id, { role: "owner" });
-      await recordChange(ctx, "invited", invitation._id, "owner");
-    }
+    if (invitation) await endInvitation(ctx, invitation);
+    await checkRoomForInvitation(ctx);
+    const staffId = await invite(ctx, email, "owner");
+    await recordChange(ctx, "invited", staffId, "owner");
     const invited = `${email} is invited as an owner. Sign in with that email and open the Back Office to join.`;
     // Whoever is on the list with this address may have lost their account, or
     // have changed their address since. Only a sign-in shows who has it now, so
