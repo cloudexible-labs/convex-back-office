@@ -59,6 +59,13 @@ function Request({ requestId }: { requestId: string }) {
             ? "Go back to your AI app to use it. You can close this page."
             : "The app can’t do anything here. You can close this page."}
         </p>
+        {answer === "allowed" && (
+          <p className="bo-muted">
+            If you didn’t mean to, remove it in{" "}
+            <Link to="/settings">Settings</Link>. It can take up to ten minutes
+            before it is listed there.
+          </p>
+        )}
       </Notice>
     );
   }
@@ -124,12 +131,7 @@ function Consent(props: {
           <>
             <dt>Sends you to</dt>
             <dd>
-              <strong>{destination(redirectUri)}</strong>
-              {redirectUri.startsWith("https:") && (
-                <p className="bo-hint">
-                  Don’t allow it if this isn’t your AI app’s own site.
-                </p>
-              )}
+              <Destination address={redirectUri} />
             </dd>
           </>
         )}
@@ -213,13 +215,38 @@ function Consent(props: {
 }
 
 /** An app can take any name, but not the address its answer goes to. */
-function destination(redirectUri: string) {
-  const { protocol, host } = new URL(redirectUri);
-  if (protocol === "https:") return host;
-  // Only apps on this device have an address without https.
-  return protocol === "http:"
-    ? `An app on this device (${host})`
-    : `An app on this device (${protocol}//)`;
+function Destination({ address }: { address: string }) {
+  // As the browser will read it.
+  const { protocol, host, href } = new URL(address);
+  // Without https it is on this device, unless it is for some other program.
+  // Nobody can say what that does with it, so then all of it is shown.
+  if (protocol !== "https:" && protocol !== "http:") {
+    return (
+      <>
+        <strong>{href}</strong>
+        <p className="bo-hint">
+          This opens another program. Don’t allow it unless you know that this
+          is your AI app’s own address.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <strong>
+        {protocol === "https:" ? host : `An app on this device (${host})`}
+      </strong>
+      {protocol === "https:" && (
+        <p className="bo-hint">
+          Don’t allow it if this isn’t your AI app’s own site.
+        </p>
+      )}
+      <details className="bo-hint">
+        <summary>The whole address</summary>
+        {href}
+      </details>
+    </>
+  );
 }
 
 /** For someone whose agent gave them the address of this page and a code. */

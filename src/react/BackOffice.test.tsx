@@ -1034,6 +1034,27 @@ test("someone allows an AI app, and goes back to it", async () => {
   expect(assign).toHaveBeenCalledWith("https://claude.ai/?code=1");
 });
 
+test("says where the sign-in goes, whatever the app calls itself", () => {
+  const hint = /AI app’s own site/;
+  // However it is written.
+  showRequest({ redirectUri: "HTTPS://evil.example/cb" });
+  screen.getByText("evil.example");
+  screen.getByText(hint);
+  screen.getByText("https://evil.example/cb");
+  cleanup();
+
+  // Another program opens this, and nobody knows which.
+  showRequest({ redirectUri: "some-browser://evil.example/cb" });
+  screen.getByText("some-browser://evil.example/cb");
+  screen.getByText(/^This opens another program/);
+  expect(screen.queryByText(/on this device/)).toBeNull();
+  cleanup();
+
+  showRequest({ redirectUri: "http://localhost:7777/cb" });
+  screen.getByText("An app on this device (localhost:7777)");
+  expect(screen.queryByText(hint)).toBeNull();
+});
+
 test("the app hears about a no as well", async () => {
   // It can call itself anything, so where it is says more.
   const { assign } = showRequest({ redirectUri: "http://127.0.0.1:7777/back" });

@@ -1266,6 +1266,10 @@
 .back-office .bo-facts dd {
   overflow-wrap: anywhere;
 }
+.back-office .bo-facts summary {
+  width: fit-content;
+  cursor: pointer;
+}
 .back-office .bo-can {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -1904,6 +1908,7 @@
   .back-office .bo-file-toggle,
   .back-office .bo-later,
   .back-office .bo-client summary,
+  .back-office .bo-facts summary,
   .back-office .bo-check {
     padding-block: 10px;
   }
