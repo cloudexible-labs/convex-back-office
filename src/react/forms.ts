@@ -104,3 +104,19 @@ export function labelsIn(form: HTMLFormElement, labels: string[]) {
     remove: [],
   });
 }
+
+/**
+ * The fields of `to` that are different. Saving only those never undoes what
+ * someone else did.
+ */
+export function changedFields<Fields extends object>(
+  from: Fields,
+  to: Fields,
+): Partial<Fields> {
+  const names = Object.keys(to) as (keyof Fields)[];
+  return Object.fromEntries(
+    names
+      .filter((name) => JSON.stringify(from[name]) !== JSON.stringify(to[name]))
+      .map((name) => [name, to[name]]),
+  ) as Partial<Fields>;
+}

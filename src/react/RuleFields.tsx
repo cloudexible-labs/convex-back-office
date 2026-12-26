@@ -1,4 +1,5 @@
-import { WEEKDAYS, ruleProblem } from "../recurrence.js";
+import { MAX_INTERVAL, WEEKDAYS, ruleProblem } from "../recurrence.js";
+import type { Weekday } from "../shared.js";
 import { useStaff } from "./context.js";
 import { Field } from "./fields.js";
 import {
@@ -34,44 +35,7 @@ export function RuleFields(props: {
   return (
     <>
       <div className="bo-rule-fields">
-        <Field id={`${id}-interval`} label="Repeat every">
-          <div className="bo-joined">
-            <input
-              id={`${id}-interval`}
-              className="bo-input bo-interval"
-              type="number"
-              min={1}
-              max={365}
-              required
-              value={value.interval}
-              onChange={(event) => change({ interval: event.target.value })}
-            />
-            <select
-              className="bo-input"
-              aria-label="Days, weeks, months or years"
-              value={value.unit}
-              onChange={(event) =>
-                change({ unit: event.target.value as RuleDraft["unit"] })
-              }
-            >
-              {UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {value.interval === "1" ? unit : `${unit}s`}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
-        <Field id={`${id}-time`} label="Time">
-          <input
-            id={`${id}-time`}
-            className="bo-input"
-            type="time"
-            required
-            value={value.time}
-            onChange={(event) => change({ time: event.target.value })}
-          />
-        </Field>
+        <EveryFields id={id} value={value} onChange={change} />
         <Field id={`${id}-start`} label="From">
           <input
             id={`${id}-start`}
@@ -99,33 +63,96 @@ export function RuleFields(props: {
         </Field>
       </div>
       {value.unit === "week" && (
-        <fieldset className="bo-weekdays">
-          <legend className="bo-field-label">On</legend>
-          {WEEKDAYS.map((day) => (
-            <label key={day} className="bo-weekday">
-              <input
-                type="checkbox"
-                aria-label={WEEKDAY_NAMES[day]}
-                checked={value.weekdays.includes(day)}
-                onChange={(event) =>
-                  props.onChange(
-                    changeWeekdays(
-                      value,
-                      event.target.checked
-                        ? [...value.weekdays, day]
-                        : value.weekdays.filter((other) => other !== day),
-                    ),
-                  )
-                }
-              />
-              {WEEKDAY_NAMES[day].slice(0, 3)}
-            </label>
-          ))}
-        </fieldset>
+        <WeekdayFields
+          value={value.weekdays}
+          onChange={(days) => props.onChange(changeWeekdays(value, days))}
+        />
       )}
       <RulePreview draft={value} past={props.past} whenNone={props.whenNone} />
       <ZoneHint />
     </>
+  );
+}
+
+/** "Repeat every 2 weeks", and at what time. */
+export function EveryFields(props: {
+  id: string;
+  value: Pick<RuleDraft, "unit" | "interval" | "time">;
+  onChange: (
+    change: Partial<Pick<RuleDraft, "unit" | "interval" | "time">>,
+  ) => void;
+}) {
+  const { id, value, onChange } = props;
+  return (
+    <>
+      <Field id={`${id}-interval`} label="Repeat every">
+        <div className="bo-joined">
+          <input
+            id={`${id}-interval`}
+            className="bo-input bo-interval"
+            type="number"
+            min={1}
+            max={MAX_INTERVAL}
+            required
+            value={value.interval}
+            onChange={(event) => onChange({ interval: event.target.value })}
+          />
+          <select
+            className="bo-input"
+            aria-label="Days, weeks, months or years"
+            value={value.unit}
+            onChange={(event) =>
+              onChange({ unit: event.target.value as RuleDraft["unit"] })
+            }
+          >
+            {UNITS.map((unit) => (
+              <option key={unit} value={unit}>
+                {value.interval === "1" ? unit : `${unit}s`}
+              </option>
+            ))}
+          </select>
+        </div>
+      </Field>
+      <Field id={`${id}-time`} label="Time">
+        <input
+          id={`${id}-time`}
+          className="bo-input"
+          type="time"
+          required
+          value={value.time}
+          onChange={(event) => onChange({ time: event.target.value })}
+        />
+      </Field>
+    </>
+  );
+}
+
+export function WeekdayFields(props: {
+  value: Weekday[];
+  onChange: (weekdays: Weekday[]) => void;
+}) {
+  const { value, onChange } = props;
+  return (
+    <fieldset className="bo-weekdays">
+      <legend className="bo-field-label">On</legend>
+      {WEEKDAYS.map((day) => (
+        <label key={day} className="bo-weekday">
+          <input
+            type="checkbox"
+            aria-label={WEEKDAY_NAMES[day]}
+            checked={value.includes(day)}
+            onChange={(event) =>
+              onChange(
+                event.target.checked
+                  ? [...value, day]
+                  : value.filter((other) => other !== day),
+              )
+            }
+          />
+          {WEEKDAY_NAMES[day].slice(0, 3)}
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

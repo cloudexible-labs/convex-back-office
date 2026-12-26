@@ -11,6 +11,7 @@ import {
   LIMITS,
   type FileVersion,
   type LibraryFile,
+  type StartingFile,
   type Task,
 } from "../shared.js";
 import { FilePicker, UploadList } from "./AddFiles.js";
@@ -66,13 +67,88 @@ export function ApprovalMark(props: {
 }
 
 /** One file in a list. It opens in place. */
-export function FileBox(props: { file: LibraryFile; startsOpen: boolean }) {
+export function FileBox(props: {
+  file: LibraryFile;
+  startsOpen: boolean;
+  /** More to do, after the buttons. */
+  children?: ReactNode;
+}) {
   const { file } = props;
-  const [isOpen, setIsOpen] = useState(props.startsOpen);
   const [chosen, setChosen] = useState<number | null>(null);
+  return (
+    <Opening
+      id={file.id}
+      name={file.name}
+      about={
+        <>
+          <span className="bo-file-type">
+            {TYPE_NAMES[file.version.type]}
+            {file.version.number > 1 && `, ${file.version.number} versions`}
+          </span>
+          <ApprovalMark file={file} />
+        </>
+      }
+      startsOpen={props.startsOpen}
+    >
+      <FileVersions file={file} chosen={chosen} onChoose={setChosen}>
+        <Link to={`/library/${file.id}`} className="bo-text-button">
+          File page
+        </Link>
+        {props.children}
+      </FileVersions>
+    </Opening>
+  );
+}
+
+/** What a template gave a task or a schedule. */
+export function StartingFiles(props: {
+  files: StartingFile[];
+  children: ReactNode;
+}) {
+  if (props.files.length === 0) return null;
+  return (
+    <section className="bo-files">
+      <h2 className="bo-subheading">Files to start from</h2>
+      <p className="bo-hint">{props.children}</p>
+      <ul className="bo-file-list">
+        {props.files.map(({ fileId, name, version }) => (
+          <Opening
+            key={version.id}
+            id={fileId}
+            name={name}
+            about={
+              <span className="bo-file-type">
+                {TYPE_NAMES[version.type]}, version {version.number}
+              </span>
+            }
+          >
+            <Preview name={name} version={version}>
+              <Link
+                to={`/library/${fileId}?version=${version.number}`}
+                className="bo-text-button"
+              >
+                File page
+              </Link>
+            </Preview>
+          </Opening>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A line with the name of a file. A press on that shows the rest. */
+function Opening(props: {
+  id: string;
+  name: string;
+  about: ReactNode;
+  startsOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [isOpen, setIsOpen] = useState(props.startsOpen ?? false);
   const id = useId();
   return (
-    <li className="bo-box bo-file" data-file={file.id}>
+    <li className="bo-box bo-file" data-file={props.id}>
       <div className="bo-box-head">
         <button
           type="button"
@@ -81,24 +157,12 @@ export function FileBox(props: { file: LibraryFile; startsOpen: boolean }) {
           aria-controls={id}
           onClick={() => setIsOpen(!isOpen)}
         >
-          {file.name}
+          {props.name}
         </button>
-        <span className="bo-file-type">
-          {TYPE_NAMES[file.version.type]}
-          {file.version.number > 1 && `, ${file.version.number} versions`}
-        </span>
-        <ApprovalMark file={file} />
+        {props.about}
       </div>
       <div id={id} hidden={!isOpen}>
-        {isOpen && (
-          <div className="bo-box-body">
-            <FileVersions file={file} chosen={chosen} onChoose={setChosen}>
-              <Link to={`/library/${file.id}`} className="bo-text-button">
-                File page
-              </Link>
-            </FileVersions>
-          </div>
-        )}
+        {isOpen && <div className="bo-box-body">{props.children}</div>}
       </div>
     </li>
   );

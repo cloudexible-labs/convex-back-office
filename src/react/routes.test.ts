@@ -29,6 +29,18 @@ test.each(["/backoffice", ""])("finds each page under %o", (base) => {
     page: "schedule",
     id: "jh71",
   });
+  expect(parseRoute(base, `${base}/templates`)).toEqual({ page: "templates" });
+  expect(parseRoute(base, `${base}/templates/new`)).toEqual({
+    page: "new_template",
+  });
+  expect(parseRoute(base, `${base}/templates/mh73`)).toEqual({
+    page: "template",
+    id: "mh73",
+  });
+  expect(parseRoute(base, `${base}/templates/public/weekly-report`)).toEqual({
+    page: "public_template",
+    id: "weekly-report",
+  });
   expect(parseRoute(base, `${base}/library`)).toEqual({ page: "library" });
   expect(parseRoute(base, `${base}/library/kh72`)).toEqual({
     page: "file",
@@ -45,6 +57,8 @@ test.each([
   "/backoffice/tasks/12/edit",
   "/backoffice/schedules/a/b",
   "/backoffice/library/a/b",
+  "/backoffice/templates/a/b",
+  "/backoffice/templates/weekly-report",
 ])("%s is not a page", (path) => {
   expect(parseRoute("/backoffice", path)).toEqual({ page: "not_found" });
 });

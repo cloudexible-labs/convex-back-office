@@ -41,7 +41,7 @@ export function FilePreview(props: {
       key={shown.id}
       fallback={<p className="bo-warning">{CANT_SHOW}</p>}
     >
-      <Shown
+      <FileView
         title={titleOf(name, shown)}
         content={of}
         isFull={isFull}
@@ -109,7 +109,8 @@ type ViewProps = {
   onSeen?: () => void;
 };
 
-function Shown(props: ViewProps & { content: Content }) {
+/** What is in a file, as far as it can be shown. */
+export function FileView(props: ViewProps & { content: Content }) {
   const { title, content, isFull, onSeen } = props;
   const { file } = content;
   if (!content.canShow) {

@@ -45,14 +45,12 @@ export function TaskFields(props: {
       />
       <div className="bo-field-row">
         {props.children}
-        <Field id={`${id}-assignee`} label="Assignee">
-          <AssigneeSelect
-            id={`${id}-assignee`}
-            value={value.assigneeId}
-            current={props.currentAssignee}
-            onChange={(assigneeId) => onChange({ assigneeId })}
-          />
-        </Field>
+        <AssigneeField
+          id={id}
+          value={value.assigneeId}
+          current={props.currentAssignee}
+          onChange={(assigneeId) => onChange({ assigneeId })}
+        />
         <Field id={`${id}-labels`} label="Labels">
           <LabelsField
             id={`${id}-labels`}
@@ -66,5 +64,20 @@ export function TaskFields(props: {
         </Field>
       </div>
     </>
+  );
+}
+
+/** Alone for a schedule that follows a template, which has the rest. */
+export function AssigneeField(props: {
+  id: string;
+  value: string | null;
+  current?: Person | null;
+  onChange: (assigneeId: string | null) => void;
+}) {
+  const id = `${props.id}-assignee`;
+  return (
+    <Field id={id} label="Assignee">
+      <AssigneeSelect {...props} id={id} />
+    </Field>
   );
 }

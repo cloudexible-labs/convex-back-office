@@ -22,14 +22,20 @@ const list = new Intl.ListFormat("en");
 
 /** "Every 2 weeks on Monday and Thursday at 9:00 AM" */
 export function ruleWords(rule: Rule) {
-  const { interval, startDate, endDate } = rule;
+  const { endDate } = rule;
+  const until = endDate ? `, until ${formatDate(endDate, DATE)}` : "";
+  return `${daysWords(rule)} at ${formatClock(rule.time)}${until}`;
+}
+
+/** The same without the time: "Every 2 weeks on Monday and Thursday" */
+export function daysWords(rule: Rule) {
+  const { interval, startDate } = rule;
   // The same thing, said more simply.
   const isDaily =
     rule.unit === "week" && interval === 1 && rule.weekdays.length === 7;
   const unit = isDaily ? "day" : rule.unit;
   const every = interval === 1 ? `Every ${unit}` : `Every ${interval} ${unit}s`;
-  const until = endDate ? `, until ${formatDate(endDate, DATE)}` : "";
-  return `${every}${daysOf()} at ${formatClock(rule.time)}${until}`;
+  return `${every}${daysOf()}`;
 
   function daysOf() {
     if (unit === "day") return "";

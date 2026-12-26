@@ -4,8 +4,9 @@ import { LIMITS, type Schedule } from "../shared.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { useDraft } from "./drafts.js";
 import { ChangedMeanwhile, EditButton, FormActions } from "./editing.js";
+import { StartingFiles } from "./FileBox.js";
 import { useFocusNext } from "./focus.js";
-import { labelsIn, useEditing, useSubmit } from "./forms.js";
+import { changedFields, labelsIn, useEditing, useSubmit } from "./forms.js";
 import { Markdown } from "./Markdown.js";
 import { NotFound } from "./NotFound.js";
 import { Link } from "./router.js";
@@ -22,7 +23,7 @@ import {
   type RuleDraft,
 } from "./rules.js";
 import { ZoneHint } from "./StartFields.js";
-import { TaskFields, type TaskContent } from "./TaskFields.js";
+import { AssigneeField, TaskFields, type TaskContent } from "./TaskFields.js";
 import { useNow } from "./time.js";
 import {
   Button,
@@ -104,6 +105,9 @@ function LoadedSchedule({ schedule }: { schedule: Schedule }) {
               )}
             </div>
           </section>
+          <StartingFiles files={schedule.startingFiles}>
+            Each new task starts from these.
+          </StartingFiles>
           <Tasks schedule={schedule} />
         </div>
       </div>
@@ -160,6 +164,13 @@ function Details(props: { schedule: Schedule; onChange: () => void }) {
           <h2 className="bo-field-label">Labels</h2>
           <Labels labels={schedule.labels} />
         </div>
+      )}
+      {schedule.template && (
+        <Follows
+          scheduleId={scheduleId}
+          template={schedule.template}
+          onStop={props.onChange}
+        />
       )}
       {schedule.status !== "ended" && (
         <div className="bo-field bo-field-wide">
@@ -223,6 +234,57 @@ function Details(props: { schedule: Schedule; onChange: () => void }) {
         </ConfirmDialog>
       )}
     </section>
+  );
+}
+
+/** The template a schedule follows, and a way to stop that. */
+function Follows(props: {
+  scheduleId: string;
+  template: { id: string; title: string };
+  /** Called right before this goes away. */
+  onStop: () => void;
+}) {
+  const { scheduleId, template } = props;
+  const { api, announce } = useStaff();
+  const update = useMutation(api.updateSchedule);
+  const { pending, error, submit } = useSubmit();
+  const [isStopping, setIsStopping] = useState(false);
+  return (
+    <div className="bo-field">
+      <div className="bo-field-head">
+        <h2 className="bo-field-label">Follows a template</h2>
+        <button
+          type="button"
+          className="bo-text-button"
+          aria-label="Stop following the template"
+          onClick={() => setIsStopping(true)}
+        >
+          Stop
+        </button>
+      </div>
+      <Link to={`/templates/${template.id}`}>{template.title}</Link>
+      <p className="bo-hint">New tasks use it as it is by then.</p>
+      {isStopping && (
+        <ConfirmDialog
+          title="Stop following the template?"
+          action="Stop following"
+          pending={pending}
+          error={error}
+          onConfirm={() => {
+            props.onStop();
+            void submit(async () => {
+              await update({ scheduleId, templateId: null });
+              announce("The schedule no longer follows its template.");
+            });
+          }}
+          onClose={() => setIsStopping(false)}
+        >
+          The schedule keeps the text and files it has now, and you can then
+          change its text here. Later changes to the template don’t reach it. It
+          can’t follow the template again.
+        </ConfirmDialog>
+      )}
+    </div>
   );
 }
 
@@ -341,18 +403,8 @@ function toEdit(schedule: Schedule): Edit {
   };
 }
 
-/** Only what is different, so saving never undoes what someone else did. */
-function changes(from: Edit, to: Edit): Partial<Edit> {
-  const names = Object.keys(from) as (keyof Edit)[];
-  // As the rule it makes, since a draft also has what the form remembers.
-  const saved = (edit: Edit, name: keyof Edit) =>
-    JSON.stringify(name === "rule" ? toRule(edit.rule) : edit[name]);
-  return Object.fromEntries(
-    names
-      .filter((name) => saved(from, name) !== saved(to, name))
-      .map((name) => [name, to[name]]),
-  );
-}
+/** With the rule it makes, since a draft also has what the form remembers. */
+const toSaved = (edit: Edit) => ({ ...edit, rule: toRule(edit.rule) });
 
 function EditSchedule(props: {
   schedule: Schedule;
@@ -373,14 +425,15 @@ function EditSchedule(props: {
   const change = (fields: Partial<Edit>) =>
     draft.change({ original, edit: { ...edit, ...fields } });
   const id = useId();
-  const mine = changes(original, edit);
-  const { rule, ...content } = mine;
-  const theirs = Object.keys(changes(original, toEdit(schedule)));
+  const changes = (to: Edit) => changedFields(toSaved(original), toSaved(to));
+  const mine = changes(edit);
+  const { rule = null, ...content } = mine;
+  const theirs = Object.keys(changes(toEdit(schedule)));
   const effects = editEffects(
     schedule,
     {
       content: Object.keys(content).length > 0,
-      rule: rule ? toRule(rule) : null,
+      rule,
     },
     now,
     settings.timeZone,
@@ -394,16 +447,10 @@ function EditSchedule(props: {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const labels = labelsIn(event.currentTarget, edit.labels);
-    const { rule, ...content } = changes(original, { ...edit, labels });
-    if (!rule && Object.keys(content).length === 0) return close();
-    const saved = await submit(() =>
-      update({
-        scheduleId: schedule.id,
-        ...content,
-        ...(rule && { rule: toRule(rule) }),
-      }),
-    );
-    if (!saved) return;
+    const changed = changes({ ...edit, labels });
+    if (Object.keys(changed).length === 0) return close();
+    const change = { scheduleId: schedule.id, ...changed };
+    if (!(await submit(() => update(change)))) return;
     announce("Saved the schedule.");
     close();
   }
@@ -414,13 +461,35 @@ function EditSchedule(props: {
       onSubmit={(event) => void onSubmit(event)}
     >
       <h1 className="bo-heading">Edit schedule</h1>
-      <TaskFields
-        autoFocus={props.autoFocus}
-        id={id}
-        value={edit}
-        currentAssignee={schedule.assignee}
-        onChange={change}
-      />
+      {schedule.template ? (
+        <>
+          <p className="bo-banner">
+            <span>
+              The title, description, labels and files come from the template{" "}
+              <Link to={`/templates/${schedule.template.id}`}>
+                {schedule.template.title}
+              </Link>
+              . Change them there.
+            </span>
+          </p>
+          <div className="bo-field-row">
+            <AssigneeField
+              id={id}
+              value={edit.assigneeId}
+              current={schedule.assignee}
+              onChange={(assigneeId) => change({ assigneeId })}
+            />
+          </div>
+        </>
+      ) : (
+        <TaskFields
+          autoFocus={props.autoFocus}
+          id={id}
+          value={edit}
+          currentAssignee={schedule.assignee}
+          onChange={change}
+        />
+      )}
       <RuleFields
         id={`${id}-rule`}
         value={edit.rule}

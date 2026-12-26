@@ -305,6 +305,9 @@
   padding: 8px;
   resize: vertical;
 }
+.back-office .bo-textarea-low {
+  min-height: 52px;
+}
 .back-office .bo-textarea[hidden] {
   display: none;
 }
@@ -471,10 +474,12 @@
   text-decoration: none;
   white-space: nowrap;
 }
-.back-office .bo-nav {
+.back-office :is(.bo-nav, .bo-nav-more) {
   display: flex;
-  flex: 1;
   gap: 4px;
+}
+.back-office .bo-nav {
+  flex: 1;
 }
 .back-office .bo-nav-link {
   padding: 5px 10px;
@@ -1079,11 +1084,11 @@
 .back-office .bo-row-title[aria-current] {
   font-weight: 700;
 }
-.back-office .bo-task-choices {
+.back-office .bo-choices {
   max-height: 40vh;
   overflow: auto;
 }
-.back-office .bo-task-choice {
+.back-office .bo-choice {
   display: grid;
   width: 100%;
   gap: 2px;
@@ -1096,10 +1101,10 @@
   overflow-wrap: anywhere;
   text-align: start;
 }
-.back-office .bo-task-choice:hover {
+.back-office .bo-choice:hover {
   background: var(--bo-hover);
 }
-.back-office .bo-task-choices li + li {
+.back-office .bo-choices li + li {
   border-top: 1px solid var(--bo-border);
 }
 
@@ -1371,6 +1376,59 @@
   flex: none;
   width: 140px;
   font-size: 13px;
+}
+
+/* Templates */
+
+/* Set apart from what is above it. */
+.back-office .bo-apart {
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--bo-border);
+}
+.back-office .bo-template-row {
+  align-items: flex-start;
+  gap: 16px;
+}
+.back-office .bo-template-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.back-office .bo-template-when,
+.back-office .bo-template-needs {
+  flex: none;
+  width: 180px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.back-office .bo-template-needs {
+  width: 270px;
+}
+.back-office :is(.bo-row-meta, .bo-template-needs):empty {
+  display: none;
+}
+.back-office .bo-needs {
+  display: grid;
+  gap: 4px;
+}
+.back-office .bo-template-head {
+  flex-wrap: wrap;
+}
+.back-office .bo-template-body,
+.back-office .bo-choose-files {
+  display: grid;
+  gap: 10px;
+}
+.back-office .bo-template-body .bo-file-view {
+  max-height: 240px;
+}
+.back-office .bo-choose-files {
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Calendar */
@@ -1755,6 +1813,14 @@
   .back-office .bo-schedule-row {
     flex-wrap: wrap;
   }
+  .back-office .bo-template-row {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .back-office .bo-template-when,
+  .back-office .bo-template-needs {
+    width: auto;
+  }
   .back-office :is(.bo-schedule-row, .bo-file-row) .bo-row-main {
     flex-basis: 100%;
   }
@@ -1833,7 +1899,8 @@
     display: inline;
   }
 }
-@container (width < 520px) {
+/* The pages for every day get a row of their own. */
+@container (width < 800px) {
   .back-office .bo-header {
     flex-wrap: wrap;
     gap: 6px 8px;
@@ -1844,10 +1911,18 @@
   .back-office .bo-nav {
     order: 1;
     flex: 1 0 100%;
+    margin-inline: -10px;
+  }
+}
+@container (width < 520px) {
+  .back-office .bo-nav {
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0;
     margin-inline: -6px;
+  }
+  .back-office .bo-nav-more {
+    gap: 0;
   }
   .back-office .bo-nav-link {
     padding-inline: 6px;

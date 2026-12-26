@@ -122,7 +122,8 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
     case "created":
       return change.template ? (
         <>
-          created this task from the template <q>{change.template.title}</q>
+          created this task from the template{" "}
+          <TemplateName template={change.template} />
         </>
       ) : (
         "created this task"
@@ -254,6 +255,15 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
 function FileName({ file }: { file: { id: string | null; name: string } }) {
   if (file.id === null) return <q>{file.name}</q>;
   return <Link to={`/library/${file.id}`}>{file.name}</Link>;
+}
+
+/** The same for a template. */
+export function TemplateName(props: {
+  template: { id: string | null; title: string };
+}) {
+  const { id, title } = props.template;
+  if (id === null) return <q>{title}</q>;
+  return <Link to={`/templates/${id}`}>{title}</Link>;
 }
 
 function labelList(labels: string[]) {

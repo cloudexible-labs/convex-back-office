@@ -294,6 +294,15 @@ export function CopyText({ label, text }: { label: string; text: string }) {
   );
 }
 
+/** To a page that isn't ours, in a new tab. */
+export function OutLink(props: { href: string; children: ReactNode }) {
+  return (
+    <a href={props.href} target="_blank" rel="noopener noreferrer nofollow">
+      {props.children}
+    </a>
+  );
+}
+
 /** Always shows the word. The mark next to it differs in shape, not only color. */
 export function StatusName({ status }: { status: Status }) {
   return (

@@ -41,10 +41,14 @@ export function Schedules() {
   );
 }
 
-function ScheduleRows({ schedules }: { schedules: ScheduleCard[] }) {
+export function ScheduleRows(props: {
+  schedules: ScheduleCard[];
+  /** Where all of them follow the same one, that goes without saying. */
+  hidesTemplate?: boolean;
+}) {
   return (
     <ul className="bo-rows">
-      {schedules.map((schedule) => (
+      {props.schedules.map((schedule) => (
         <li
           key={schedule.id}
           className="bo-row bo-schedule-row"
@@ -54,7 +58,12 @@ function ScheduleRows({ schedules }: { schedules: ScheduleCard[] }) {
             <Link to={`/schedules/${schedule.id}`} className="bo-row-title">
               {schedule.title}
             </Link>
-            <span className="bo-row-meta">{ruleWords(schedule.rule)}</span>
+            <p className="bo-row-meta">
+              <span>{ruleWords(schedule.rule)}</span>
+              {schedule.template && !props.hidesTemplate && (
+                <span>Follows a template</span>
+              )}
+            </p>
           </div>
           <div className="bo-schedule-next">
             {schedule.status !== "active" && (

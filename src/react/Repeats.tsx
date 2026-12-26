@@ -123,7 +123,8 @@ function RepeatDialog({ task, onClose }: { task: Task; onClose: () => void }) {
     <Dialog title={`Repeat #${task.number}`} onClose={onClose}>
       <p className="bo-muted">
         This task stays as it is. When it is finished, the next one is made with
-        the same title, description, labels and assignee.
+        the same title, description, labels and assignee
+        {task.startingFiles.length > 0 && ", and the same files to start from"}.
       </p>
       <form className="bo-form" onSubmit={onSubmit}>
         <RuleFields

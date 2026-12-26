@@ -70,7 +70,8 @@ export const {
   name: "Example Back Office",
   url: `${env.APP_URL ?? "http://localhost:5173"}/backoffice`,
   // Ours, unless something else is set. See the README next to this folder.
-  publicTemplates: env.PUBLIC_TEMPLATES,
+  publicTemplates:
+    env.PUBLIC_TEMPLATES === "off" ? false : env.PUBLIC_TEMPLATES,
   getUser: async (ctx: QueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;

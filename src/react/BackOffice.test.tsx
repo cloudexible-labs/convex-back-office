@@ -91,6 +91,7 @@ const task: Task = {
   awaitsApproval: false,
   description: "Twelve of them.",
   awaitingApproval: null,
+  template: null,
   startingFiles: [],
   changedAt: 0,
   createdBy: person,

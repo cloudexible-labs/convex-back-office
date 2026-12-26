@@ -12,7 +12,9 @@ import { ignoreDroppedFiles } from "./drops.js";
 import { FilePage } from "./FilePage.js";
 import { Library } from "./Library.js";
 import { NewTask } from "./NewTask.js";
+import { NewTemplate } from "./NewTemplate.js";
 import { NotFound } from "./NotFound.js";
+import { PublicTemplatePage } from "./PublicTemplatePage.js";
 import { Link, RouterProvider } from "./router.js";
 import { expectNewPage, useRouter, type Route } from "./routes.js";
 import { SchedulePage } from "./SchedulePage.js";
@@ -21,6 +23,8 @@ import { Settings } from "./Settings.js";
 import { Staff } from "./Staff.js";
 import { useSubmit } from "./forms.js";
 import { TaskPage } from "./TaskPage.js";
+import { TemplatePage } from "./TemplatePage.js";
+import { Templates } from "./Templates.js";
 import { Button, ErrorBoundary, ErrorNote, Loading, Notice } from "./ui.js";
 
 export type BackOfficeProps = {
@@ -188,9 +192,19 @@ function Shell({ api, me }: { api: BackOfficeApi; me: StaffMember }) {
           >
             Schedules
           </NavLink>
+          <NavLink
+            to="/templates"
+            pages={["templates", "template", "public_template", "new_template"]}
+          >
+            Templates
+          </NavLink>
           <NavLink to="/library" pages={["library", "file"]}>
             Library
           </NavLink>
+        </nav>
+        {/* Apart, as they are for now and then. On a phone they go next to the
+            name, which leaves one row for the rest. */}
+        <nav className="bo-nav-more" aria-label="Staff and settings">
           <NavLink to="/staff" pages={["staff"]}>
             Staff
           </NavLink>
@@ -258,6 +272,14 @@ function Page({ route }: { route: Route }) {
       return <NewTask key="schedule" repeats />;
     case "schedule":
       return <SchedulePage id={route.id} />;
+    case "templates":
+      return <Templates />;
+    case "new_template":
+      return <NewTemplate />;
+    case "template":
+      return <TemplatePage id={route.id} />;
+    case "public_template":
+      return <PublicTemplatePage id={route.id} />;
     case "library":
       return <Library />;
     case "file":

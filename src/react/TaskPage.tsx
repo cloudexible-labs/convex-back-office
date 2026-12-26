@@ -14,6 +14,7 @@ import {
   MarkdownField,
   StatusSelect,
 } from "./fields.js";
+import { StartingFiles } from "./FileBox.js";
 import { FileTaskContext } from "./fileData.js";
 import { useFileDrop, usePaste } from "./drops.js";
 import { useFocusNext } from "./focus.js";
@@ -22,9 +23,10 @@ import { NotFound } from "./NotFound.js";
 import { useEditing, useSavedValue, useSaves, useSubmit } from "./forms.js";
 import { Repeats } from "./Repeats.js";
 import { Link } from "./router.js";
+import { SaveAsTemplate } from "./SaveAsTemplate.js";
 import { StartFields, ZoneHint } from "./StartFields.js";
 import { TaskFiles } from "./TaskFiles.js";
-import { Timeline } from "./Timeline.js";
+import { TemplateName, Timeline } from "./Timeline.js";
 import {
   Button,
   ErrorNote,
@@ -143,6 +145,9 @@ function LoadedTask({ task }: { task: Task }) {
         <FileTaskContext.Provider value={surroundings}>
           <div className="bo-task-main">
             <Description task={task} />
+            <StartingFiles files={task.startingFiles}>
+              These stay as they are. Add what you make from them as new files.
+            </StartingFiles>
             <TaskFiles task={task} uploads={uploads} />
             <Timeline taskId={task.id} history={history} />
           </div>
@@ -352,24 +357,35 @@ function Details(props: { task: Task; onArchive: () => void }) {
         />
         <SaveNote {...labels} />
       </Field>
-      {task.status === "done" && task.archivedAt === null && (
-        <div className="bo-field">
-          <Button
-            className="bo-button"
-            inactive={archiving.pending}
-            onClick={() => {
-              props.onArchive();
-              void archiving.submit(async () => {
-                await archive({ taskId });
-                announce(`Archived #${task.number}.`);
-              });
-            }}
-          >
-            Archive
-          </Button>
-          <ErrorNote>{archiving.error}</ErrorNote>
+      {task.template && (
+        <div className="bo-field bo-field-wide">
+          <h2 className="bo-field-label">Made from the template</h2>
+          <p>
+            <TemplateName template={task.template} />
+          </p>
         </div>
       )}
+      <div className="bo-field bo-field-wide">
+        <div className="bo-actions">
+          <SaveAsTemplate task={task} />
+          {task.status === "done" && task.archivedAt === null && (
+            <Button
+              className="bo-button"
+              inactive={archiving.pending}
+              onClick={() => {
+                props.onArchive();
+                void archiving.submit(async () => {
+                  await archive({ taskId });
+                  announce(`Archived #${task.number}.`);
+                });
+              }}
+            >
+              Archive
+            </Button>
+          )}
+        </div>
+        <ErrorNote>{archiving.error}</ErrorNote>
+      </div>
     </section>
   );
 }

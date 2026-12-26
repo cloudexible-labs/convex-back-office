@@ -9,6 +9,10 @@ export type Route =
   | { page: "schedules" }
   | { page: "new_schedule" }
   | { page: "schedule"; id: string }
+  | { page: "templates" }
+  | { page: "new_template" }
+  | { page: "template"; id: string }
+  | { page: "public_template"; id: string }
   | { page: "library" }
   | { page: "file"; id: string }
   | { page: "staff" }
@@ -41,6 +45,12 @@ export function parseRoute(basePath: string, pathname: string): Route {
   if (path === "/schedules/new") return { page: "new_schedule" };
   const schedule = /^\/schedules\/(\w+)$/.exec(path);
   if (schedule) return { page: "schedule", id: schedule[1] };
+  if (path === "/templates") return { page: "templates" };
+  if (path === "/templates/new") return { page: "new_template" };
+  const template = /^\/templates\/(\w+)$/.exec(path);
+  if (template) return { page: "template", id: template[1] };
+  const shared = /^\/templates\/public\/([\w-]+)$/.exec(path);
+  if (shared) return { page: "public_template", id: shared[1] };
   if (path === "/library") return { page: "library" };
   const file = /^\/library\/(\w+)$/.exec(path);
   if (file) return { page: "file", id: file[1] };

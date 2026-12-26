@@ -1,5 +1,5 @@
 import { useMutation, usePaginatedQuery } from "convex/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import {
   LIMITS,
   vFileType,
@@ -13,7 +13,8 @@ import { TYPE_NAMES } from "./fileWords.js";
 import { useFileDrop, usePaste } from "./drops.js";
 import { useFocusNext } from "./focus.js";
 import { Link } from "./router.js";
-import { changeSearch, navigate, useRouter } from "./routes.js";
+import { useRouter } from "./routes.js";
+import { useSearchText } from "./searchText.js";
 import { Button, Loading, PageHeading, TimeAgo, ViaAgent } from "./ui.js";
 import { useUploads } from "./uploads.js";
 
@@ -58,10 +59,10 @@ export function Library() {
         </FilePicker>
       </div>
       <p className="bo-muted">
-        Every file, also the ones on tasks. To add some, you can also drop them
-        here or paste them.
+        Every file, also the ones on tasks and templates. To add some, you can
+        also drop them here or paste them.
       </p>
-      <Filters text={text} type={type} />
+      <Filters type={type} />
       <UploadList uploads={uploads} />
       {status === "LoadingFirstPage" && <Loading />}
       {status === "Exhausted" && results.length === 0 && (
@@ -96,22 +97,10 @@ export function Library() {
   );
 }
 
-function Filters(props: { text: string; type: FileType | undefined }) {
-  const { href, search } = useRouter();
-  const [text, setText] = useState(props.text);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+function Filters(props: { type: FileType | undefined }) {
+  const { text, setText, type, change } = useSearchText("/library", "name");
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
-  // Leaving the page first would otherwise bring the person back to it.
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  function change(changes: Record<string, string | null>) {
-    clearTimeout(timer.current);
-    // Replaced, so Back leaves the library and doesn't undo letters one by one.
-    navigate(href(`/library${changeSearch(search, changes)}`), {
-      replace: true,
-    });
-  }
 
   return (
     <div className="bo-filters" role="search" aria-label="Files">
@@ -124,12 +113,7 @@ function Filters(props: { text: string; type: FileType | undefined }) {
           className="bo-input"
           value={text}
           autoComplete="off"
-          onChange={(event) => {
-            const name = event.target.value;
-            setText(name);
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => change({ name }), 250);
-          }}
+          onChange={(event) => type(event.target.value)}
         />
       </div>
       <div className="bo-filter">
@@ -167,7 +151,7 @@ function Filters(props: { text: string; type: FileType | undefined }) {
 }
 
 function FileRow({ file }: { file: LibraryFile }) {
-  const { version, task } = file;
+  const { version, task, template } = file;
   return (
     <li className="bo-row bo-file-row" data-file={file.id}>
       <div className="bo-row-main">
@@ -195,6 +179,11 @@ function FileRow({ file }: { file: LibraryFile }) {
           <Link to={`/tasks/${task.number}`}>
             #{task.number} {task.title}
           </Link>
+        ) : template ? (
+          <>
+            Template:{" "}
+            <Link to={`/templates/${template.id}`}>{template.title}</Link>
+          </>
         ) : (
           <span className="bo-muted">On no task</span>
         )}

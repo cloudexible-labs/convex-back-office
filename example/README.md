@@ -26,7 +26,7 @@ To try public templates that you are writing, serve the folder with their
 npx convex env set PUBLIC_TEMPLATES http://localhost:8080
 ```
 
-It also takes the name of a GitHub repository.
+It also takes the name of a GitHub repository, or `off` for no public templates.
 
 **The sign-in is for this demo only.** `convex/demo.ts` and `src/demoAuth.ts`
 let anyone be any of a few made-up people, without a password: an owner, a

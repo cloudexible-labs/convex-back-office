@@ -46,7 +46,7 @@ export function FilePage({ id }: { id: string }) {
 }
 
 function LoadedFile({ file }: { file: LibraryFile }) {
-  const { api } = useStaff();
+  const { api, me } = useStaff();
   const { href, search } = useRouter();
   const container = useRef<HTMLElement>(null);
   const focusNext = useFocusNext(container);
@@ -105,10 +105,18 @@ function LoadedFile({ file }: { file: LibraryFile }) {
       </FileTaskContext.Provider>
       <VersionList file={file} chosen={chosen} pathOf={versionPath} />
       {file.canDelete && <DeleteFile file={file} />}
-      {file.approvedVersion !== null && (
+      {file.approvedVersion !== null ? (
         <p className="bo-hint">
           Someone approved a version of this file, so it can’t be deleted.
         </p>
+      ) : (
+        !file.canDelete &&
+        !isWaiting &&
+        (me.role === "owner" || me.id === file.createdBy.id) && (
+          <p className="bo-hint">
+            Tasks or schedules start from this file, so it can’t be deleted.
+          </p>
+        )
       )}
     </article>
   );
@@ -168,7 +176,7 @@ function NameForm(props: { file: LibraryFile; onDone: () => void }) {
   );
 }
 
-/** Which task it is on, and a way to change that. */
+/** Which task or template it is on, and a way to change that. */
 function TaskOfFile(props: {
   file: LibraryFile;
   canMove: boolean;
@@ -191,6 +199,13 @@ function TaskOfFile(props: {
               #{file.task.number} {file.task.title}
             </Link>
           </>
+        ) : file.template ? (
+          <>
+            {" to start from, in the template "}
+            <Link to={`/templates/${file.template.id}`}>
+              {file.template.title}
+            </Link>
+          </>
         ) : (
           ", on no task"
         )}
@@ -204,7 +219,7 @@ function TaskOfFile(props: {
           >
             {file.task ? "Move to another task" : "Put it on a task"}
           </button>
-          {file.task && (
+          {(file.task || file.template) && (
             <Button
               className="bo-text-button"
               inactive={pending}
@@ -212,7 +227,9 @@ function TaskOfFile(props: {
                 props.onTakeOff();
                 void submit(async () => {
                   await move({ fileId: file.id, taskId: null });
-                  announce(`Took ${file.name} off its task.`);
+                  announce(
+                    `Took ${file.name} off its ${file.task ? "task" : "template"}.`,
+                  );
                 });
               }}
             >
@@ -258,11 +275,11 @@ function TaskDialog(props: { file: LibraryFile; onClose: () => void }) {
         {found?.length === 0 && <p className="bo-hint">No tasks match.</p>}
       </div>
       {found && found.length > 0 && (
-        <ul className="bo-rows bo-task-choices">
+        <ul className="bo-rows bo-choices">
           {found.map((task) => (
             <li key={task.id}>
               <Button
-                className="bo-task-choice"
+                className="bo-choice"
                 inactive={pending}
                 onClick={() =>
                   void submit(async () => {
