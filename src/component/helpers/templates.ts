@@ -15,6 +15,7 @@ import {
   descriptionOf,
   setDescription,
   type Author,
+  type MadeFrom,
   type TaskContent,
 } from "./tasks.js";
 
@@ -53,11 +54,8 @@ export async function templateContent(
   };
 }
 
-/** The template in a `created` event, with a null id once it is deleted. */
-export async function madeFrom(
-  ctx: QueryCtx,
-  { id, title }: { id: Id<"templates">; title: string },
-) {
+/** For people to see, with a null id once the template is deleted. */
+export async function toMadeFrom(ctx: QueryCtx, { id, title }: MadeFrom) {
   const isThere = (await ctx.db.get("templates", id)) !== null;
   return { id: isThere ? id : null, title };
 }
@@ -81,6 +79,12 @@ export async function insertTemplate(
     );
   }
   checkFileCount(files.length);
+  if (new Set(files.map(({ name }) => name)).size < files.length) {
+    fail(
+      "conflict",
+      "Two of these files have the same name. A template goes by the names of its files, so leave one out, or rename it first.",
+    );
+  }
   const templateId = await ctx.db.insert("templates", {
     ...fields,
     createdBy: by.staffId,
@@ -90,6 +94,21 @@ export async function insertTemplate(
     await insertFile(ctx, by, content, { name, templateId });
   }
   return templateId;
+}
+
+/** Its text says which file is for what, and then goes by their names. */
+export async function checkNewName(
+  ctx: QueryCtx,
+  templateId: Id<"templates">,
+  name: string,
+) {
+  const files = await templateFiles(ctx, templateId);
+  if (files.some((file) => file.name === name)) {
+    fail(
+      "conflict",
+      "The template has a file with this name already. Add yours as a new version of that one, or give it another name.",
+    );
+  }
 }
 
 export function checkFileCount(count: number) {

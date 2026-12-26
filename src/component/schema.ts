@@ -24,6 +24,9 @@ const contentFields = {
 /** With its name, so the timeline still makes sense once a file is deleted. */
 const file = v.object({ id: v.id("files"), name: v.string() });
 
+/** The template of a task, with the title it had then. */
+const madeFrom = v.object({ id: v.id("templates"), title: v.string() });
+
 export default defineSchema({
   staff: defineTable({
     // Removed people keep their row, so their name stays on what they wrote.
@@ -142,6 +145,9 @@ export default defineSchema({
     // following is only to clear this. It is left behind when a schedule ends,
     // and when the template of one that has ended is deleted.
     templateId: v.optional(v.id("templates")),
+    // What it was made from, also when it doesn't follow that, for its tasks to
+    // say. With the title it had, for when it is deleted.
+    madeFrom: v.optional(madeFrom),
     // The one unfinished occurrence, which is what keeps a second from being
     // made. An active schedule always has one.
     taskId: v.optional(v.id("tasks")),
@@ -237,9 +243,7 @@ export default defineSchema({
       v.object({
         type: v.literal("created"),
         // With its title, for when it is deleted.
-        template: v.optional(
-          v.object({ id: v.id("templates"), title: v.string() }),
-        ),
+        template: v.optional(madeFrom),
       }),
       v.object({ type: v.literal("commented"), commentId: v.id("comments") }),
       v.object({ type: v.literal("moved"), from: vStatus, to: vStatus }),
@@ -265,6 +269,8 @@ export default defineSchema({
         from: v.number(),
         to: v.number(),
       }),
+      // Someone made it the first task of a schedule.
+      v.object({ type: v.literal("repeated") }),
       v.object({ type: v.literal("archived") }),
       v.object({ type: v.literal("restored") }),
       v.object({ type: v.literal("file_added"), file }),

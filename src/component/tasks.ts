@@ -13,7 +13,6 @@ import {
   vTaskCard,
   type Status,
 } from "../shared.js";
-import type { Id } from "./_generated/dataModel.js";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
 import { requireFile, toFile, toStartingFiles } from "./helpers/files.js";
@@ -27,6 +26,7 @@ import {
   insertTask,
   labelKey,
   limitPage,
+  madeFromOf,
   openRequest,
   rankAfter,
   requireTask,
@@ -38,9 +38,9 @@ import {
   validTitle,
 } from "./helpers/tasks.js";
 import {
-  madeFrom,
   requireTemplate,
   templateContent,
+  toMadeFrom,
 } from "./helpers/templates.js";
 
 /** All columns, in order. Long columns are cut off: see `column`. */
@@ -120,11 +120,12 @@ export const get = query({
     if (!task) return null;
     const person = peopleLoader(ctx);
     const request = await openRequest(ctx, task._id);
+    const template = await madeFromOf(ctx, task._id);
     return {
       ...(await toCard(ctx, task, person)),
       description: await descriptionOf(ctx, task._id),
       createdBy: await person(task.createdBy),
-      template: await templateOf(ctx, task._id),
+      template: template ? await toMadeFrom(ctx, template) : null,
       startingFiles: await toStartingFiles(ctx, task._id, person),
       awaitingApproval:
         request &&
@@ -138,17 +139,6 @@ export const get = query({
     };
   },
 });
-
-/** What someone or a schedule made the task from, which its first event says. */
-async function templateOf(ctx: QueryCtx, taskId: Id<"tasks">) {
-  const first = await ctx.db
-    .query("events")
-    .withIndex("by_taskId", (q) => q.eq("taskId", taskId))
-    .first();
-  return first?.change.type === "created" && first.change.template
-    ? await madeFrom(ctx, first.change.template)
-    : null;
-}
 
 /** Finds tasks by number ("12" or "#12") or title, archived ones included. */
 export const search = query({
@@ -212,7 +202,8 @@ export const create = mutation({
       startAt: validStartAt(args.startAt ?? Date.now()),
       startingFiles: given?.startingFiles ?? [],
     };
-    return await insertTask(ctx, by, task, template);
+    const madeFrom = template && { id: template._id, title: template.title };
+    return await insertTask(ctx, by, task, madeFrom);
   },
 });
 

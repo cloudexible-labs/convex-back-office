@@ -31,6 +31,18 @@ export type TaskContent = {
   startingFiles: StartingPoint[];
 };
 
+/** The template of a task, with the title it had when the task was made. */
+export type MadeFrom = NonNullable<Doc<"schedules">["madeFrom"]>;
+
+/** The template that a task was made from, which its first event says. */
+export async function madeFromOf(ctx: QueryCtx, taskId: Id<"tasks">) {
+  const first = await ctx.db
+    .query("events")
+    .withIndex("by_taskId", (q) => q.eq("taskId", taskId))
+    .first();
+  return first?.change.type === "created" ? first.change.template : undefined;
+}
+
 export async function requireTask(ctx: QueryCtx, taskId: string) {
   const id = ctx.db.normalizeId("tasks", taskId);
   const task = id && (await ctx.db.get("tasks", id));
@@ -46,8 +58,8 @@ export async function insertTask(
     status: Status;
     occurrence?: Doc<"tasks">["occurrence"];
   },
-  /** The template that someone made it from. */
-  template?: Doc<"templates">,
+  /** The template that it is made from, if any. */
+  madeFrom?: MadeFrom,
 ) {
   const { description, assigneeId, startingFiles, ...fields } = task;
   const number = await nextNumber(ctx);
@@ -60,10 +72,7 @@ export async function insertTask(
   });
   if (description) await setDescription(ctx, id, description);
   await setStartingFiles(ctx, id, startingFiles);
-  await addEvent(ctx, by, id, {
-    type: "created",
-    template: template && { id: template._id, title: template.title },
-  });
+  await addEvent(ctx, by, id, { type: "created", template: madeFrom });
   return { id, number };
 }
 

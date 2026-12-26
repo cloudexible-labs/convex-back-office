@@ -50,6 +50,7 @@ import {
 } from "./helpers/tasks.js";
 import {
   checkFileCount,
+  checkNewName,
   requireTemplate,
   templateFiles,
 } from "./helpers/templates.js";
@@ -252,6 +253,9 @@ export const add = mutation({
     const by = { staffId: staff._id, via: args.actor.via };
     const place = await requirePlace(ctx, args);
     const content = await takeUpload(ctx, staff._id, args.uploadId);
+    if (place.templateId) {
+      await checkNewName(ctx, place.templateId, content.fileName);
+    }
     const file = await insertFile(ctx, by, content, place);
     const { taskId, templateId } = place;
     if (taskId) await addEvent(ctx, by, taskId, { type: "file_added", file });
@@ -310,6 +314,7 @@ export const rename = mutation({
     if (name === file.name) return null;
     // Or an approval would be of a name that the person didn't see.
     if (await requestFor(ctx, file)) failWhileWaiting();
+    if (file.templateId) await checkNewName(ctx, file.templateId, name);
     await ctx.db.patch("files", file._id, { name });
     if (file.taskId) {
       await addEvent(ctx, by, file.taskId, {
@@ -347,6 +352,7 @@ export const move = mutation({
       return null;
     }
     if (await requestFor(ctx, file)) failWhileWaiting();
+    if (to.templateId) await checkNewName(ctx, to.templateId, file.name);
     await ctx.db.patch("files", file._id, { ...to, commentId: undefined });
     const change = { file: { id: file._id, name: file.name } };
     if (file.taskId) {

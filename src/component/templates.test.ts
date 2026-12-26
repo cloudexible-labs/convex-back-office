@@ -178,14 +178,14 @@ describe("templates", () => {
 
   test("there is an end to how many there can be, and to their files", async () => {
     const { t, templateId, fileId } = await withTemplate();
-    const add = async () =>
+    const add = async (name: string) =>
       await t.mutation(api.files.add, {
         ...max,
         templateId,
-        uploadId: await upload(t, max.actor),
+        uploadId: await upload(t, max.actor, name),
       });
-    for (let n = 1; n < LIMITS.filesPerTemplate; n++) await add();
-    await expectError(add(), "conflict");
+    for (let n = 1; n < LIMITS.filesPerTemplate; n++) await add(`${n}.html`);
+    expect(await expectError(add("more.html"), "conflict")).toContain("10");
     // Not one too many, as it is there already.
     await t.mutation(api.files.move, { ...max, fileId, templateId });
 
@@ -230,6 +230,45 @@ describe("templates", () => {
       template: null,
     });
   });
+});
+
+test("the files of a template have different names, as its text goes by them", async () => {
+  const { t, templateId, template, fileId, addVersion } = await withTemplate();
+  const add = async (name: string, place: object = { templateId }) =>
+    await t.mutation(api.files.add, {
+      ...max,
+      ...place,
+      uploadId: await upload(t, max.actor, name),
+    });
+  expect(await expectError(add("email.html"), "conflict")).toContain(
+    "new version",
+  );
+  const other = await add("other.html");
+  const rename = (name: string) =>
+    t.mutation(api.files.rename, { ...max, fileId: other, name });
+  await expectError(rename("email.html"), "conflict");
+  await rename("Other.html");
+  const loose = await add("email.html", {});
+  const move = () =>
+    t.mutation(api.files.move, { ...max, fileId: loose, templateId });
+  await expectError(move(), "conflict");
+  // What to do instead, or what makes room for it.
+  await addVersion("<h1>Two</h1>");
+  await t.mutation(api.files.move, { ...max, fileId, taskId: null });
+  await move();
+  const names = (await template()).files.map(({ name }) => name);
+  expect(names.sort()).toEqual(["Other.html", "email.html"]);
+
+  const versionIds = await Promise.all(
+    [fileId, loose].map(
+      async (id) =>
+        (await t.query(api.files.get, { ...me, fileId: id }))!.version.id,
+    ),
+  );
+  await expectError(
+    t.mutation(api.templates.create, { ...max, title: "Both", versionIds }),
+    "conflict",
+  );
 });
 
 describe("a task made from a template", () => {
@@ -510,6 +549,72 @@ describe("a repeating task made from a template", () => {
     });
   });
 
+  test("each task says what it came from, followed or not", async () => {
+    const { t, templateId, change, follow } = await withTemplate();
+    const from = async (number: number) => (await readTask(t, number)).template;
+    const finish = async (number: number) =>
+      await t.mutation(api.tasks.move, {
+        ...max,
+        taskId: (await readTask(t, number)).id,
+        status: "done",
+      });
+    const template = { id: templateId, title: "Send the newsletter" };
+    await follow({ title: "Mine" });
+    expect(await from(1)).toEqual(template);
+    await finish(1);
+    expect(await from(2)).toEqual(template);
+
+    // As the template was called when the task was made, also once it is gone.
+    const scheduleId = await follow();
+    await change({ title: "Send the update" });
+    await t.mutation(api.schedules.update, {
+      ...max,
+      scheduleId,
+      templateId: null,
+    });
+    await finish(3);
+    expect(await from(4)).toEqual({ ...template, title: "Send the update" });
+    await t.mutation(api.templates.remove, { ...max, templateId });
+    await finish(4);
+    expect(await from(5)).toEqual({ id: null, title: "Send the update" });
+  });
+
+  test("a task that comes first stays as it was written", async () => {
+    const { t, change, addVersion, follow } = await withTemplate();
+    // Nobody has touched this one, as its schedule made it.
+    const old = await t.mutation(api.schedules.create, {
+      ...max,
+      title: "Pay invoices",
+      description: "All of them",
+      rule: mondays,
+    });
+    vi.setSystemTime("2027-01-04T12:00Z");
+    await t.mutation(api.schedules.end, { ...max, scheduleId: old });
+    const before = await readTask(t, 1);
+    const scheduleId = await follow({ taskId: before.id });
+    expect(await changes(t, before.id)).toMatchObject([
+      { type: "repeated" },
+      { type: "created" },
+    ]);
+    await change({ title: "Send the update", summary: "Other" });
+    await addVersion("<h1>Two</h1>");
+    const after = await readTask(t, 1);
+    expect(after).toMatchObject({
+      title: "Pay invoices",
+      description: "All of them",
+      startingFiles: [],
+    });
+    expect((await readSchedule(t, scheduleId)).isTaskUntouched).toBe(false);
+    await t.mutation(api.tasks.move, {
+      ...max,
+      taskId: after.id,
+      status: "done",
+    });
+    const next = await readTask(t, 2);
+    expect(next.title).toBe("Send the update");
+    expect(starts(next)).toEqual(["email.html 2"]);
+  });
+
   test("leaves nothing behind when its next task is taken back", async () => {
     const { t, fileId, follow } = await withTemplate();
     const scheduleId = await follow();
@@ -533,7 +638,12 @@ describe("a repeating task made from a template", () => {
       taskId,
     });
     await t.mutation(api.tasks.move, { ...max, taskId, status: "done" });
-    expect(starts(await readTask(t, 2))).toEqual(["email.html 1"]);
+    const next = await readTask(t, 2);
+    expect(starts(next)).toEqual(["email.html 1"]);
+    expect(next.template).toEqual({
+      id: templateId,
+      title: "Send the newsletter",
+    });
   });
 });
 

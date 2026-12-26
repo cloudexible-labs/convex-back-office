@@ -2530,6 +2530,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   type: "assigned";
                 }
               | { from: number; to: number; type: "rescheduled" }
+              | { type: "repeated" }
               | { type: "archived" }
               | { type: "restored" }
               | {

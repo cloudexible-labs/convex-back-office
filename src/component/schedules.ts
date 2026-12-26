@@ -44,15 +44,18 @@ import { currentTimeZone } from "./helpers/settings.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
 import { setStartingFiles, startingFilesOf } from "./helpers/startingFiles.js";
 import {
+  addEvent,
   changeTask,
   descriptionOf,
   limitPage,
+  madeFromOf,
   requireTask,
   setDescription,
   toCard,
   validAssignee,
   validLabels,
   validTitle,
+  type Author,
 } from "./helpers/tasks.js";
 import { requireTemplate, templateContent } from "./helpers/templates.js";
 
@@ -154,7 +157,8 @@ export const tasks = query({
 
 /**
  * Adds a schedule and its first task. With a template it follows that one, or
- * when it is given any words of its own, it only starts out with the rest.
+ * when it is given any words of its own, it only starts out with the rest. With
+ * both a template and a task, the template counts from the next task on.
  */
 export const create = mutation({
   args: {
@@ -192,6 +196,7 @@ export const create = mutation({
       title: validTitle(title ?? given?.title ?? ""),
       labels: validLabels(labels ?? given?.labels ?? []),
       templateId: hasOwnWords ? undefined : template?._id,
+      madeFrom: template && { id: template._id, title: template.title },
       assigneeId:
         (await validAssignee(ctx, args.assigneeId ?? null)) ?? undefined,
       rule: validRule(args.rule),
@@ -199,24 +204,21 @@ export const create = mutation({
     });
     const body = description ?? given?.description;
     if (body) await setDescription(ctx, id, body);
-    const startingFiles =
-      given?.startingFiles ??
-      // A task that is made to repeat keeps what it starts from.
-      (args.taskId === undefined
-        ? []
-        : await startingFilesOf(
-            ctx,
-            (await requireTask(ctx, args.taskId))._id,
-          ));
-    await setStartingFiles(ctx, id, startingFiles);
-    const schedule = await requireSchedule(ctx, id);
+    if (given) await setStartingFiles(ctx, id, given.startingFiles);
+    const by = { staffId: staff._id, via: args.actor.via };
     if (args.taskId !== undefined) {
-      await adoptTask(ctx, schedule, args.taskId);
+      const task = await requireTask(ctx, args.taskId);
+      if (!template) {
+        // The next ones start from the same as this one.
+        await setStartingFiles(ctx, id, await startingFilesOf(ctx, task._id));
+        const madeFrom = await madeFromOf(ctx, task._id);
+        await ctx.db.patch("schedules", id, { madeFrom });
+      }
+      await adoptTask(ctx, by, await requireSchedule(ctx, id), task);
       return id;
     }
-    const isAdded = await addNextTask(ctx, schedule, {
-      staffId: staff._id,
-      via: args.actor.via,
+    const isAdded = await addNextTask(ctx, await requireSchedule(ctx, id), {
+      ...by,
       fromSchedule: true,
     });
     if (!isAdded) failWithoutNext();
@@ -351,10 +353,10 @@ async function checkSameWords(
 /** Makes a task that someone wrote the first one of a new schedule. */
 async function adoptTask(
   ctx: MutationCtx,
+  by: Author,
   schedule: Doc<"schedules">,
-  taskId: string,
+  task: Doc<"tasks">,
 ) {
-  const task = await requireTask(ctx, taskId);
   const old =
     task.occurrence &&
     (await ctx.db.get("schedules", task.occurrence.scheduleId));
@@ -377,6 +379,9 @@ async function adoptTask(
     occurrence: { scheduleId: schedule._id, date },
   });
   await ctx.db.patch("schedules", schedule._id, { taskId: task._id });
+  // It also counts as touched by this, so it keeps its words when the schedule
+  // or its template changes. An old schedule may have made it untouched.
+  await addEvent(ctx, by, task._id, { type: "repeated" });
 }
 
 /** Takes back the next task, unless someone touched it or it is due. */

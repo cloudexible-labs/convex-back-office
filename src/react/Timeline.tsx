@@ -188,6 +188,8 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
           <Moment at={change.to} />
         </>
       );
+    case "repeated":
+      return "made this repeat";
     case "archived":
       return "archived this";
     case "restored":

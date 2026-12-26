@@ -675,6 +675,8 @@ export const vTimelineEntry = v.object({
       from: v.number(),
       to: v.number(),
     }),
+    // Made the first task of a schedule.
+    v.object({ type: v.literal("repeated") }),
     v.object({ type: v.literal("archived") }),
     v.object({ type: v.literal("restored") }),
     // Also for each file that came with a comment, right after the comment.

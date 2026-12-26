@@ -9,7 +9,7 @@ import { query, type QueryCtx } from "./_generated/server.js";
 import { filesOf, toFile } from "./helpers/files.js";
 import { peopleLoader, requireStaff } from "./helpers/staff.js";
 import { limitPage, requireTask } from "./helpers/tasks.js";
-import { madeFrom } from "./helpers/templates.js";
+import { toMadeFrom } from "./helpers/templates.js";
 
 /**
  * A task's comments and changes. Newest first, so the first page is always the
@@ -80,7 +80,7 @@ async function describe(
   if (change.type === "created") {
     const { template } = change;
     if (!template) return change;
-    return { type: "created", template: await madeFrom(ctx, template) };
+    return { type: "created", template: await toMadeFrom(ctx, template) };
   }
   if ("file" in change) {
     const { id, name } = change.file;

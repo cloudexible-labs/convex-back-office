@@ -94,14 +94,13 @@ export async function addNextTask(
 ) {
   const next = await nextAfterNow(ctx, schedule);
   if (!next) return false;
-  const template = await templateOf(ctx, schedule);
   const task = {
     ...(await contentFor(ctx, schedule)),
     status: "open" as const,
     startAt: next.at,
     occurrence: { scheduleId: schedule._id, date: next.date },
   };
-  const { id: taskId } = await insertTask(ctx, by, task, template ?? undefined);
+  const { id: taskId } = await insertTask(ctx, by, task, schedule.madeFrom);
   await ctx.db.patch("schedules", schedule._id, { taskId });
   return true;
 }
@@ -134,10 +133,12 @@ export async function templateOf(ctx: QueryCtx, schedule: Doc<"schedules">) {
 async function takeOver(
   ctx: MutationCtx,
   schedule: Doc<"schedules">,
+  template: Doc<"templates">,
   content: Awaited<ReturnType<typeof templateContent>>,
 ) {
   const { title, labels, description, startingFiles } = content;
-  await ctx.db.patch("schedules", schedule._id, { title, labels });
+  const madeFrom = { id: template._id, title };
+  await ctx.db.patch("schedules", schedule._id, { title, labels, madeFrom });
   await setDescription(ctx, schedule._id, description);
   await setStartingFiles(ctx, schedule._id, startingFiles);
 }
@@ -155,7 +156,7 @@ export async function updateFollowers(
   if (!template) return;
   const content = await templateContent(ctx, template);
   for (const schedule of await followersOf(ctx, templateId)) {
-    await takeOver(ctx, schedule, content);
+    await takeOver(ctx, schedule, template, content);
     await changeNextTask(ctx, by, schedule._id);
   }
 }
@@ -267,7 +268,8 @@ export async function onReopened(ctx: MutationCtx, task: Doc<"tasks">) {
     // It wasn't kept up to date after it ended.
     const template = await templateOf(ctx, { ...schedule, status: "active" });
     if (template) {
-      await takeOver(ctx, schedule, await templateContent(ctx, template));
+      const content = await templateContent(ctx, template);
+      await takeOver(ctx, schedule, template, content);
     }
   }
 }
