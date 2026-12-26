@@ -1,7 +1,8 @@
 # Reference
 
 Everything about Back Office that you don't need for
-[installing it](./install.md).
+[installing it](./install.md). Both are also in the package, in
+`node_modules/convex-back-office/docs/`.
 
 - [Options](#options)
 - [AI agents](#ai-agents)
@@ -19,16 +20,23 @@ Everything about Back Office that you don't need for
 `createBackOffice(components.backOffice, options)` returns the functions that
 your app exports. Its options:
 
-|                   |                                                                                                 |
-| ----------------- | ----------------------------------------------------------------------------------------------- |
-| `name`            | What people's AI apps call it                                                                   |
-| `url`             | The full address of `<BackOffice />`. People connect AI apps there, and agents give links to it |
-| `getUser`         | Who is signed in, or null. See [the rules for it](./install.md#who-is-signed-in)                |
-| `publicTemplates` | Optional. Where [public templates](#templates) come from, or false                              |
-| `mcp`             | Optional. Another address for [AI apps](#ai-agents)                                             |
+|                   |                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `name`            | What the header and people's AI apps call it                                                           |
+| `appUrl`          | The address of your app, such as `https://acme.com`, usually `env.APP_URL`. A path in it doesn't count |
+| `basePath`        | The path of the page, the same as for `<BackOffice />`                                                 |
+| `appUrlVariable`  | Optional. The name of the variable that `appUrl` comes from, if it isn't `APP_URL`                     |
+| `getUser`         | Who is signed in, or null. See [the rules for it](./install.md#who-is-signed-in)                       |
+| `publicTemplates` | Optional. Where [public templates](#templates) come from, or false                                     |
+| `mcp`             | Optional. Another address for [AI apps](#ai-agents)                                                    |
 
-Deploying fails while `url` isn't a full address. If you use
-`process.env.APP_URL` for it and not `env` from `./_generated/server`,
+**Without a valid `appUrl`** the app still deploys, and Back Office works,
+except for what needs to send someone to the page: AI apps can't sign in, and
+agents have no links to give. They say what to run, and so does Settings, for
+owners. Nothing fills it in from a request or from the browser, as whoever sends
+that could then have people sign in on a site of their own.
+
+If you use `process.env.APP_URL` and not `env` from `./_generated/server`,
 TypeScript 6 also needs `@types/node`, and `"types": ["node"]` in
 `convex/tsconfig.json`.
 
@@ -42,7 +50,7 @@ URL is ignored, because every card on the board carries it.
 | `api`      | The functions that your app exports, such as `api.backOffice`                                      |
 | `basePath` | Where it is in your app, or `"/"` when it has a whole domain                                       |
 | `signIn`   | Optional. Shown to people who are signed out. A function gets the address to come back to          |
-| `signOut`  | Optional. Shown to people whose account can't come in, such as your button to sign out             |
+| `signOut`  | Optional. Your button to sign out. In Settings, and for people whose account can't come in         |
 | `theme`    | Optional. `"light"`, `"dark"` or `"system"`. Without it, it follows your page's CSS `color-scheme` |
 
 Under `ConvexProviderWithAuth`, or a provider made with it such as
@@ -54,9 +62,9 @@ and have people press things they can't see. So it needs no header against that.
 A page on the same origin can show it in a frame. Only the page that allows AI
 apps then opens in a new tab.
 
-**For a domain of its own,** use `basePath="/"`, and a `url` without a path.
-Other paths on that domain, such as a sign-in page, have to be matched before
-it. The sign-in library has to allow the domain as well.
+**For a domain of its own,** use a `basePath` of `"/"` in both places. Other
+paths on that domain, such as a sign-in page, have to be matched before it. The
+sign-in library has to allow the domain as well.
 
 ## AI agents
 
@@ -71,8 +79,9 @@ Claude, Claude Code and other apps. Everyone sees and removes their own
 connections there, and owners those of everyone. There are three ways to
 connect:
 
-- **Sign in.** The AI app opens `/connect` under your `url`. The person signs in
-  there the way they always do, sees who is asking, and allows it.
+- **Sign in.** The AI app opens `/connect` under the address of the page. The
+  person signs in there the way they always do, sees who is asking, and allows
+  it.
 - **A code,** for agents that can't open a browser but can run commands. The
   agent opens the address, and gives its person a link and a code. The person
   checks that the page shows the same code, and allows it for an hour.
@@ -164,7 +173,7 @@ returns is null, as it finds out by itself.
 
 Everything in the stylesheet is under one class, so it changes nothing else in
 your app, and it doesn't need a CSS reset. Set any of these on `.back-office`,
-which is that class:
+which is that class, in any stylesheet that the page loads:
 
 | Variable                                          | What it changes                                                    |
 | ------------------------------------------------- | ------------------------------------------------------------------ |
@@ -176,7 +185,9 @@ which is that class:
 | `--back-office-border`                            | Lines between things                                               |
 | `--back-office-radius`                            | Corners                                                            |
 
-Give a color for each theme with `light-dark()`:
+What is selected, notices, code, avatars and the edges of fields are mixed from
+the text color and what is behind them, so they go along. Give a color for each
+theme with `light-dark()`:
 
 ```css
 .back-office {

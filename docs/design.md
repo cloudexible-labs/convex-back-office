@@ -18,11 +18,11 @@ AI agent can do the ones assigned to them.
 
 ## One package, three parts
 
-| Import                                       | What it is                                                                                         |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `convex-back-office/convex.config`           | The component: its own tables and functions                                                        |
-| `convex-back-office`                         | `createBackOffice(component, { name, url, getUser })`, which returns the functions the app exports |
-| `convex-back-office/react` and `/styles.css` | `<BackOffice />`, the whole interface                                                              |
+| Import                                       | What it is                                                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `convex-back-office/convex.config`           | The component: its own tables and functions                                                                     |
+| `convex-back-office`                         | `createBackOffice(component, { name, appUrl, basePath, getUser })`, which returns the functions the app exports |
+| `convex-back-office/react` and `/styles.css` | `<BackOffice />`, the whole interface                                                                           |
 
 A component cannot see who is signed in, and browsers cannot call a component's
 functions. So the app re-exports them from one file:
@@ -31,7 +31,8 @@ functions. So the app re-exports them from one file:
 // convex/backOffice.ts
 export const { me, join /* … */ } = createBackOffice(components.backOffice, {
   name: "Acme Back Office",
-  url: "https://acme.com/backoffice",
+  appUrl: env.APP_URL,
+  basePath: "/backoffice",
   // null when signed out
   getUser: async (ctx) => ({ id, name, email, emailVerified, image }),
 });
@@ -41,6 +42,19 @@ export const { me, join /* … */ } = createBackOffice(components.backOffice, {
 app's existing Convex provider, so it uses the app's sign-in. A path in the app
 or a domain of its own is only a choice of where it is rendered.
 
+- **It can't stop the app it is in.** Whatever is missing on a deployment, the
+  app still deploys. So the address of the app is optional. Without a valid one,
+  only what sends someone to the page doesn't work: AI apps that sign in, codes,
+  and links from agents. Those say what is missing and the command to set it.
+  Owners read it in Settings and on the page to connect an AI app, and members
+  that they should ask an owner.
+- The address is never taken from a request or a browser. Whoever sends that
+  could then have people sign in on a site of their own.
+- The header has the name that the app gave, shortened when there is no room.
+  Settings says who is signed in, with the app's own button to sign out.
+- An app sets a few colors, and every other neutral one is mixed from those.
+  Only what has a meaning, such as overdue or done, has a color of its own.
+
 ## Staff
 
 Back Office keeps its own staff list. The product's users table is not touched.
@@ -48,6 +62,9 @@ Back Office keeps its own staff list. The product's users table is not touched.
 - The first owner is added from the command line, by email.
 - Owners add staff by email, and can change roles or remove people. The last
   active owner cannot be removed or demoted.
+- Someone whose address isn't verified hears that it isn't, and not whether they
+  are invited. We don't know whether the app has a way to verify it, so they are
+  also told to ask an owner.
 - An invitation is claimed once, by a signed-in person whose **verified** email
   matches. From then on they are known by user id only, so changing an email
   later neither gives nor takes away access.
@@ -342,14 +359,15 @@ Most people will give their agent a link and say "install this". So the install
 guide is part of the product, and is tested like it.
 
 - There is one guide, `docs/install.md`, for agents and people alike. It is also
-  in the npm package, so it matches the installed version. The README stays
-  short and sends agents there in its first lines.
+  in the npm package, with the reference, so both match the installed version.
+  The README stays short and sends agents there in its first lines.
 - An agent first looks up what it can in the app: the framework, the sign-in,
   where the Convex functions are, and what is already there. It then asks the
   person only what it can't know, all at once, each with a suggestion: where the
   Back Office lives, what it is called, and who the first owner is. If the
   sign-in doesn't verify email addresses, that comes first, as nobody can join
-  without it.
+  without it. A rule of the project about new packages, and a looser security
+  policy, are theirs to decide too, but only asked about when they apply.
 - Each step says exactly what to add and how to check that it worked. What the
   app already has, such as an HTTP router or another MCP server, stays as it is.
 - What an app can get wrong without noticing is solved in the package, and not

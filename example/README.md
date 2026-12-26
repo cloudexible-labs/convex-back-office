@@ -11,6 +11,9 @@ npm run seed          # in a second terminal: sample staff, tasks, schedules, te
 npm run dev:frontend  # the app
 ```
 
+The second one also sets `APP_URL`, the address of the app. Without it, all but
+signing in from AI apps works, and Settings says what to run.
+
 Then open <http://localhost:5173/backoffice> and pick a person in the yellow
 bar.
 

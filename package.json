@@ -27,7 +27,7 @@
     "test:watch": "vitest --typecheck --clearScreen false",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:coverage": "vitest run --coverage --coverage.reporter=text",
-    "seed": "convex run --component backOffice staff:addOwner '{\"email\":\"olivia@example.com\"}' && convex run demo:seed",
+    "seed": "convex env set APP_URL http://localhost:5173 && convex run --component backOffice staff:addOwner '{\"email\":\"olivia@example.com\"}' && convex run demo:seed",
     "prepare": "npm run build",
     "check": "npm run test && npm run typecheck && npm run lint",
     "test:e2e": "convex init && npm run build:codegen && convex dev --once --typecheck-components"
@@ -35,7 +35,8 @@
   "files": [
     "dist",
     "src",
-    "docs/install.md"
+    "docs/install.md",
+    "docs/reference.md"
   ],
   "exports": {
     "./package.json": "./package.json",

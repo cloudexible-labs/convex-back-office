@@ -55,7 +55,7 @@ It has the complete files for these steps:
    import { v } from "convex/values";
    import backOffice from "convex-back-office/convex.config.js";
 
-   const app = defineApp({ env: { APP_URL: v.string() } });
+   const app = defineApp({ env: { APP_URL: v.optional(v.string()) } });
    app.use(backOffice);
 
    export default app;
@@ -105,7 +105,7 @@ itself. Fonts, colors and corners are
 
 - [Reference](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/reference.md):
   options, functions, what agents can do, who can do what, limits, errors and
-  testing
+  testing. It is in the package too, next to the install guide, in `docs/`
 - [Troubleshooting](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/install.md#troubleshooting),
   by what you see
 - [How it is designed](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/design.md)
