@@ -594,16 +594,21 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   };
 }
 
-/** Without a slash at the end. */
+/** Without a slash at the end, or two in a row. */
 function cleanUrl(url: string) {
   // Often made from an environment variable, and then "undefined/backoffice" is
   // better found out now than by someone who follows a link.
   if (!/^https?:\/\/[^/]/.test(url)) {
+    const hint = url.startsWith("undefined")
+      ? " Set the environment variable it is made from first, with `npx convex env set`."
+      : "";
     throw new Error(
-      `createBackOffice needs the full address of <BackOffice /> as \`url\`, such as https://acme.com/backoffice, and not "${url}".`,
+      `createBackOffice needs the full address of <BackOffice /> as \`url\`, such as https://acme.com/backoffice, and not "${url}".${hint}`,
     );
   }
-  return url.replace(/\/+$/, "");
+  // The address of an app is often kept with a slash at the end, and then has
+  // "/backoffice" put behind it.
+  return url.replace(/(?<!:)\/{2,}/g, "/").replace(/\/$/, "");
 }
 
 /** Null for no public templates. */

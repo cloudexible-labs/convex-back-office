@@ -23,7 +23,8 @@ const PATH = "/back-office/mcp";
 
 const backOffice = createBackOffice(app.components.backOffice, {
   name: "Acme Back Office",
-  url: URL,
+  // As it is with an APP_URL that ends in a slash.
+  url: "https://acme.example//backoffice/",
   mcp: { siteUrl: SITE },
   publicTemplates: "acme/templates",
   getUser: async (ctx: GenericQueryCtx<any>) => {

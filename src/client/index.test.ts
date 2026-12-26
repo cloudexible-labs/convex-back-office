@@ -330,7 +330,7 @@ test("a wrong address is found out at once", () => {
       getUser: () => null,
     });
   // As when an environment variable isn't set.
-  expect(make(`${undefined}/backoffice`)).toThrow("undefined/backoffice");
+  expect(make(`${undefined}/backoffice`)).toThrow("npx convex env set");
   expect(make("/backoffice")).toThrow();
   expect(make("http://localhost:5173")).not.toThrow();
 });

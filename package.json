@@ -18,7 +18,7 @@
     "dev:frontend": "cd example && vite",
     "dev:build": "chokidar 'tsconfig*.json' 'src/**/*.{ts,tsx,css}' -i '**/*.test.*' -c 'npm run build:codegen' --initial",
     "predev": "convex init && npm run build:codegen",
-    "build": "tsc --project ./tsconfig.build.json && cp src/react/styles.css dist/styles.css",
+    "build": "tsc --project ./tsconfig.build.json && cp src/react/styles.css src/react/styles.css.d.ts dist/",
     "build:codegen": "npx convex codegen --component-dir ./src/component && npm run build",
     "build:clean": "rm -rf dist *.tsbuildinfo && npm run build:codegen",
     "typecheck": "tsc --noEmit && tsc -p example && tsc -p example/convex",
@@ -46,7 +46,10 @@
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
     },
-    "./styles.css": "./dist/styles.css",
+    "./styles.css": {
+      "types": "./dist/styles.css.d.ts",
+      "default": "./dist/styles.css"
+    },
     "./test": "./src/test.ts",
     "./_generated/component.js": {
       "types": "./dist/component/_generated/component.d.ts"
