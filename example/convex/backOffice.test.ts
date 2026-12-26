@@ -1,21 +1,15 @@
 import type { BackOfficeApi } from "convex-back-office";
+import { addOwner } from "convex-back-office/test";
 import {
   httpRouter,
-  type FunctionReference,
   type GenericActionCtx,
   type HttpRouter,
 } from "convex/server";
 import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
-import { api, components, internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { registerRoutes } from "./backOffice";
 import { mcp } from "./mcp";
 import { initConvexTest } from "./setup.test";
-
-// What the guide's `convex run --component` command calls. It is internal, so
-// the component's typed API doesn't have it.
-const { addOwner } = components.backOffice.staff as unknown as {
-  addOwner: FunctionReference<"mutation", "internal", { email: string }>;
-};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -24,7 +18,7 @@ afterEach(() => {
 
 test("the example's sign-in decides who gets in", async () => {
   const t = initConvexTest();
-  await t.mutation(addOwner, { email: "olivia@example.com" });
+  await addOwner(t, "olivia@example.com");
   expect(await t.query(api.backOffice.me, {})).toEqual({
     status: "signed_out",
     backOfficeName: "Example Back Office",
@@ -41,7 +35,7 @@ test("sample tasks are added once", async () => {
   const issuer = "https://example.convex.site";
   vi.stubEnv("CONVEX_SITE_URL", issuer);
   const t = initConvexTest();
-  await t.mutation(addOwner, { email: "olivia@example.com" });
+  await addOwner(t, "olivia@example.com");
   vi.stubGlobal("fetch", async (_url: string, request: RequestInit) => {
     // Where the component's upload address leads. convex-test leaves this
     // function out of its types.
@@ -117,7 +111,7 @@ test("the app's own MCP server works next to the Back Office's", async () => {
   const site = "https://some.convex.site";
   vi.stubEnv("CONVEX_SITE_URL", site);
   const t = initConvexTest();
-  await t.mutation(addOwner, { email: "olivia@example.com" });
+  await addOwner(t, "olivia@example.com");
   const olivia = t.withIdentity({
     subject: "olivia",
     email: "olivia@example.com",

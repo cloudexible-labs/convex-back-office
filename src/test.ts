@@ -3,6 +3,7 @@ import mcp from "@convex-dev/mcp/test";
 import type { TestConvex } from "convex-test";
 import {
   componentsGeneric,
+  type FunctionReference,
   type GenericSchema,
   type SchemaDefinition,
 } from "convex/server";
@@ -22,4 +23,21 @@ export function register<
   mcp.register(t, `${name}/mcp`);
   return componentsGeneric()[name] as unknown as ComponentApi;
 }
-export default { register, schema, modules };
+
+/**
+ * Invites an owner, as `convex run --component backOffice staff:addOwner` does.
+ * They join with the app's own `join`, signed in with this address.
+ */
+export async function addOwner<
+  Schema extends SchemaDefinition<GenericSchema, boolean>,
+>(t: TestConvex<Schema>, email: string, name: string = "backOffice") {
+  // Internal, so it isn't in the component's types.
+  const { staff } = componentsGeneric()[name] as unknown as {
+    staff: {
+      addOwner: FunctionReference<"mutation", "internal", { email: string }>;
+    };
+  };
+  await t.mutation(staff.addOwner, { email });
+}
+
+export default { register, addOwner, schema, modules };
