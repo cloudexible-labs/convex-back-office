@@ -280,12 +280,21 @@ once you have joined.
 Your app calls `endAccess` for both, in a mutation or an action:
 
 ```ts
-await ctx.runMutation(components.backOffice.staff.endAccess, {
-  userId, // the `id` that getUser returns for them
-  email, // optional: the address of the account, only if it is verified
-  forgetName: true, // optional: takes their name off their work too
-});
+const { found, emailStillListed } = await ctx.runMutation(
+  components.backOffice.staff.endAccess,
+  {
+    userId, // the `id` that getUser returns for them
+    email, // optional: the address of the account, only if it is verified
+    forgetName: true, // optional: takes their name off their work too
+  },
+);
 ```
+
+- **`found`** says whether that `userId` is on the staff list, or ever was. It
+  is false for people who never joined, and also when the id is wrong.
+- **`emailStillListed`** says whether someone else on the staff list has their
+  address. When `found` is false, that is most likely the same person, whose
+  access hasn't ended.
 
 | What                                   | Afterwards                                                            |
 | -------------------------------------- | --------------------------------------------------------------------- |

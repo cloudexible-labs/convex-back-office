@@ -597,6 +597,25 @@ describe("the app ending someone's access", () => {
     ]);
   });
 
+  test("says when the id is unknown, and when their address is still listed", async () => {
+    const { t } = await withStaff("max");
+    const end = (userId: string, email?: string) =>
+      t.mutation(api.staff.endAccess, { userId, email });
+    // The app got the id wrong, so Max can still get in.
+    expect(await end("provider|max", "Max@Example.com")).toEqual({
+      found: false,
+      emailStillListed: true,
+    });
+    await t.query(api.tasks.board, { userId: "max" });
+    expect(await end("provider|max")).toEqual({
+      found: false,
+      emailStillListed: false,
+    });
+    const ended = { found: true, emailStillListed: false };
+    expect(await end("max", "max@example.com")).toEqual(ended);
+    expect(await end("max", "max@example.com")).toEqual(ended);
+  });
+
   const picture = "https://example.com/max.png";
   /** Max, with a picture and a task, and whatever his account says else. */
   async function withMax(changes: Parameters<typeof user>[1] = {}) {

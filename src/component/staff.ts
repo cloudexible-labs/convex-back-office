@@ -233,8 +233,9 @@ export const remove = mutation({
  * their work back when they are invited again, and signing in brings the rest.
  *
  * It does nothing for anyone Back Office doesn't know, so an app can always call
- * it. The last owner goes too, as nobody should keep access that the app took
- * away: `addOwner` is the way back in.
+ * it, and says so, as the app may have passed the wrong id. The last owner goes
+ * too, as nobody should keep access that the app took away: `addOwner` is the
+ * way back in.
  */
 export const endAccess = mutation({
   args: {
@@ -249,7 +250,15 @@ export const endAccess = mutation({
     /** Takes their name off their work too. */
     forgetName: v.optional(v.boolean()),
   },
-  returns: v.null(),
+  returns: v.object({
+    /** Whether `userId` is someone who is on the staff list, or was. */
+    found: v.boolean(),
+    /**
+     * Whether someone with their address is still on the staff list, under
+     * another id. If that is the same person, `userId` was wrong.
+     */
+    emailStillListed: v.boolean(),
+  }),
   handler: async (ctx, { userId, email = "", forgetName = false }) => {
     const staff = await staffByUserId(ctx, userId);
     if (staff) {
@@ -262,6 +271,7 @@ export const endAccess = mutation({
         await recordChange(ctx, "removed", staff._id, staff.role);
       }
     }
+    let emailStillListed = false;
     for (const address of new Set([staff?.email, normalizeEmail(email)])) {
       if (!address) continue;
       const invitation = await staffByEmail(ctx, address, "invited");
@@ -270,9 +280,10 @@ export const endAccess = mutation({
         await recordChange(ctx, "withdrawn", invitation._id, invitation.role);
       }
       await forgetAddress(ctx, address, forgetName);
+      if (await staffByEmail(ctx, address, "active")) emailStillListed = true;
     }
     if (staff) await endConnections(ctx, userId);
-    return null;
+    return { found: staff !== null, emailStillListed };
   },
 });
 

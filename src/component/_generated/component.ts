@@ -1667,7 +1667,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         { email?: string; forgetName?: boolean; userId: string },
-        null,
+        { emailStillListed: boolean; found: boolean },
         Name
       >;
       join: FunctionReference<

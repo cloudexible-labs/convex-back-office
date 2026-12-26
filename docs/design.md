@@ -75,6 +75,9 @@ Back Office keeps its own staff list. The product's users table is not touched.
   account. That is the same as removing them, but goes for the last owner too:
   an account that is gone must not keep access, or keep the app from deleting
   it. The command line is the way back in.
+- That answers whether it found them, and whether someone with their address is
+  still on the staff list. An app that passes the wrong id would otherwise take
+  someone's access for ended while it goes on.
 - What the app ends also takes their address and picture out of every table, as
   apps promise that to people who delete their account. An open invitation for
   that address ends too, and so does a name that has an address in it: "Former

@@ -458,7 +458,13 @@ Back Office doesn't see what happens to their account. So wherever the app
 deletes or blocks one, in a mutation or an action, add:
 
 ```ts
-await ctx.runMutation(components.backOffice.staff.endAccess, { userId, email });
+const { found, emailStillListed } = await ctx.runMutation(
+  components.backOffice.staff.endAccess,
+  { userId, email },
+);
+if (!found && emailStillListed) {
+  console.error("Someone with this email still has access to the Back Office.");
+}
 ```
 
 - **`userId`** is the `id` that `getUser` returns for them. For a
@@ -468,10 +474,18 @@ await ctx.runMutation(components.backOffice.staff.endAccess, { userId, email });
 
 It takes them off the staff list, ends their AI apps and keys, and removes their
 address and picture, all at once. It does nothing for people Back Office doesn't
-know. Never let a browser choose what is passed. Their name stays on their work,
-unless you add `forgetName: true`. The
+know, and then `found` is false. That is normal for people who aren't on staff,
+but **with a wrong `userId` it is all you see,** and their access goes on. Never
+let a browser choose what is passed. Their name stays on their work, unless you
+add `forgetName: true`. The
 [reference](./reference.md#when-an-account-is-deleted-or-blocked) says what else
 stays, and how someone comes back.
+
+**Check,** once the [first owner](#first-owner) is in: have a test account join
+as well, and delete or block it the way the app does that. Then
+`npx convex data --component backOffice staff` shows it with `status` "removed".
+If it is still "active", compare its `userId` there with the one you pass. In
+production the part before the `|` can be another one.
 
 **It removes the last owner too,** as the app has to be able to delete any
 account. [Invite one](#first-owner) from the command line then.
@@ -505,7 +519,9 @@ owner can get in any more.
    still be in. If they aren't, the `id` changes with every sign-in.
 
 `npx convex data --component backOffice staff` shows who has joined, with
-`status` "active". Look at the board, also at the width of a phone, and whether
+`status` "active". If you added a call for
+[accounts that are deleted or blocked](#accounts-that-are-deleted-or-blocked),
+check that now too. Look at the board, also at the width of a phone, and whether
 its font and colors go with the app.
 
 ## 4. Hand over
