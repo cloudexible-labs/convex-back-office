@@ -126,6 +126,33 @@ export const vStaffMember = v.object({
 });
 export type StaffMember = Infer<typeof vStaffMember>;
 
+export const vStaffChangeType = v.union(
+  v.literal("invited"),
+  v.literal("joined"),
+  v.literal("role_changed"),
+  v.literal("removed"),
+  /** An invitation that was taken back. */
+  v.literal("withdrawn"),
+);
+
+/** Something that changed who has access. */
+export const vStaffChange = v.object({
+  id: v.string(),
+  at: v.number(),
+  type: vStaffChangeType,
+  /**
+   * Who did it. Null for the command line, which can only invite, and for the
+   * app itself, which can only remove.
+   */
+  by: v.nullable(vPerson),
+  /** Whom it was about, as they were called then. Null before they join. */
+  name: v.nullable(v.string()),
+  email: v.string(),
+  /** The one they have since, or had until then. */
+  role: vRole,
+});
+export type StaffChange = Infer<typeof vStaffChange>;
+
 export const vMe = v.union(
   v.object({
     status: v.literal("not_staff"),

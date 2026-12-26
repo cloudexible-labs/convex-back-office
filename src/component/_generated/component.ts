@@ -1625,6 +1625,50 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         string,
         Name
       >;
+      changes: FunctionReference<
+        "query",
+        "internal",
+        {
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+          userId: string;
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<{
+            at: number;
+            by: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            email: string;
+            id: string;
+            name: string | null;
+            role: "owner" | "member";
+            type:
+              "invited" | "joined" | "role_changed" | "removed" | "withdrawn";
+          }>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        },
+        Name
+      >;
+      endAccess: FunctionReference<
+        "mutation",
+        "internal",
+        { userId: string },
+        null,
+        Name
+      >;
       join: FunctionReference<
         "mutation",
         "internal",

@@ -551,3 +551,73 @@ describe("someone who was removed", () => {
     });
   });
 });
+
+describe("the app ending someone's access", () => {
+  test("takes them off the list, and does nothing for others", async () => {
+    const { t } = await withStaff("max");
+    await t.mutation(api.staff.endAccess, { userId: "max" });
+    // Again, and someone who never was on staff.
+    await t.mutation(api.staff.endAccess, { userId: "max" });
+    await t.mutation(api.staff.endAccess, { userId: "sam" });
+    await expectError(t.query(api.tasks.board, { userId: "max" }), "not_staff");
+    const staff = await t.query(api.staff.list, { userId: "olivia" });
+    expect(staff.map((one) => one.name)).toEqual(["Olivia"]);
+  });
+
+  test("goes for the last owner too, who can be invited again", async () => {
+    const { t } = await withStaff("max");
+    await t.mutation(api.staff.endAccess, { userId: "olivia" });
+    const staff = await t.query(api.staff.list, { userId: "max" });
+    expect(staff.map((one) => one.name)).toEqual(["Max"]);
+    await t.mutation(internal.staff.addOwner, { email: "olivia@example.com" });
+    await t.mutation(api.staff.join, { user: user("olivia") });
+    expect(await t.query(api.staff.list, { userId: "olivia" })).toHaveLength(2);
+  });
+});
+
+test("owners can see who gave and took away access", async () => {
+  const { t, ids } = await withStaff("max", "sam");
+  const setRole = (role: "owner" | "member") =>
+    t.mutation(api.staff.setRole, { ...asOlivia, staffId: ids.max, role });
+  await setRole("owner");
+  await setRole("owner"); // changes nothing
+  const staffId = await t.mutation(api.staff.add, {
+    ...asOlivia,
+    email: "ivy@example.com",
+    role: "member",
+  });
+  await t.mutation(api.staff.remove, { actor: actor("max"), staffId });
+  await t.mutation(api.staff.remove, { ...asOlivia, staffId: ids.max });
+  await t.mutation(api.staff.endAccess, { userId: "sam" });
+
+  const list = (userId: string) =>
+    t.query(api.staff.changes, {
+      userId,
+      paginationOpts: { numItems: 50, cursor: null },
+    });
+  const { page } = await list("olivia");
+  expect(
+    page.map((one) => [one.by?.name, one.type, one.name, one.email, one.role]),
+  ).toEqual([
+    [undefined, "removed", "Sam", "sam@example.com", "member"],
+    ["Olivia", "removed", "Max", "max@example.com", "owner"],
+    ["Max", "withdrawn", null, "ivy@example.com", "member"],
+    ["Olivia", "invited", null, "ivy@example.com", "member"],
+    ["Olivia", "role_changed", "Max", "max@example.com", "owner"],
+    ["Sam", "joined", "Sam", "sam@example.com", "member"],
+    ["Olivia", "invited", null, "sam@example.com", "member"],
+    ["Max", "joined", "Max", "max@example.com", "member"],
+    ["Olivia", "invited", null, "max@example.com", "member"],
+    ["Olivia", "joined", "Olivia", "olivia@example.com", "owner"],
+    [undefined, "invited", null, "olivia@example.com", "owner"],
+  ]);
+
+  const member = await withStaff("max");
+  await expectError(
+    member.t.query(api.staff.changes, {
+      userId: "max",
+      paginationOpts: { numItems: 50, cursor: null },
+    }),
+    "not_owner",
+  );
+});

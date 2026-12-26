@@ -1,14 +1,19 @@
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server";
 import { v } from "convex/values";
 import {
   LIMITS,
   vActor,
   vMe,
   vRole,
+  vStaffChange,
   vStaffMember,
   vUser,
   type StaffMember,
 } from "../shared.js";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 import {
   internalMutation,
   mutation,
@@ -19,11 +24,14 @@ import {
 import { endConnections } from "./helpers/connections.js";
 import { fail } from "./helpers/errors.js";
 import {
+  checkOwner,
   claimableInvitation,
   currentStaff,
   isPromotion,
   normalizeEmail,
+  peopleLoader,
   profile,
+  recordChange,
   requireOwner,
   requirePerson,
   requireStaff,
@@ -31,6 +39,7 @@ import {
   staffByUserId,
   updateProfile,
 } from "./helpers/staff.js";
+import { limitPage } from "./helpers/tasks.js";
 
 /** Where a signed-in person stands. Never throws, so an app can always ask. */
 export const me = query({
@@ -71,6 +80,12 @@ export const join = mutation({
       if (invitation && isPromotion(staff, invitation)) {
         await ctx.db.patch("staff", staff._id, { role: "owner" });
         await ctx.db.delete("staff", invitation._id);
+        await recordChange(
+          ctx,
+          "joined",
+          { ...profile(user, staff), role: "owner" },
+          staff._id,
+        );
       }
       await updateProfile(ctx, staff, user);
       return null;
@@ -83,22 +98,17 @@ export const join = mutation({
           : "Verify your email address first, then try again.",
       );
     }
-    if (staff) {
-      // Someone removed and invited again gets their old row back, so what they
-      // wrote before is still theirs.
-      await ctx.db.delete("staff", invitation._id);
-      await ctx.db.patch("staff", staff._id, {
-        status: "active",
-        role: invitation.role,
-        ...profile(user, staff),
-      });
-    } else {
-      await ctx.db.patch("staff", invitation._id, {
-        status: "active",
-        userId: user.id,
-        ...profile(user, invitation),
-      });
-    }
+    // Someone removed and invited again gets their old row back, so what they
+    // wrote before is still theirs.
+    if (staff) await ctx.db.delete("staff", invitation._id);
+    const row = staff ?? invitation;
+    const joined = { role: invitation.role, ...profile(user, row) };
+    await ctx.db.patch("staff", row._id, {
+      status: "active",
+      userId: user.id,
+      ...joined,
+    });
+    await recordChange(ctx, "joined", joined, row._id);
     return null;
   },
 });
@@ -121,12 +131,40 @@ export const list = query({
   },
 });
 
+/** Who gave and took away access, newest first. For owners. */
+export const changes = query({
+  args: { userId: v.string(), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(vStaffChange),
+  handler: async (ctx, args) => {
+    checkOwner(await requireStaff(ctx, args.userId));
+    const person = peopleLoader(ctx);
+    const result = await ctx.db
+      .query("staffChanges")
+      .order("desc")
+      .paginate(limitPage(args.paginationOpts));
+    return {
+      ...result,
+      page: await Promise.all(
+        result.page.map(async (change) => ({
+          id: change._id,
+          at: change._creationTime,
+          type: change.type,
+          by: change.actorId ? await person(change.actorId) : null,
+          name: change.name ?? null,
+          email: change.email,
+          role: change.role,
+        })),
+      ),
+    };
+  },
+});
+
 export const add = mutation({
   args: { actor: vActor, email: v.string(), role: vRole },
   returns: v.string(),
   handler: async (ctx, args) => {
     requirePerson(args.actor);
-    await requireOwner(ctx, args.actor);
+    const owner = await requireOwner(ctx, args.actor);
     const email = validEmail(args.email);
     if (await staffByEmail(ctx, email, "active")) {
       fail(
@@ -138,11 +176,9 @@ export const add = mutation({
       fail("conflict", `${email} has already been invited.`);
     }
     await checkRoomForInvitation(ctx);
-    return await ctx.db.insert("staff", {
-      status: "invited",
-      email,
-      role: args.role,
-    });
+    const invitation = { email, role: args.role };
+    await recordChange(ctx, "invited", invitation, owner._id);
+    return await ctx.db.insert("staff", { status: "invited", ...invitation });
   },
 });
 
@@ -151,11 +187,13 @@ export const setRole = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     requirePerson(args.actor);
-    await requireOwner(ctx, args.actor);
+    const owner = await requireOwner(ctx, args.actor);
     const staff = await currentStaff(ctx, args.staffId);
-    if (staff.role === args.role) return null;
-    if (args.role !== "owner") await protectLastOwner(ctx, staff);
-    await ctx.db.patch("staff", staff._id, { role: args.role });
+    const { role } = args;
+    if (staff.role === role) return null;
+    if (role !== "owner") await protectLastOwner(ctx, staff);
+    await ctx.db.patch("staff", staff._id, { role });
+    await recordChange(ctx, "role_changed", { ...staff, role }, owner._id);
     return null;
   },
 });
@@ -169,20 +207,34 @@ export const remove = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     requirePerson(args.actor);
-    await requireOwner(ctx, args.actor);
+    const owner = await requireOwner(ctx, args.actor);
     const staff = await currentStaff(ctx, args.staffId);
     if (staff.status === "invited") {
       await ctx.db.delete("staff", staff._id);
+      await recordChange(ctx, "withdrawn", staff, owner._id);
       return null;
     }
     await protectLastOwner(ctx, staff);
-    await ctx.db.patch("staff", staff._id, {
-      status: "removed",
-      removedAt: Date.now(),
-    });
-    const invitation = await staffByEmail(ctx, staff.email, "invited");
-    if (invitation) await ctx.db.delete("staff", invitation._id);
-    if (staff.userId) await endConnections(ctx, staff.userId);
+    await takeOffList(ctx, staff, owner._id);
+    return null;
+  },
+});
+
+/**
+ * `remove` for the app itself, for when it deletes or blocks an account. It
+ * does nothing for anyone who isn't on staff, so an app can always call it. The
+ * last owner goes too, as nobody should keep access that the app took away:
+ * `addOwner` is the way back in.
+ */
+export const endAccess = mutation({
+  args: {
+    /** The `id` that the app's `getUser` returns for them. */
+    userId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const staff = await staffByUserId(ctx, args.userId);
+    if (staff?.status === "active") await takeOffList(ctx, staff);
     return null;
   },
 });
@@ -211,6 +263,9 @@ export const addOwner = internalMutation({
     } else if (invitation.role !== "owner") {
       await ctx.db.patch("staff", invitation._id, { role: "owner" });
     }
+    if (invitation?.role !== "owner") {
+      await recordChange(ctx, "invited", { email, role: "owner" });
+    }
     const invited = `${email} is invited as an owner. Sign in with that email and open the Back Office to join.`;
     // Whoever is on the list with this address may have lost their account, or
     // have changed their address since. Only a sign-in shows who has it now, so
@@ -226,6 +281,22 @@ function withStatus(ctx: QueryCtx, status: "invited" | "active") {
   return ctx.db
     .query("staff")
     .withIndex("by_status", (q) => q.eq("status", status));
+}
+
+/** Without `by` it is the app that does it. */
+async function takeOffList(
+  ctx: MutationCtx,
+  staff: Doc<"staff">,
+  by?: Id<"staff">,
+) {
+  await ctx.db.patch("staff", staff._id, {
+    status: "removed",
+    removedAt: Date.now(),
+  });
+  const invitation = await staffByEmail(ctx, staff.email, "invited");
+  if (invitation) await ctx.db.delete("staff", invitation._id);
+  if (staff.userId) await endConnections(ctx, staff.userId);
+  await recordChange(ctx, "removed", staff, by);
 }
 
 async function protectLastOwner(ctx: MutationCtx, staff: Doc<"staff">) {

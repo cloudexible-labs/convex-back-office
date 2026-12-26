@@ -231,6 +231,22 @@ test("the same goes for an agent that was allowed with a code", async () => {
   expect(await works(t, "access")).toBe(false);
 });
 
+test("nor do either of them when the app ends someone's access", async () => {
+  const { t } = await withStaff("max");
+  await addKey(t, "max");
+  await ask(t);
+  await allow(t, "max");
+  await t.mutation(api.staff.endAccess, { userId: "max" });
+  expect(await works(t, "key of max")).toBe(false);
+  expect(await exchange(t)).toEqual({ ok: false, error: "invalid_grant" });
+
+  const other = await withStaff("max");
+  await askWithCode(other.t);
+  await allowCode(other.t, "max");
+  await other.t.mutation(api.staff.endAccess, { userId: "max" });
+  expect(await poll(other.t)).toEqual({ ok: false, error: "invalid_grant" });
+});
+
 test("what someone allowed before they left is void when they are back", async () => {
   const { t, ids } = await withStaff("max");
   await ask(t);

@@ -3,6 +3,7 @@ import {
   LIMITS,
   type BackOfficeUser,
   type Person,
+  type StaffChange,
   type vActor,
 } from "../../shared.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
@@ -136,6 +137,16 @@ export async function claimableInvitation(
 /** The only invitation someone active has any use for. */
 export function isPromotion(staff: Doc<"staff">, invitation: Doc<"staff">) {
   return staff.role !== "owner" && invitation.role === "owner";
+}
+
+/** Keeps who did what to someone's access. Without `by` it wasn't a person. */
+export async function recordChange(
+  ctx: MutationCtx,
+  type: StaffChange["type"],
+  { name, email, role }: Pick<Doc<"staff">, "name" | "email" | "role">,
+  by?: Id<"staff">,
+) {
+  await ctx.db.insert("staffChanges", { type, actorId: by, name, email, role });
 }
 
 export async function staffByEmail(

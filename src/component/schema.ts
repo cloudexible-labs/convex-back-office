@@ -7,6 +7,7 @@ import {
   vRole,
   vRule,
   vScheduleStatus,
+  vStaffChangeType,
   vStatus,
   vSuggestedSchedule,
   vVia,
@@ -49,6 +50,17 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_email", ["email", "status"])
     .index("by_status", ["status", "role"]),
+
+  // Who gave and took away access. Append-only, with the name and the address of
+  // that moment, because an invitation that ends is deleted.
+  staffChanges: defineTable({
+    type: vStaffChangeType,
+    // Absent when it was the command line, or the app with `endAccess`.
+    actorId: v.optional(v.id("staff")),
+    name: v.optional(v.string()),
+    email: v.string(),
+    role: vRole,
+  }),
 
   // Small documents, because the board loads hundreds at a time. Descriptions
   // are kept apart for the same reason.
