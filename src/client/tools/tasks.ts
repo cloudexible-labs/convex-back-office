@@ -1,8 +1,15 @@
 import type { FunctionReturnType } from "convex/server";
 import { v } from "convex/values";
 import type { ComponentApi } from "../../component/_generated/component.js";
-import type { TaskCard, TimelineEntry } from "../../shared.js";
-import { nameOf, part, refuse, type Agent, type MakeTool } from "./agent.js";
+import type { News, TaskCard, TimelineEntry } from "../../shared.js";
+import {
+  finishUpload,
+  nameOf,
+  part,
+  refuse,
+  type Agent,
+  type MakeTool,
+} from "./agent.js";
 
 /** How much text one answer has at most, in characters. */
 const DESCRIPTION = 20_000;
@@ -28,7 +35,7 @@ export function taskTools(make: MakeTool) {
   return {
     my_tasks: make({
       description:
-        'What to do when your person says "go through my tasks": `todo` has their tasks you can work on now, in order. `why` is "ready" (its start time has come), "approved" (do `nextStep` now) or "news" (someone reacted since you worked on it). `inProgress` is being worked on already, and `waitingForPerson` needs them and not you.',
+        'What to do when your person says "go through my tasks": `todo` has their tasks you can work on now, in order. `why` is "ready" (its start time has come), "approved" (start_task, read what that returns, then do `nextStep`) or "news" (someone reacted since you worked on it). `inProgress` was started already, maybe by an agent that stopped. Tell your person about those. `waitingForPerson` needs them and not you. `news` is the last thing someone did since.',
       args: {},
       does: "read",
       handler: async (agent) => {
@@ -36,30 +43,45 @@ export function taskTools(make: MakeTool) {
           userId: agent.userId,
           now: Date.now(),
         });
-        const cards = (tasks: TaskCard[]) =>
-          Promise.all(tasks.map((task) => agent.card(task)));
+        const { hasMore } = todo;
+        const newsIn = async (news: News | null) =>
+          news
+            ? {
+                by: nameOf(news.by),
+                at: await agent.time(news.at),
+                change: news.change,
+                comment: news.commentId ?? undefined,
+              }
+            : undefined;
         return {
           todo: await Promise.all(
             todo.tasks.map(async ({ task, why }) => ({
               ...(await agent.card(task)),
               why: why.type,
               nextStep: why.type === "approved" ? why.nextStep : undefined,
-              news:
-                why.type === "news"
-                  ? {
-                      by: nameOf(why.news.by),
-                      at: await agent.time(why.news.at),
-                      change: why.news.change,
-                      comment: why.news.commentId ?? undefined,
-                    }
-                  : undefined,
+              news: why.type === "ready" ? undefined : await newsIn(why.news),
             })),
           ),
-          inProgress: await cards(todo.inProgress),
-          waitingForPerson: await cards(todo.waiting),
-          more: todo.hasMore
-            ? "There are more than fit here. Finish some, then call this again."
+          moreTodo: hasMore.tasks
+            ? "There is more to do than fits here. Finish some, then call this again."
             : undefined,
+          inProgress: await Promise.all(
+            todo.inProgress.map(async (one) => ({
+              ...(await agent.card(one.task)),
+              startedAt: await agent.time(one.startedAt),
+              startedBy: nameOf(one.startedBy),
+              viaAgent: one.via === "mcp" || undefined,
+              news: await newsIn(one.news),
+            })),
+          ),
+          waitingForPerson: await Promise.all(
+            todo.waiting.map((task) => agent.card(task)),
+          ),
+          alsoLeftOut:
+            hasMore.inProgress || hasMore.waiting
+              ? 'Some tasks that are in progress or wait for your person. list_tasks with assignee "me" has them all.'
+              : undefined,
+          aboutTimeZone: await agent.aboutTimeZone(),
         };
       },
     }),
@@ -76,7 +98,12 @@ export function taskTools(make: MakeTool) {
       does: "read",
       handler: async (agent, args) => {
         if (args.comment !== undefined) {
-          return await readComment(agent, args.comment, args.from ?? 0);
+          return await readComment(
+            agent,
+            args.task,
+            args.comment,
+            args.from ?? 0,
+          );
         }
         if (args.from !== undefined) {
           const { number, description } = await agent.task(args.task);
@@ -91,7 +118,7 @@ export function taskTools(make: MakeTool) {
 
     start_task: make({
       description:
-        "Call this before you work on a task from my_tasks. Moves it to in_progress, so that no other agent does it too, and returns what read_task does. Only for tasks assigned to your person. If it says the task is being worked on already, go on with the next one. Ends a request for approval that is waiting.",
+        "Call this before you work on a task from my_tasks. Moves it to in_progress, so that no other agent does it too, and returns what read_task does. Only for tasks assigned to your person. If it says the task is being worked on already, go on with the next one, unless your person told you to go on with this one: then use read_task. Ends a request for approval that is waiting.",
       args: { task: v.number() },
       does: "change",
       handler: async (agent, args) => {
@@ -187,7 +214,10 @@ export function taskTools(make: MakeTool) {
             ...(await assigneeAndStart(agent, assignee, startsAt)),
           },
         );
-        return await agent.changed(number);
+        return {
+          ...(await agent.changed(number)),
+          aboutTimeZone: startsAt && (await agent.aboutTimeZone()),
+        };
       },
     }),
 
@@ -213,7 +243,10 @@ export function taskTools(make: MakeTool) {
           taskId,
           ...(await assigneeAndStart(agent, assignee, startsAt)),
         });
-        return await agent.changed(task);
+        return {
+          ...(await agent.changed(task)),
+          aboutTimeZone: startsAt && (await agent.aboutTimeZone()),
+        };
       },
     }),
 
@@ -277,11 +310,7 @@ export function taskTools(make: MakeTool) {
         const { id: taskId } = await agent.task(args.task);
         const uploads = args.uploads ?? [];
         for (const { name, ...upload } of uploads) {
-          await ctx.runMutation(component.uploads.finish, {
-            actor,
-            ...upload,
-            fileName: name,
-          });
+          await finishUpload(agent, upload, name);
         }
         const comment = await ctx.runMutation(component.comments.add, {
           actor,
@@ -429,7 +458,12 @@ function describe(description: string, from: number, task: number) {
   );
 }
 
-async function readComment(agent: Agent, commentId: string, from: number) {
+async function readComment(
+  agent: Agent,
+  task: number,
+  commentId: string,
+  from: number,
+) {
   const { ctx, component, userId } = agent;
   const comment = await ctx.runQuery(component.comments.get, {
     userId,
@@ -439,14 +473,14 @@ async function readComment(agent: Agent, commentId: string, from: number) {
   return {
     comment: commentId,
     by: nameOf(comment.by),
-    ...part(
-      comment.body,
-      from,
-      DESCRIPTION,
-      (next) => `read_task with comment ${commentId} and from ${next}`,
+    ...part(comment.body, from, DESCRIPTION, (next) =>
+      readOnComment(task, commentId, next),
     ),
   };
 }
+
+const readOnComment = (task: number, commentId: string, from: number) =>
+  `read_task with task ${task}, comment ${commentId} and from ${from}`;
 
 async function timelineOf(
   agent: Agent,
@@ -482,12 +516,8 @@ async function timelineOf(
       editedAt: comment.editedAt
         ? await agent.time(comment.editedAt)
         : undefined,
-      ...part(
-        comment.body,
-        0,
-        length,
-        (next) =>
-          `read_task with task ${task}, comment ${comment.id} and from ${next}`,
+      ...part(comment.body, 0, length, (next) =>
+        readOnComment(task, comment.id, next),
       ),
       files:
         comment.files.length > 0

@@ -70,24 +70,45 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "internal",
         { now: number; userId: string },
         {
-          hasMore: boolean;
+          hasMore: { inProgress: boolean; tasks: boolean; waiting: boolean };
           inProgress: Array<{
-            archivedAt: number | null;
-            assignee: {
+            news: {
+              at: number;
+              by: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              };
+              change: string;
+              commentId: string | null;
+            } | null;
+            startedAt: number;
+            startedBy: {
               id: string;
               image: string | null;
               name: string;
               removed: boolean;
-            } | null;
-            awaitsApproval: boolean;
-            createdAt: number;
-            id: string;
-            labels: Array<string>;
-            number: number;
-            scheduleId: string | null;
-            startAt: number;
-            status: "open" | "in_progress" | "needs_you" | "done";
-            title: string;
+            };
+            task: {
+              archivedAt: number | null;
+              assignee: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              } | null;
+              awaitsApproval: boolean;
+              createdAt: number;
+              id: string;
+              labels: Array<string>;
+              number: number;
+              scheduleId: string | null;
+              startAt: number;
+              status: "open" | "in_progress" | "needs_you" | "done";
+              title: string;
+            };
+            via: "app" | "mcp";
           }>;
           tasks: Array<{
             task: {
@@ -110,7 +131,21 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             };
             why:
               | { type: "ready" }
-              | { nextStep: string; type: "approved" }
+              | {
+                  news: {
+                    at: number;
+                    by: {
+                      id: string;
+                      image: string | null;
+                      name: string;
+                      removed: boolean;
+                    };
+                    change: string;
+                    commentId: string | null;
+                  } | null;
+                  nextStep: string;
+                  type: "approved";
+                }
               | {
                   news: {
                     at: number;

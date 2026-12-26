@@ -1,6 +1,13 @@
 import { v } from "convex/values";
 import { LIMITS, vFileType } from "../../shared.js";
-import { nameOf, part, refuse, type Agent, type MakeTool } from "./agent.js";
+import {
+  finishUpload,
+  nameOf,
+  part,
+  refuse,
+  type Agent,
+  type MakeTool,
+} from "./agent.js";
 
 const PAGE = 20;
 const VERSIONS = 10;
@@ -71,7 +78,9 @@ export function fileTools(make: MakeTool) {
               });
         if (!version) {
           refuse(
-            `${file.name} has no version ${args.version}. The latest is ${file.version.number}.`,
+            // Not its name. This goes out by itself, without the note that says
+            // what people wrote.
+            `This file has no version ${args.version}. The latest is ${file.version.number}.`,
           );
         }
         const versions = await ctx.runQuery(component.files.versions, {
@@ -185,7 +194,7 @@ export function fileTools(make: MakeTool) {
     }),
 
     add_file_version: make({
-      description: `Adds a new version of a file. The old ones stay. A request to approve the version before it ends. ${CONTENT} \`name\` is what this version was called, and the file's name without it.`,
+      description: `Adds a new version of a file. The old ones stay. A request to approve the version before it ends. ${CONTENT} \`name\` is what this version is called. Without it, it is called what the one before it was.`,
       args: {
         file: v.string(),
         name: v.optional(v.string()),
@@ -195,7 +204,13 @@ export function fileTools(make: MakeTool) {
       does: "change",
       handler: async (agent, args) => {
         const file = await agent.file(args.file);
-        const uploadId = await take(agent, args.name ?? file.name, args);
+        const uploadId = await take(
+          agent,
+          // Not `file.name`, which people change to what reads best. The ending
+          // says what kind of file it is.
+          args.name ?? file.version.fileName,
+          args,
+        );
         await agent.ctx.runMutation(agent.component.files.addVersion, {
           actor: agent.actor,
           fileId: file.id,
@@ -266,7 +281,7 @@ export function fileTools(make: MakeTool) {
         if (!task) refuse("Put this file on a task first, with update_file.");
         if (version.number !== args.version) {
           refuse(
-            `The latest version of ${file.name} is ${version.number}, and not ${args.version}. Read that one before you ask for approval of it.`,
+            `The latest version of this file is ${version.number}, and not ${args.version}. Read that one before you ask for approval of it.`,
           );
         }
         await agent.ctx.runMutation(agent.component.approvals.request, {
@@ -321,11 +336,7 @@ async function take(
   if (text !== undefined || upload === undefined) {
     refuse("Give either `text` or `upload`.");
   }
-  await ctx.runMutation(component.uploads.finish, {
-    actor,
-    ...upload,
-    fileName,
-  });
+  await finishUpload(agent, upload, fileName);
   return upload.uploadId;
 }
 

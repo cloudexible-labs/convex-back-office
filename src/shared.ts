@@ -359,18 +359,36 @@ export const vTodo = v.object({
         /** Open, and its start time has come. */
         v.object({ type: v.literal("ready") }),
         /** Approved, with something left to do. */
-        v.object({ type: v.literal("approved"), nextStep: v.string() }),
+        v.object({
+          type: v.literal("approved"),
+          nextStep: v.string(),
+          /** What came after the approval, such as "wait until Friday". */
+          news: v.nullable(vNews),
+        }),
         /** In Needs you, and someone reacted. */
         v.object({ type: v.literal("news"), news: vNews }),
       ),
     }),
   ),
-  /** Being worked on, by the person or an agent. */
-  inProgress: v.array(vTaskCard),
+  /** Being worked on, by the person or an agent, or left by one that stopped. */
+  inProgress: v.array(
+    v.object({
+      task: vTaskCard,
+      startedAt: v.number(),
+      startedBy: vPerson,
+      via: vVia,
+      /** Null too when no agent has worked on it. */
+      news: v.nullable(vNews),
+    }),
+  ),
   /** In Needs you, with nothing new for the agent. */
   waiting: v.array(vTaskCard),
-  /** True when there is more than fits. */
-  hasMore: v.boolean(),
+  /** Which of them have more than fits. */
+  hasMore: v.object({
+    tasks: v.boolean(),
+    inProgress: v.boolean(),
+    waiting: v.boolean(),
+  }),
 });
 export type Todo = Infer<typeof vTodo>;
 

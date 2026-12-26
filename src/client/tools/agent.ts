@@ -15,6 +15,7 @@ import type {
   BackOfficeError,
   LibraryFile,
   Person,
+  Settings,
   TaskCard,
 } from "../../shared.js";
 
@@ -38,7 +39,7 @@ export type Answer = Record<string, unknown> & {
 export class Agent {
   /** For the component's changes. A tool never says "app". */
   readonly actor: { userId: string; via: "mcp" };
-  #timeZone: Promise<string> | undefined;
+  #settings: Promise<Settings> | undefined;
 
   constructor(
     readonly ctx: ToolCtx,
@@ -50,11 +51,22 @@ export class Agent {
     this.actor = { userId, via: "mcp" };
   }
 
-  timeZone() {
-    this.#timeZone ??= this.ctx
-      .runQuery(this.component.settings.get, { userId: this.userId })
-      .then((settings) => settings.timeZone);
-    return this.#timeZone;
+  #getSettings() {
+    this.#settings ??= this.ctx.runQuery(this.component.settings.get, {
+      userId: this.userId,
+    });
+    return this.#settings;
+  }
+
+  async timeZone() {
+    return (await this.#getSettings()).timeZone;
+  }
+
+  /** For answers with clock times that someone may have meant differently. */
+  async aboutTimeZone() {
+    return (await this.#getSettings()).isTimeZoneSet
+      ? undefined
+      : "Nobody has chosen the time zone of this Back Office yet, so these times are in UTC. Tell your person, and ask which it should be. An owner can have you set it with set_time_zone. Schedules then keep their clock times, but a start time you gave a task doesn't.";
   }
 
   async time(at: number) {
@@ -98,12 +110,22 @@ export class Agent {
       return (await ctx.runQuery(component.staff.self, { userId })).id;
     }
     const staff = await ctx.runQuery(component.staff.list, { userId });
-    const found = staff.filter(
-      ({ status, email, name }) =>
-        status === "active" &&
-        [email, name?.trim().toLowerCase()].includes(wanted),
+    const active = staff.filter(({ status }) => status === "active");
+    const nameIn = (name: string | null) => name?.trim().toLowerCase() ?? "";
+    let found = active.filter(({ email, name }) =>
+      [email, nameIn(name)].includes(wanted),
     );
     if (found.length === 0) {
+      found = active.filter(
+        ({ name }) => nameIn(name).split(/\s+/)[0] === wanted,
+      );
+    }
+    if (found.length === 0) {
+      if (staff.some(({ email }) => email === wanted)) {
+        refuse(
+          `"${who}" is invited but hasn't joined yet, so nothing can be assigned to them.`,
+        );
+      }
       refuse(`Nobody on staff is called "${who}". list_staff has everyone.`);
     }
     if (found.length > 1) {
@@ -171,6 +193,27 @@ export function nameOf(person: Person) {
 /** For what the model can put right. It gets the message as it is. */
 export function refuse(message: string): never {
   throw new ConvexError(message);
+}
+
+/** Checks what was sent to the address from start_upload, and names it. */
+export async function finishUpload(
+  { ctx, component, actor }: Agent,
+  upload: { uploadId: string; storageId: string },
+  fileName: string,
+) {
+  try {
+    await ctx.runMutation(component.uploads.finish, {
+      actor,
+      ...upload,
+      fileName,
+    });
+  } catch (error) {
+    // The component's words are for a person, who can choose the file again.
+    if (codeOf(error) !== "not_found") throw error;
+    refuse(
+      "This upload was used already, or it doesn't exist. If you tried the same thing before, look with list_files whether the file is there. If it isn't, call start_upload for a new one.",
+    );
+  }
 }
 
 /** A part of a long text, with how to get the next. */
@@ -241,6 +284,13 @@ export type MakeTool = ReturnType<typeof toolMaker>;
 /** The component's errors have a code too, which the model has no use for. */
 function readable(error: unknown) {
   if (!(error instanceof ConvexError)) return error;
-  const message = (error.data as Partial<BackOfficeError> | null)?.message;
+  const { message } = dataOf(error);
   return message === undefined ? error : new ConvexError(message);
+}
+
+const codeOf = (error: unknown) =>
+  error instanceof ConvexError ? dataOf(error).code : undefined;
+
+function dataOf(error: ConvexError<any>) {
+  return (error.data ?? {}) as Partial<BackOfficeError>;
 }

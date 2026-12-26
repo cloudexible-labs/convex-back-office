@@ -4,7 +4,13 @@ import type { Doc } from "./_generated/dataModel.js";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
 import { moveTask } from "./helpers/moves.js";
-import { agentWork, newsSince, noteRead, noteWork } from "./helpers/news.js";
+import {
+  agentWork,
+  lastChange,
+  newsSince,
+  noteRead,
+  noteWork,
+} from "./helpers/news.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
 import { isInstant, requireTask, toCard } from "./helpers/tasks.js";
 
@@ -48,7 +54,17 @@ export const todo = query({
       else {
         approved.push({
           task: await toCard(ctx, task, person),
-          why: { type: "approved", nextStep },
+          why: {
+            type: "approved",
+            nextStep,
+            news: await newsSince(
+              ctx,
+              me._id,
+              task._id,
+              (await lastStart(ctx, task))._creationTime,
+              person,
+            ),
+          },
         });
       }
     }
@@ -78,26 +94,77 @@ export const todo = query({
       })),
     );
     const tasks = [...approved, ...answered, ...ready];
-    const cards = (list: Doc<"tasks">[]) =>
-      Promise.all(
-        list
-          .slice(0, LIMITS.agentTasks)
-          .map((task) => toCard(ctx, task, person)),
-      );
     return {
       tasks: tasks.slice(0, LIMITS.agentTasks),
-      inProgress: await cards(underWay),
-      waiting: await cards(waiting),
-      hasMore:
-        [tasks, underWay, waiting].some(
-          (list) => list.length > LIMITS.agentTasks,
-        ) ||
-        [inProgress, needsYou].some(
-          (list) => list.length === LIMITS.boardColumn,
-        ),
+      inProgress: await Promise.all(
+        underWay.slice(0, LIMITS.agentTasks).map(async (task) => ({
+          task: await toCard(ctx, task, person),
+          ...(await progress(ctx, me, task, person)),
+        })),
+      ),
+      waiting: await Promise.all(
+        waiting
+          .slice(0, LIMITS.agentTasks)
+          .map((task) => toCard(ctx, task, person)),
+      ),
+      hasMore: {
+        tasks: tasks.length > LIMITS.agentTasks,
+        inProgress:
+          underWay.length > LIMITS.agentTasks ||
+          inProgress.length === LIMITS.boardColumn,
+        waiting:
+          waiting.length > LIMITS.agentTasks ||
+          needsYou.length === LIMITS.boardColumn,
+      },
     };
   },
 });
+
+/** Who put a task in In progress, and when. */
+async function lastStart(ctx: QueryCtx, task: Doc<"tasks">) {
+  const events = ctx.db
+    .query("events")
+    .withIndex("by_taskId", (q) => q.eq("taskId", task._id))
+    .order("desc");
+  for await (const event of events) {
+    const { change } = event;
+    // It can be made there too.
+    if (change.type === "created") return event;
+    if (change.type === "moved" && change.to === "in_progress") return event;
+  }
+  throw new Error(`Task ${task._id} has no timeline`);
+}
+
+/**
+ * What tells a new chat whether anyone is still working on a task: who started
+ * it and when, and what came after that.
+ */
+async function progress(
+  ctx: QueryCtx,
+  me: Doc<"staff">,
+  task: Doc<"tasks">,
+  person: ReturnType<typeof peopleLoader>,
+) {
+  const start = await lastStart(ctx, task);
+  const work = await agentWork(ctx, me._id, task._id);
+  const step = work?.startedStep ?? 0;
+  const { at, by, via } =
+    step > start._creationTime
+      ? { at: step, by: me._id, via: "mcp" as const }
+      : { at: start._creationTime, by: start.actorId, via: start.via };
+  // An agent has read the task when it starts. A person may have moved it there
+  // to have an agent go on, after a comment that says with what.
+  const since = via === "mcp" ? Math.max(work?.worked ?? 0, at) : work?.worked;
+  return {
+    startedAt: at,
+    startedBy: await person(by),
+    via,
+    news:
+      since === undefined
+        ? null
+        : await newsSince(ctx, me._id, task._id, since, person),
+  };
+}
 
 function assigned(
   ctx: QueryCtx,
@@ -141,11 +208,16 @@ export const start = mutation({
       if (task.nextStep === undefined) {
         fail(
           "conflict",
-          `${name} is being worked on already. Leave it, unless you started it yourself, and go on with the next one.`,
+          `${name} is being worked on already. Leave it and go on with the next one, unless you started it yourself or your person tells you to go on with it. Then use read_task, and don't start it again.`,
         );
       }
       await ctx.db.patch("tasks", task._id, { nextStep: undefined });
-      if (by.via === "mcp") await noteWork(ctx, staff._id, task._id);
+      if (by.via === "mcp") {
+        const before = await lastChange(ctx, task._id);
+        await noteWork(ctx, staff._id, task._id, before);
+        const work = await agentWork(ctx, staff._id, task._id);
+        await ctx.db.patch("agentWork", work!._id, { startedStep: Date.now() });
+      }
       return null;
     }
     await moveTask(ctx, by, task, "in_progress");

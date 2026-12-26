@@ -94,7 +94,10 @@ export function scheduleTools(make: MakeTool) {
           rule: args.rule,
           taskId: first?.id,
         });
-        return await card(agent, await find(agent, scheduleId));
+        return {
+          ...(await card(agent, await find(agent, scheduleId))),
+          aboutTimeZone: await agent.aboutTimeZone(),
+        };
       },
     }),
 
@@ -118,7 +121,10 @@ export function scheduleTools(make: MakeTool) {
           assigneeId:
             assignee === undefined ? undefined : await agent.staffId(assignee),
         });
-        return await card(agent, await find(agent, scheduleId));
+        return {
+          ...(await card(agent, await find(agent, scheduleId))),
+          aboutTimeZone: args.rule && (await agent.aboutTimeZone()),
+        };
       },
     }),
 
@@ -188,7 +194,9 @@ export function scheduleTools(make: MakeTool) {
             tasks.length > CALENDAR ||
             occurrences.length > CALENDAR ||
             calendar.hasMore
-              ? "The latest ones are left out. Ask for fewer days."
+              ? args.from === args.to
+                ? "The latest ones are left out, as that day has too many. list_tasks goes through all tasks."
+                : "The latest ones are left out. Ask for fewer days."
               : undefined,
         };
       },

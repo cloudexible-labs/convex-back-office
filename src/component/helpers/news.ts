@@ -61,15 +61,25 @@ export async function noteRead(
   }
 }
 
-/** An agent did something on the task, with what it had read by then. */
+/**
+ * An agent did something on the task, with what it had read by then. One that
+ * never read it can't tell what was new, so for that one it is everything after
+ * `before`, the last change that came before its own.
+ */
 export async function noteWork(
   ctx: MutationCtx,
   staffId: Id<"staff">,
   taskId: Id<"tasks">,
+  before: number,
 ) {
   const row = await agentWork(ctx, staffId, taskId);
   if (!row) {
-    await ctx.db.insert("agentWork", { staffId, taskId, read: 0, worked: 0 });
+    await ctx.db.insert("agentWork", {
+      staffId,
+      taskId,
+      read: before,
+      worked: before,
+    });
   } else if (row.worked !== row.read) {
     await ctx.db.patch("agentWork", row._id, { worked: row.read });
   }

@@ -37,7 +37,8 @@ export default defineSchema({
     userId: v.optional(v.string()),
     name: v.optional(v.string()),
     image: v.optional(v.string()),
-    // Someone who was removed can't claim an invitation from before then.
+    // The last time, if ever. Someone who was removed can't claim an invitation
+    // from before then, and what they allowed to connect is void.
     removedAt: v.optional(v.number()),
   })
     .index("by_userId", ["userId"])
@@ -245,6 +246,9 @@ export default defineSchema({
     // What it had read when it last did something, so what it worked with.
     // Absent while it has only read.
     worked: v.optional(v.number()),
+    // When one started on what was left after an approval, which isn't in the
+    // timeline.
+    startedStep: v.optional(v.number()),
   }).index("by_taskId", ["taskId", "staffId"]),
 
   // One row per name.

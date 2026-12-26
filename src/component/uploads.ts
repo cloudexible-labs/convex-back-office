@@ -5,7 +5,7 @@ import { action, internalMutation, mutation } from "./_generated/server.js";
 import { readCounter, setCounter } from "./helpers/counters.js";
 import { fail } from "./helpers/errors.js";
 import { requireUpload, validFileName } from "./helpers/files.js";
-import { detectType } from "./helpers/fileType.js";
+import { detectType, hasTextName } from "./helpers/fileType.js";
 import { requireActor } from "./helpers/staff.js";
 
 // A file comes in as follows:
@@ -100,6 +100,13 @@ export const fromText = action({
     const { uploadId, contentType } = await ctx.runMutation(api.uploads.start, {
       actor,
     });
+    // It would be a file that nobody can read here, and nobody would know why.
+    if (!hasTextName(fileName.trim())) {
+      fail(
+        "invalid",
+        "End the name in .md, .html, .txt, .csv, .json or another ending for text, so that it can be read here.",
+      );
+    }
     const blob = new Blob([text], { type: contentType });
     const storageId = await ctx.storage.store(blob);
     await ctx.runMutation(api.uploads.finish, {

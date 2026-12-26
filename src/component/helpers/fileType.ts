@@ -29,8 +29,8 @@ export function detectType(
   fileName: string,
   bytes: Uint8Array,
 ): { type: FileType; contentType: string } {
-  const extension = /\.([^.]+)$/.exec(fileName)?.[1].toLowerCase() ?? "";
-  const isCalledText = Object.hasOwn(TEXT_TYPES, extension);
+  const extension = extensionOf(fileName);
+  const isCalledText = hasTextName(fileName);
   const picture = pictureType(bytes);
   if (picture && !isCalledText) return { type: "image", contentType: picture };
   const charset = !picture && isCalledText && charsetOf(bytes);
@@ -41,6 +41,15 @@ export function detectType(
     };
   }
   return { type: "other", contentType: "application/octet-stream" };
+}
+
+/** Whether a file with this name can be shown as text. */
+export function hasTextName(fileName: string) {
+  return Object.hasOwn(TEXT_TYPES, extensionOf(fileName));
+}
+
+function extensionOf(fileName: string) {
+  return /\.([^.]+)$/.exec(fileName)?.[1].toLowerCase() ?? "";
 }
 
 function pictureType(bytes: Uint8Array) {

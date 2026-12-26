@@ -14,8 +14,10 @@ const agent = actor("max", "mcp");
 const olivia = actor("olivia");
 const HOUR = 60 * 60 * 1000;
 
+// A little later, as convex-test gives each mutation a moment of its own, and
+// those run ahead of the clock when many come at once.
 const todo = (t: TestBackend, userId = "max"): Promise<Todo> =>
-  t.query(api.agents.todo, { userId, now: Date.now() });
+  t.query(api.agents.todo, { userId, now: Date.now() + 1000 });
 const whys = async (t: TestBackend) =>
   (await todo(t)).tasks.map(({ task, why }) => [task.title, why.type]);
 const start = (t: TestBackend, taskId: string, by = agent) =>
@@ -75,14 +77,31 @@ test("an answer is cut off, and says so", async () => {
       assigneeId: ids.max,
     });
   }
-  expect(await todo(t)).toMatchObject({ hasMore: false });
+  const nothing = { tasks: false, inProgress: false, waiting: false };
+  expect((await todo(t)).hasMore).toEqual(nothing);
   await t.mutation(api.tasks.create, {
     actor: olivia,
     title: "Too many",
     assigneeId: ids.max,
   });
   const { tasks, hasMore } = await todo(t);
-  expect([tasks.length, hasMore]).toEqual([LIMITS.agentTasks, true]);
+  expect(tasks).toHaveLength(LIMITS.agentTasks);
+  expect(hasMore).toEqual({ ...nothing, tasks: true });
+});
+
+test("many tasks that wait for the person don't look like more to do", async () => {
+  const { t, ids } = await setUp();
+  for (let n = 0; n <= LIMITS.agentTasks; n++) {
+    await t.mutation(api.tasks.create, {
+      actor: olivia,
+      title: "For Max himself",
+      assigneeId: ids.max,
+      status: "needs_you",
+    });
+  }
+  const { tasks, waiting, hasMore } = await todo(t);
+  expect([tasks.length, waiting.length]).toEqual([1, LIMITS.agentTasks]);
+  expect(hasMore).toEqual({ tasks: false, inProgress: false, waiting: true });
 });
 
 test("a task is started once, by an agent of the person it is for", async () => {
@@ -94,7 +113,7 @@ test("a task is started once, by an agent of the person it is for", async () => 
   expect(await expectError(start(t, other), "conflict")).toContain("assigned");
   await start(t, id);
   expect(await whys(t)).toEqual([]);
-  expect((await todo(t)).inProgress.map((task) => task.id)).toEqual([id]);
+  expect((await todo(t)).inProgress.map(({ task }) => task.id)).toEqual([id]);
   expect(await expectError(start(t, id), "conflict")).toContain("already");
   await move(t, id, "done");
   expect(await expectError(start(t, id), "conflict")).toContain("done");
@@ -257,9 +276,72 @@ test("what is left after an approval can be started, once", async () => {
     { task: { id }, why: { type: "approved", nextStep: "I'll send it" } },
   ]);
   expect(inProgress).toEqual([]);
+  // It is still the first thing to do, and what came since is worth reading.
+  const commentId = await comment(t, id);
+  expect((await todo(t)).tasks[0].why).toMatchObject({
+    type: "approved",
+    news: { change: "commented", commentId },
+  });
+  // Nobody approves and starts in the same millisecond.
+  await new Promise((resolve) => setTimeout(resolve, 5));
   await start(t, id);
   await expectError(start(t, id), "conflict");
-  expect(await todo(t)).toMatchObject({ tasks: [], inProgress: [{ id }] });
+  expect(await todo(t)).toMatchObject({
+    tasks: [],
+    inProgress: [
+      { task: { id }, startedBy: { name: "Max" }, via: "mcp", news: null },
+    ],
+  });
+});
+
+test("a new chat can tell who started a task, and what came after", async () => {
+  const { t, id, number } = await setUp();
+  await comment(t, id);
+  await start(t, id);
+  await read(t, number);
+  const [before] = (await todo(t)).inProgress;
+  // The comment was there when the agent started.
+  expect(before).toMatchObject({
+    startedBy: { name: "Max" },
+    via: "mcp",
+    news: null,
+  });
+  expect(Date.now() - before.startedAt).toBeLessThan(HOUR);
+  const commentId = await comment(t, id);
+  expect((await todo(t)).inProgress).toMatchObject([
+    { task: { id }, news: { change: "commented", commentId } },
+  ]);
+});
+
+test("a comment counts when its writer put the task in In progress", async () => {
+  const { t, id, number } = await setUp();
+  await start(t, id);
+  await read(t, number);
+  await move(t, id, "needs_you");
+  await comment(t, id);
+  await move(t, id, "in_progress", olivia);
+  expect((await todo(t)).inProgress).toMatchObject([
+    {
+      startedBy: { name: "Olivia" },
+      via: "app",
+      news: { by: { name: "Olivia" }, change: "moved" },
+    },
+  ]);
+});
+
+test("tidying a task up doesn't make its past news", async () => {
+  const { t, id } = await setUp();
+  await comment(t, id);
+  await move(t, id, "needs_you", olivia);
+  await t.mutation(api.tasks.update, {
+    actor: agent,
+    taskId: id,
+    addLabels: ["Newsletter"],
+  });
+  expect(await todo(t)).toMatchObject({ tasks: [], waiting: [{ id }] });
+  // What comes after that is.
+  await comment(t, id);
+  expect(await whys(t)).toEqual([["Newsletter", "news"]]);
 });
 
 test("a next step is gone once the task is moved", async () => {

@@ -26,7 +26,7 @@ export function staffTools(make: MakeTool, name: string) {
 
     set_time_zone: make({
       description:
-        'Sets the time zone for everyone, such as "Europe/Paris". Only for owners, and only when they ask for it. Schedules keep their clock times. Other tasks keep the moment they start, which is then at another clock time.',
+        'Sets the time zone for everyone, such as "Europe/Paris". Only for owners, and only to the one they told you. Schedules keep their clock times. Other tasks keep the moment they start, which is then at another clock time.',
       args: { timeZone: v.string() },
       does: "change",
       handler: async ({ ctx, component, actor, url }, { timeZone }) => {

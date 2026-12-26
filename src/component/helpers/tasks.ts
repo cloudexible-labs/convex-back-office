@@ -122,7 +122,7 @@ export async function addEvent(
   taskId: Id<"tasks">,
   change: Doc<"events">["change"],
 ) {
-  await lastChange(ctx, taskId);
+  const before = await lastChange(ctx, taskId);
   await ctx.db.insert("events", {
     taskId,
     actorId: by.staffId,
@@ -131,7 +131,7 @@ export async function addEvent(
     change,
   });
   if (by.via === "mcp" && !by.fromSchedule) {
-    await noteWork(ctx, by.staffId, taskId);
+    await noteWork(ctx, by.staffId, taskId, before);
   }
 }
 
