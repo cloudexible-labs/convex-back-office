@@ -459,6 +459,26 @@ describe("what the app can do about access", () => {
     refusal = before;
   });
 
+  test("can't mean to refuse it by returning false", () => {
+    const options = {
+      name: "Acme Back Office",
+      appUrl: undefined,
+      basePath: "/backoffice",
+      getUser: () => null,
+    };
+    // Only what it throws refuses, so these would let everyone through.
+    createBackOffice(app.components.backOffice, {
+      ...options,
+      // @ts-expect-error a boolean
+      beforeGivingAccess: () => false,
+    });
+    createBackOffice(app.components.backOffice, {
+      ...options,
+      // @ts-expect-error a promise of one
+      beforeGivingAccess: async () => false,
+    });
+  });
+
   test("end someone's, with the id that it gave them", async () => {
     const { t, as } = await start();
     await as("max").action(api.backOffice.createKey, { name: "Laptop" });

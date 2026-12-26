@@ -240,7 +240,8 @@ later neither gives nor takes away access.
 **To ask for a recent sign-in,** or anything else, before someone gives access,
 pass `beforeGivingAccess`. It runs with your app's own `ctx`, like `getUser`,
 before someone invites a person, makes one an owner, allows an AI app or makes a
-key. What you throw refuses it, and the text of a `ConvexError` is shown:
+key. What you throw refuses it, and the text of a `ConvexError` is shown. What
+you return is ignored:
 
 ```ts
 beforeGivingAccess: async (ctx: QueryCtx) => {

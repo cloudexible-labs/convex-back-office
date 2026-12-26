@@ -55,13 +55,14 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
    * allows an AI app or makes a key. Throw a `ConvexError` to refuse it, with
    * the words for the person as its data, such as when they signed in too long
    * ago. Taking access away never waits for this. The page where someone allows
-   * an AI app then offers the `signOut` of `<BackOffice />`.
+   * an AI app then offers the `signOut` of `<BackOffice />`. What this returns
+   * is ignored, so `false` doesn't refuse anything.
    *
    * Like `getUser`, it runs with the app's own `ctx`.
    */
   beforeGivingAccess?: (
     ctx: GenericQueryCtx<DataModel>,
-  ) => Promise<unknown> | unknown;
+  ) => Promise<void> | void;
   /**
    * What people call it, such as "Acme Back Office". Their AI apps show it, so
    * it should tell this one from the Back Offices of other products.
