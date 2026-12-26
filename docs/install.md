@@ -456,13 +456,20 @@ Back Office doesn't see what happens to their account. So wherever the app
 deletes or blocks one, in a mutation or an action, add:
 
 ```ts
-await ctx.runMutation(components.backOffice.staff.endAccess, { userId });
+await ctx.runMutation(components.backOffice.staff.endAccess, { userId, email });
 ```
 
-`userId` is the `id` that `getUser` returns for them. For a `tokenIdentifier`
-that is `<issuer>|<their id at the provider>`. It takes them off the staff list
-and ends their AI apps and keys at once, and does nothing for anyone else. Never
-let a browser choose the `userId`.
+- **`userId`** is the `id` that `getUser` returns for them. For a
+  `tokenIdentifier` that is `<issuer>|<their id at the provider>`.
+- **`email`** is their address, for an invitation that they never accepted. Pass
+  it only if it is verified, or it could be another person's.
+
+It takes them off the staff list, ends their AI apps and keys, and removes their
+address and picture, all at once. It does nothing for people Back Office doesn't
+know. Never let a browser choose what is passed. Their name stays on their work,
+unless you add `forgetName: true`. The
+[reference](./reference.md#when-an-account-is-deleted-or-blocked) says what else
+stays, and how someone comes back.
 
 **It removes the last owner too,** as the app has to be able to delete any
 account. [Invite one](#first-owner) from the command line then.

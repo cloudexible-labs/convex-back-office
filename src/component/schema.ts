@@ -29,8 +29,12 @@ const file = v.object({ id: v.id("files"), name: v.string() });
 const madeFrom = v.object({ id: v.id("templates"), title: v.string() });
 
 export default defineSchema({
+  // The only table with names, addresses and pictures of people, so that all of
+  // someone's can go at once. Others have the id of a row here.
   staff: defineTable({
-    // Removed people keep their row, so their name stays on what they wrote.
+    // Rows are never deleted: people's names stay on what they wrote, and the
+    // record of changes says who was invited. "removed" is also an invitation
+    // that ended.
     status: v.union(
       v.literal("invited"),
       v.literal("active"),
@@ -38,6 +42,7 @@ export default defineSchema({
     ),
     role: vRole,
     // Always lowercase. It only decides access while the row is an invitation.
+    // Empty once the app has ended their access with `endAccess`.
     email: v.string(),
     // The app's id for this person. Set when they join, and never changed.
     userId: v.optional(v.string()),
@@ -46,19 +51,21 @@ export default defineSchema({
     // The last time, if ever. Someone who was removed can't claim an invitation
     // from before then, and what they allowed to connect is void.
     removedAt: v.optional(v.number()),
+    // On an invitation for someone who had a row already: that row.
+    personId: v.optional(v.id("staff")),
   })
     .index("by_userId", ["userId"])
     .index("by_email", ["email", "status"])
     .index("by_status", ["status", "role"]),
 
-  // Who gave and took away access. Append-only, with the name and the address of
-  // that moment, because an invitation that ends is deleted.
+  // Who gave and took away access. Append-only.
   staffChanges: defineTable({
     type: vStaffChangeType,
     // Absent when it was the command line, or the app with `endAccess`.
     actorId: v.optional(v.id("staff")),
-    name: v.optional(v.string()),
-    email: v.string(),
+    // Whom it was about. Their row says who that is, also after they changed
+    // their name or address.
+    staffId: v.id("staff"),
     role: vRole,
   }),
 

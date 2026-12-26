@@ -464,12 +464,16 @@ test("only owners can manage staff, and see who did", () => {
     role: "owner",
   };
   server.queries.listStaffChanges = [
+    { ...change, id: "c5", type: "withdrawn", email: null },
+    { ...change, id: "c4", type: "removed", name: "Ada", email: null },
     { ...change, id: "c3", type: "removed", name: "Max", email: "max@x.y" },
     { ...change, id: "c2", type: "removed", by: person, email: "ivy@x.y" },
     change,
   ];
   show("/backoffice/staff");
   screen.getByRole("button", { name: "Remove Olivia" });
+  screen.getByText("The app withdrew the invitation of someone who has left");
+  screen.getByText("The app ended the access of Ada");
   screen.getByText("The app ended the access of Max (max@x.y)");
   screen.getByText("Olivia removed ivy@x.y");
   screen.getByText(/^olivia@example.com was invited as an owner/);

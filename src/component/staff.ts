@@ -11,9 +11,11 @@ import {
   vStaffChange,
   vStaffMember,
   vUser,
+  type Role,
   type StaffMember,
 } from "../shared.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
+import { internal } from "./_generated/api.js";
 import {
   internalMutation,
   mutation,
@@ -27,6 +29,8 @@ import {
   checkOwner,
   claimableInvitation,
   currentStaff,
+  endInvitation,
+  forgetDetails,
   isPromotion,
   normalizeEmail,
   peopleLoader,
@@ -79,13 +83,8 @@ export const join = mutation({
     if (staff?.status === "active") {
       if (invitation && isPromotion(staff, invitation)) {
         await ctx.db.patch("staff", staff._id, { role: "owner" });
-        await ctx.db.delete("staff", invitation._id);
-        await recordChange(
-          ctx,
-          "joined",
-          { ...profile(user, staff), role: "owner" },
-          staff._id,
-        );
+        await endInvitation(ctx, invitation, staff._id);
+        await recordChange(ctx, "joined", staff._id, "owner", staff._id);
       }
       await updateProfile(ctx, staff, user);
       return null;
@@ -100,15 +99,16 @@ export const join = mutation({
     }
     // Someone removed and invited again gets their old row back, so what they
     // wrote before is still theirs.
-    if (staff) await ctx.db.delete("staff", invitation._id);
+    if (staff) await endInvitation(ctx, invitation, staff._id);
     const row = staff ?? invitation;
-    const joined = { role: invitation.role, ...profile(user, row) };
+    const { role } = invitation;
     await ctx.db.patch("staff", row._id, {
       status: "active",
       userId: user.id,
-      ...joined,
+      role,
+      ...profile(user, row),
     });
-    await recordChange(ctx, "joined", joined, row._id);
+    await recordChange(ctx, "joined", row._id, role, row._id);
     return null;
   },
 });
@@ -150,8 +150,7 @@ export const changes = query({
           at: change._creationTime,
           type: change.type,
           by: change.actorId ? await person(change.actorId) : null,
-          name: change.name ?? null,
-          email: change.email,
+          ...(await namesOf(ctx, change.staffId)),
           role: change.role,
         })),
       ),
@@ -176,9 +175,10 @@ export const add = mutation({
       fail("conflict", `${email} has already been invited.`);
     }
     await checkRoomForInvitation(ctx);
-    const invitation = { email, role: args.role };
-    await recordChange(ctx, "invited", invitation, owner._id);
-    return await ctx.db.insert("staff", { status: "invited", ...invitation });
+    const { role } = args;
+    const staffId = await invite(ctx, email, role);
+    await recordChange(ctx, "invited", staffId, role, owner._id);
+    return staffId;
   },
 });
 
@@ -193,7 +193,7 @@ export const setRole = mutation({
     if (staff.role === role) return null;
     if (role !== "owner") await protectLastOwner(ctx, staff);
     await ctx.db.patch("staff", staff._id, { role });
-    await recordChange(ctx, "role_changed", { ...staff, role }, owner._id);
+    await recordChange(ctx, "role_changed", staff._id, role, owner._id);
     return null;
   },
 });
@@ -210,31 +210,81 @@ export const remove = mutation({
     const owner = await requireOwner(ctx, args.actor);
     const staff = await currentStaff(ctx, args.staffId);
     if (staff.status === "invited") {
-      await ctx.db.delete("staff", staff._id);
-      await recordChange(ctx, "withdrawn", staff, owner._id);
+      await endInvitation(ctx, staff);
+      await recordChange(ctx, "withdrawn", staff._id, staff.role, owner._id);
       return null;
     }
     await protectLastOwner(ctx, staff);
-    await takeOffList(ctx, staff, owner._id);
+    await ctx.db.patch("staff", staff._id, {
+      status: "removed",
+      removedAt: Date.now(),
+    });
+    const invitation = await staffByEmail(ctx, staff.email, "invited");
+    if (invitation) await endInvitation(ctx, invitation, staff._id);
+    if (staff.userId) await endConnections(ctx, staff.userId);
+    await recordChange(ctx, "removed", staff._id, staff.role, owner._id);
     return null;
   },
 });
 
 /**
- * `remove` for the app itself, for when it deletes or blocks an account. It
- * does nothing for anyone who isn't on staff, so an app can always call it. The
- * last owner goes too, as nobody should keep access that the app took away:
- * `addOwner` is the way back in.
+ * For the app itself, for when it deletes or blocks an account. It takes away
+ * access like `remove`, and with it their address and picture, also of someone
+ * who was removed before. Their row stays, so whoever is only blocked gets
+ * their work back when they are invited again, and signing in brings the rest.
+ *
+ * It does nothing for anyone Back Office doesn't know, so an app can always call
+ * it. The last owner goes too, as nobody should keep access that the app took
+ * away: `addOwner` is the way back in.
  */
 export const endAccess = mutation({
   args: {
     /** The `id` that the app's `getUser` returns for them. */
     userId: v.string(),
+    /**
+     * The verified address of their account. An invitation that they never
+     * accepted can only be found with it. Leave out one that isn't verified, as
+     * it can be another person's.
+     */
+    email: v.optional(v.string()),
+    /** Takes their name off their work too. */
+    forgetName: v.optional(v.boolean()),
   },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    const staff = await staffByUserId(ctx, args.userId);
-    if (staff?.status === "active") await takeOffList(ctx, staff);
+  handler: async (ctx, { userId, email = "", forgetName = false }) => {
+    const staff = await staffByUserId(ctx, userId);
+    if (staff) {
+      await ctx.db.patch("staff", staff._id, {
+        status: "removed",
+        removedAt: Date.now(),
+      });
+      await forgetDetails(ctx, staff, forgetName);
+      if (staff.status === "active") {
+        await recordChange(ctx, "removed", staff._id, staff.role);
+      }
+    }
+    for (const address of new Set([staff?.email, normalizeEmail(email)])) {
+      if (!address) continue;
+      const invitation = await staffByEmail(ctx, address, "invited");
+      if (invitation) {
+        await endInvitation(ctx, invitation, staff?._id);
+        await recordChange(ctx, "withdrawn", invitation._id, invitation.role);
+      }
+      await forgetAddress(ctx, address, forgetName);
+    }
+    if (staff) await endConnections(ctx, userId);
+    return null;
+  },
+});
+
+/** Goes on where `forgetAddress` stopped, from the address of this row. */
+export const forget = internalMutation({
+  // Not the address itself, as Convex keeps arguments for days.
+  args: { staffId: v.id("staff"), forgetName: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { staffId, forgetName }) => {
+    const staff = await ctx.db.get("staff", staffId);
+    if (staff?.email) await forgetAddress(ctx, staff.email, forgetName);
     return null;
   },
 });
@@ -259,12 +309,11 @@ export const addOwner = internalMutation({
     const invitation = await staffByEmail(ctx, email, "invited");
     if (!invitation) {
       await checkRoomForInvitation(ctx);
-      await ctx.db.insert("staff", { status: "invited", email, role: "owner" });
+      const staffId = await invite(ctx, email, "owner");
+      await recordChange(ctx, "invited", staffId, "owner");
     } else if (invitation.role !== "owner") {
       await ctx.db.patch("staff", invitation._id, { role: "owner" });
-    }
-    if (invitation?.role !== "owner") {
-      await recordChange(ctx, "invited", { email, role: "owner" });
+      await recordChange(ctx, "invited", invitation._id, "owner");
     }
     const invited = `${email} is invited as an owner. Sign in with that email and open the Back Office to join.`;
     // Whoever is on the list with this address may have lost their account, or
@@ -283,20 +332,43 @@ function withStatus(ctx: QueryCtx, status: "invited" | "active") {
     .withIndex("by_status", (q) => q.eq("status", status));
 }
 
-/** Without `by` it is the app that does it. */
-async function takeOffList(
+async function invite(ctx: MutationCtx, email: string, role: Role) {
+  return await ctx.db.insert("staff", { status: "invited", email, role });
+}
+
+const FORGET_AT_ONCE = 100;
+
+/**
+ * Clears an address from everyone who is off the list: invitations that ended,
+ * and earlier accounts of the same person. Another account that has it and is
+ * still on the list keeps it.
+ */
+async function forgetAddress(
   ctx: MutationCtx,
-  staff: Doc<"staff">,
-  by?: Id<"staff">,
+  email: string,
+  forgetName: boolean,
 ) {
-  await ctx.db.patch("staff", staff._id, {
-    status: "removed",
-    removedAt: Date.now(),
-  });
-  const invitation = await staffByEmail(ctx, staff.email, "invited");
-  if (invitation) await ctx.db.delete("staff", invitation._id);
-  if (staff.userId) await endConnections(ctx, staff.userId);
-  await recordChange(ctx, "removed", staff, by);
+  const rows = await ctx.db
+    .query("staff")
+    .withIndex("by_email", (q) => q.eq("email", email).eq("status", "removed"))
+    .take(FORGET_AT_ONCE + 1);
+  const next = rows.at(FORGET_AT_ONCE);
+  for (const row of rows.slice(0, FORGET_AT_ONCE)) {
+    await forgetDetails(ctx, row, forgetName);
+  }
+  if (next) {
+    await ctx.scheduler.runAfter(0, internal.staff.forget, {
+      staffId: next._id,
+      forgetName,
+    });
+  }
+}
+
+/** Whom a change was about. Both are null when nothing is known any more. */
+async function namesOf(ctx: QueryCtx, staffId: Id<"staff">) {
+  const row = await ctx.db.get("staff", staffId);
+  const staff = row?.personId ? await ctx.db.get("staff", row.personId) : row;
+  return { name: staff?.name || null, email: staff?.email || null };
 }
 
 async function protectLastOwner(ctx: MutationCtx, staff: Doc<"staff">) {

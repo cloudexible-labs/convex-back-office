@@ -407,11 +407,12 @@ describe("what the app can do about access", () => {
     const { t, as } = await start();
     await as("max").action(api.backOffice.createKey, { name: "Laptop" });
     const people = await t.run((ctx) => ctx.db.query("people").take(10));
-    const { _id: userId } = people.find((one) => one.login === "max")!;
+    const { _id: userId, email } = people.find((one) => one.login === "max")!;
     // As the app would, in a mutation of its own.
     await t.run(async (ctx) => {
       await ctx.runMutation(app.components.backOffice.staff.endAccess, {
         userId,
+        email,
       });
       await ctx.db.delete("people", userId);
     });

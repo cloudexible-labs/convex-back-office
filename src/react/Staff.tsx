@@ -293,8 +293,11 @@ function Changes() {
 }
 
 function describe({ type, by, name, email, role }: StaffChange) {
-  // Always with the address, as anyone can take another person's name.
-  const who = name && name !== email ? `${name} (${email})` : email;
+  // With the address if there is one, as anyone can take another person's name.
+  const who =
+    name && email && name !== email
+      ? `${name} (${email})`
+      : (email ?? name ?? "someone who has left");
   const asRole = role === "owner" ? "an owner" : "a member";
   switch (type) {
     case "invited":
@@ -310,6 +313,6 @@ function describe({ type, by, name, email, role }: StaffChange) {
         ? `${by.name} removed ${who}`
         : `The app ended the access of ${who}`;
     case "withdrawn":
-      return `${by?.name} withdrew the invitation of ${who}`;
+      return `${by ? by.name : "The app"} withdrew the invitation of ${who}`;
   }
 }

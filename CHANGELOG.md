@@ -25,8 +25,9 @@ and a React interface that you put on a page of your app.
   access.
 - **A staff list of its own,** with owners and members. People join with a
   verified email address, and owners see who changed the list. Your app can end
-  someone's access when it deletes their account, and can ask for a recent
-  sign-in before someone gives access.
+  someone's access when it blocks or deletes their account, which also removes
+  their address and picture. It can ask for a recent sign-in before someone
+  gives access.
 - **Any sign-in.** Your app says who is signed in, in one function. There are
   recipes for Clerk, Convex Auth, WorkOS AuthKit and Better Auth.
 - **Your looks.** It has the font and the light or dark theme of your page, and

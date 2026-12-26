@@ -3,6 +3,7 @@ import {
   LIMITS,
   type BackOfficeUser,
   type Person,
+  type Role,
   type StaffChange,
   type vActor,
 } from "../../shared.js";
@@ -109,8 +110,40 @@ export async function updateProfile(
   }
   const invitation = await claimableInvitation(ctx, user, staff);
   if (invitation && !isPromotion(staff, invitation)) {
-    await ctx.db.delete("staff", invitation._id);
+    await endInvitation(ctx, invitation, staff._id);
   }
+}
+
+/**
+ * An invitation that nobody can claim any more. `personId` is the row of the
+ * person it was for, which then says who that is.
+ */
+export async function endInvitation(
+  ctx: MutationCtx,
+  invitation: Doc<"staff">,
+  personId?: Id<"staff">,
+) {
+  await ctx.db.patch("staff", invitation._id, {
+    status: "removed",
+    ...(personId && { personId, email: "" }),
+  });
+}
+
+/**
+ * Takes away the address and the picture of someone the app says is gone. A name
+ * that has an address in it goes as well: many apps only know people by that.
+ */
+export async function forgetDetails(
+  ctx: MutationCtx,
+  staff: Doc<"staff">,
+  forgetName: boolean,
+) {
+  const isNameGone = forgetName || /\S@\S/.test(staff.name ?? "");
+  await ctx.db.patch("staff", staff._id, {
+    email: "",
+    image: undefined,
+    name: isNameGone ? undefined : staff.name,
+  });
 }
 
 /** The invitation this person may claim. It takes a verified email. */
@@ -143,10 +176,11 @@ export function isPromotion(staff: Doc<"staff">, invitation: Doc<"staff">) {
 export async function recordChange(
   ctx: MutationCtx,
   type: StaffChange["type"],
-  { name, email, role }: Pick<Doc<"staff">, "name" | "email" | "role">,
+  staffId: Id<"staff">,
+  role: Role,
   by?: Id<"staff">,
 ) {
-  await ctx.db.insert("staffChanges", { type, actorId: by, name, email, role });
+  await ctx.db.insert("staffChanges", { type, actorId: by, staffId, role });
 }
 
 export async function staffByEmail(
@@ -167,7 +201,7 @@ export function normalizeEmail(email: string) {
 export function toPerson(staff: Doc<"staff">): Person {
   return {
     id: staff._id,
-    name: staff.name ?? staff.email,
+    name: staff.name || staff.email || "Former staff member",
     image: staff.image ?? null,
     removed: staff.status === "removed",
   };

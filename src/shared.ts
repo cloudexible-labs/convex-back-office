@@ -142,12 +142,15 @@ export const vStaffChange = v.object({
   type: vStaffChangeType,
   /**
    * Who did it. Null for the command line, which can only invite, and for the
-   * app itself, which can only remove.
+   * app itself, which can only remove people and withdraw invitations.
    */
   by: v.nullable(vPerson),
-  /** Whom it was about, as they were called then. Null before they join. */
+  /**
+   * Whom it was about, as they are listed now. The name is null for someone who
+   * never joined, and the address once the app has ended their access.
+   */
   name: v.nullable(v.string()),
-  email: v.string(),
+  email: v.nullable(v.string()),
   /** The one they have since, or had until then. */
   role: vRole,
 });

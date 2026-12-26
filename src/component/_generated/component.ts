@@ -1650,7 +1650,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               name: string;
               removed: boolean;
             } | null;
-            email: string;
+            email: string | null;
             id: string;
             name: string | null;
             role: "owner" | "member";
@@ -1665,7 +1665,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       endAccess: FunctionReference<
         "mutation",
         "internal",
-        { userId: string },
+        { email?: string; forgetName?: boolean; userId: string },
         null,
         Name
       >;

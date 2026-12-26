@@ -8,6 +8,7 @@ Everything about Back Office that you don't need for
 - [AI agents](#ai-agents)
 - [Making it look like yours](#making-it-look-like-yours)
 - [Who can do what](#who-can-do-what)
+- [When an account is deleted or blocked](#when-an-account-is-deleted-or-blocked)
 - [Start times and schedules](#start-times-and-schedules)
 - [Templates](#templates)
 - [Files and approvals](#files-and-approvals)
@@ -258,6 +259,48 @@ npx convex run --component backOffice staff:addOwner '{"email":"you@example.com"
 
 The entry of the old account stays, in case someone still uses it, so remove it
 once you have joined.
+
+## When an account is deleted or blocked
+
+Your app calls `endAccess` for both, in a mutation or an action:
+
+```ts
+await ctx.runMutation(components.backOffice.staff.endAccess, {
+  userId, // the `id` that getUser returns for them
+  email, // optional: the address of the account, only if it is verified
+  forgetName: true, // optional: takes their name off their work too
+});
+```
+
+| What                                   | Afterwards                                                            |
+| -------------------------------------- | --------------------------------------------------------------------- |
+| Their access, AI apps and keys         | End at once, also for the last owner                                  |
+| An open invitation for their address   | Ends too                                                              |
+| Their email address and picture        | Gone from every table, also if an owner had removed them before       |
+| Their name, on their work and in lists | Stays, or becomes "Former staff member" with `forgetName`             |
+| A name with an email address in it     | Becomes "Former staff member", as when your app gave no name          |
+| Their tasks, comments and files        | Stay                                                                  |
+| Who invited, changed and removed them  | Stays for owners to see, without the address                          |
+| Their `userId`                         | Stays, as that is how someone who comes back gets their work          |
+| **What people typed**                  | Stays, such as an address in a comment, a file or the name of a label |
+
+- **Without `email`** it knows the address on the staff list, which is that of
+  the last time they changed something here. It can't know that an invitation
+  that nobody accepted was theirs, so that stays until an owner withdraws it.
+- **With an address that isn't verified,** anyone could sign up with a
+  colleague's, delete that account, and so end the invitation of the colleague.
+  It never ends the access of another account.
+- **Another account with the same address** that is on the staff list keeps it.
+- **To let someone back in** after blocking them, invite them again. When they
+  join with the same account, their old work is theirs, and their name, address
+  and picture are back. An AI app can be connected again after ten minutes.
+- **It is safe to call twice,** or first when you block someone and again when
+  you delete them.
+- An address they had before the one on the staff list can still be in an
+  invitation that was withdrawn at the time.
+
+Removing someone under Staff keeps their address and picture, so that owners can
+tell who it was.
 
 ## Start times and schedules
 

@@ -75,8 +75,20 @@ Back Office keeps its own staff list. The product's users table is not touched.
   account. That is the same as removing them, but goes for the last owner too:
   an account that is gone must not keep access, or keep the app from deleting
   it. The command line is the way back in.
+- What the app ends also takes their address and picture out of every table, as
+  apps promise that to people who delete their account. An open invitation for
+  that address ends too, and so does a name that has an address in it: "Former
+  staff member" takes its place. Any other name stays on their work, unless the
+  app asks to take that as well.
+- Blocking and deleting are the same call. Someone who was only blocked needs a
+  new invitation, and then has their old work back. Their name, address and
+  picture come back when they sign in, so nothing is lost by taking them out.
+- Names, addresses and pictures are only on the staff list. All else goes by a
+  person's id there, so that one change takes them out everywhere.
 - Owners see who invited, joined, changed or removed whom, and when. This is
-  kept for good, also for what the command line and the app did.
+  kept for good, also for what the command line and the app did. It has people's
+  names and addresses as they are now, and no address once the app has ended
+  their access.
 - The app can refuse to let someone give access, such as when they signed in too
   long ago: to invite a person, make one an owner, allow an AI app or make a
   key. Refusing an app and taking access away never wait for that.
