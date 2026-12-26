@@ -1,16 +1,26 @@
 import { nextOccurrence } from "../../recurrence.js";
-import { LIMITS, type ScheduleStatus } from "../../shared.js";
+import {
+  LIMITS,
+  type ScheduleCard,
+  type ScheduleStatus,
+} from "../../shared.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "../_generated/server.js";
 import { forgetAgentWork } from "./news.js";
 import { currentTimeZone } from "./settings.js";
+import type { peopleLoader } from "./staff.js";
+import { setStartingFiles, startingFilesOf } from "./startingFiles.js";
 import {
+  changeTask,
   descriptionOf,
   descriptionRow,
   insertTask,
+  setDescription,
+  toCard,
   type Author,
   type TaskContent,
 } from "./tasks.js";
+import { templateContent } from "./templates.js";
 
 // A schedule needs no background job. Its next task is made in the same
 // mutation that finishes the one before it, so two people finishing it at once
@@ -107,7 +117,78 @@ export async function contentFor(
     labels: schedule.labels,
     // Work for someone who was removed is better seen to be nobody's.
     assigneeId: assignee?.status === "active" ? assignee._id : null,
+    startingFiles: await startingFilesOf(ctx, schedule._id),
   };
+}
+
+/** The template that a schedule follows, or null. */
+export async function templateOf(ctx: QueryCtx, schedule: Doc<"schedules">) {
+  return schedule.templateId && schedule.status !== "ended"
+    ? await ctx.db.get("templates", schedule.templateId)
+    : null;
+}
+
+/** Makes a schedule say what its template says by now. */
+async function takeOver(
+  ctx: MutationCtx,
+  schedule: Doc<"schedules">,
+  content: Awaited<ReturnType<typeof templateContent>>,
+) {
+  const { title, labels, description, startingFiles } = content;
+  await ctx.db.patch("schedules", schedule._id, { title, labels });
+  await setDescription(ctx, schedule._id, description);
+  await setStartingFiles(ctx, schedule._id, startingFiles);
+}
+
+/**
+ * After any change to a template or its files: on to the schedules that follow
+ * it, and to their next tasks while nobody has touched those.
+ */
+export async function updateFollowers(
+  ctx: MutationCtx,
+  by: Author,
+  templateId: Id<"templates">,
+) {
+  const template = await ctx.db.get("templates", templateId);
+  if (!template) return;
+  const content = await templateContent(ctx, template);
+  for (const schedule of await followersOf(ctx, templateId)) {
+    await takeOver(ctx, schedule, content);
+    await changeNextTask(ctx, by, schedule._id);
+  }
+}
+
+/** The schedules that follow a template. Those that have ended don't. */
+export async function followersOf(ctx: QueryCtx, templateId: Id<"templates">) {
+  const having = (status: ScheduleStatus) =>
+    ctx.db
+      .query("schedules")
+      .withIndex("by_templateId", (q) =>
+        q.eq("templateId", templateId).eq("status", status),
+      )
+      .take(LIMITS.schedules);
+  return [...(await having("active")), ...(await having("paused"))];
+}
+
+/**
+ * Gives the schedule's unfinished task what the schedule says now. Returns the
+ * task, or null when there is none or someone has touched it.
+ */
+export async function changeNextTask(
+  ctx: MutationCtx,
+  by: Author,
+  scheduleId: Id<"schedules">,
+) {
+  const schedule = await ctx.db.get("schedules", scheduleId);
+  const task = schedule && (await currentTask(ctx, schedule));
+  if (!task || !(await isUntouched(ctx, task))) return null;
+  await changeTask(
+    ctx,
+    { ...by, fromSchedule: true },
+    task,
+    await contentFor(ctx, schedule),
+  );
+  return task;
 }
 
 /** Whether nobody has started, edited or commented on a schedule's task. */
@@ -137,6 +218,7 @@ export async function deleteTask(ctx: MutationCtx, task: Doc<"tasks">) {
   for await (const event of events) await ctx.db.delete("events", event._id);
   const description = await descriptionRow(ctx, task._id);
   if (description) await ctx.db.delete("descriptions", description._id);
+  await setStartingFiles(ctx, task._id, []);
   await forgetAgentWork(ctx, task._id);
   await ctx.db.delete("tasks", task._id);
 }
@@ -180,5 +262,31 @@ export async function onReopened(ctx: MutationCtx, task: Doc<"tasks">) {
       status: "active",
       ranOut: undefined,
     });
+    // It wasn't kept up to date after it ended.
+    const template = await templateOf(ctx, { ...schedule, status: "active" });
+    if (template) {
+      await takeOver(ctx, schedule, await templateContent(ctx, template));
+    }
   }
+}
+
+export async function toScheduleCard(
+  ctx: QueryCtx,
+  schedule: Doc<"schedules">,
+  person: ReturnType<typeof peopleLoader>,
+): Promise<ScheduleCard> {
+  const task = await currentTask(ctx, schedule);
+  const template = await templateOf(ctx, schedule);
+  return {
+    id: schedule._id,
+    title: schedule.title,
+    status: schedule.status,
+    labels: schedule.labels,
+    assignee: schedule.assigneeId ? await person(schedule.assigneeId) : null,
+    rule: schedule.rule,
+    template: template && { id: template._id, title: template.title },
+    task: task && (await toCard(ctx, task, person)),
+    createdBy: await person(schedule.createdBy),
+    createdAt: schedule._creationTime,
+  };
 }

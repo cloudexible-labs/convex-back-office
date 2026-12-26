@@ -4,7 +4,7 @@
 // The rule is about a calendar and a clock on the wall, so everything is worked
 // out in local dates first. Only then is a date and a time turned into a
 // moment, which is what keeps 9:00 at 9:00 when the clocks change.
-import type { Rule, Weekday } from "./shared.js";
+import type { Rule, SuggestedSchedule, Weekday } from "./shared.js";
 
 /** The longest a rule can wait, such as every 365 days. */
 export const MAX_INTERVAL = 365;
@@ -152,6 +152,77 @@ function* days(rule: Rule, firstDay: number): Generator<number, never> {
     if (day >= firstDay) yield day;
   }
 }
+
+/** What is wrong with a suggestion, in words, or null. */
+export function suggestionProblem(suggestion: SuggestedSchedule) {
+  if (suggestion.unit === "month" || suggestion.unit === "year") {
+    // A leap year, and January, which have all the days there can be.
+    const month = suggestion.unit === "year" ? suggestion.month : 1;
+    const { day } = suggestion;
+    if (!isDate(`2024-${twoDigits(month)}-${twoDigits(day)}`)) {
+      return "Choose a day of the month that exists.";
+    }
+  }
+  return ruleProblem(withStart(suggestion, "2024-01-01"));
+}
+
+/** The rule for a suggestion, from the first moment that fits after now. */
+export function suggestedRule(
+  suggestion: SuggestedSchedule,
+  now: number,
+  timeZone: string,
+): Rule {
+  const { date, time } = toLocal(now, timeZone);
+  let day = toDay(date);
+  if (time >= suggestion.time) day++;
+  // Eight years at most, for 29 February. One with a problem may never fit.
+  const last = suggestionProblem(suggestion) ? day : LAST_DAY;
+  while (day < last && !fits(suggestion, day)) day++;
+  return withStart(suggestion, toDate(day));
+}
+
+/** The suggestion that says the same as a rule. */
+export function toSuggestion(rule: Rule): SuggestedSchedule {
+  const { interval, time, startDate } = rule;
+  const [, month, day] = startDate.split("-").map(Number);
+  switch (rule.unit) {
+    case "day":
+      return { unit: "day", interval, time };
+    case "week":
+      return { unit: "week", interval, weekdays: rule.weekdays, time };
+    case "month":
+      return { unit: "month", interval, day, time };
+    case "year":
+      return { unit: "year", interval, month, day, time };
+  }
+}
+
+function withStart(suggestion: SuggestedSchedule, startDate: string): Rule {
+  const { interval, time } = suggestion;
+  const fields = { interval, time, startDate, endDate: null };
+  return suggestion.unit === "week"
+    ? { unit: "week", weekdays: suggestion.weekdays, ...fields }
+    : { unit: suggestion.unit, ...fields };
+}
+
+function fits(suggestion: SuggestedSchedule, day: number) {
+  const date = new Date(day * DAY);
+  switch (suggestion.unit) {
+    case "day":
+      return true;
+    case "week":
+      return suggestion.weekdays.includes(WEEKDAYS[(date.getUTCDay() + 6) % 7]);
+    case "month":
+      return date.getUTCDate() === suggestion.day;
+    case "year":
+      return (
+        date.getUTCMonth() + 1 === suggestion.month &&
+        date.getUTCDate() === suggestion.day
+      );
+  }
+}
+
+const twoDigits = (n: number) => String(n).padStart(2, "0");
 
 /** The date and time shown on a clock in this time zone. */
 export function toLocal(instant: number, timeZone: string) {

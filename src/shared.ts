@@ -54,6 +54,15 @@ export const LIMITS = {
   filesPerComment: 10,
   /** What happens after an approval, in characters. */
   nextStep: 500,
+  templates: 100,
+  filesPerTemplate: 10,
+  /** What a template is for, in characters. */
+  summary: 300,
+  /** How many things a template needs, and the characters in one. */
+  needs: 10,
+  need: 200,
+  /** Of one repository. */
+  publicTemplates: 200,
   /** AI apps and keys of one person. */
   connections: 20,
   /** The most tasks in each part of what `agents.todo` returns. */
@@ -226,6 +235,40 @@ export const vRule = v.union(
 );
 export type Rule = Infer<typeof vRule>;
 
+/**
+ * When a template suggests to repeat. A rule without dates, as those depend on
+ * when it is used. `suggestedRule` adds them.
+ */
+export const vSuggestedSchedule = v.union(
+  v.object({
+    unit: v.literal("day"),
+    interval: v.number(),
+    time: v.string(),
+  }),
+  v.object({
+    unit: v.literal("week"),
+    interval: v.number(),
+    weekdays: v.array(vWeekday),
+    time: v.string(),
+  }),
+  v.object({
+    unit: v.literal("month"),
+    interval: v.number(),
+    /** Of the month, from 1. */
+    day: v.number(),
+    time: v.string(),
+  }),
+  v.object({
+    unit: v.literal("year"),
+    interval: v.number(),
+    /** From 1. */
+    month: v.number(),
+    day: v.number(),
+    time: v.string(),
+  }),
+);
+export type SuggestedSchedule = Infer<typeof vSuggestedSchedule>;
+
 /** A task as shown on the board and in lists. */
 const cardFields = {
   id: v.string(),
@@ -297,6 +340,8 @@ export const vFile = v.object({
   task: v.nullable(
     v.object({ id: v.string(), number: v.number(), title: v.string() }),
   ),
+  /** The template that has it to start from. Then it is on no task. */
+  template: v.nullable(v.object({ id: v.string(), title: v.string() })),
   /** The comment it was added with, while it is on that task. */
   commentId: v.nullable(v.string()),
   createdBy: vPerson,
@@ -308,7 +353,10 @@ export const vFile = v.object({
    * that of `version`, a newer one came since, which nobody has approved.
    */
   approvedVersion: v.nullable(v.number()),
-  /** Whether the reader may delete it, and nothing about it is approved. */
+  /**
+   * Whether the reader may delete it. Not when something about it is approved,
+   * or when a task or a schedule starts from it.
+   */
   canDelete: v.boolean(),
 });
 export type LibraryFile = Infer<typeof vFile>;
@@ -326,12 +374,24 @@ export const vFileContent = v.object({
 });
 export type FileContent = Infer<typeof vFileContent>;
 
+/**
+ * A file that a template gave a task to start from, as it was then. This name
+ * and version stay, whatever happens to the file and the template later.
+ */
+export const vStartingFile = v.object({
+  fileId: v.string(),
+  name: v.string(),
+  version: vFileVersion,
+});
+export type StartingFile = Infer<typeof vStartingFile>;
+
 /** Everything on the task page except its files and its timeline. */
 export const vTask = v.object({
   ...cardFields,
   /** Markdown. */
   description: v.string(),
   createdBy: vPerson,
+  startingFiles: v.array(vStartingFile),
   /** The file whose latest version is waiting to be approved, or null. */
   awaitingApproval: v.nullable(vFile),
   /** When anything about it changed last, comments included. */
@@ -409,6 +469,11 @@ const scheduleCardFields = {
   /** Who its tasks go to. While they are `removed`, its tasks go to nobody. */
   assignee: v.nullable(vPerson),
   rule: vRule,
+  /**
+   * The template it follows, or null. Its title, description, labels and
+   * starting files are then those of the template. Null once it has ended.
+   */
+  template: v.nullable(v.object({ id: v.string(), title: v.string() })),
   /** Its unfinished task. An active schedule always has one. */
   task: v.nullable(vTaskCard),
   createdBy: vPerson,
@@ -421,6 +486,8 @@ export const vSchedule = v.object({
   ...scheduleCardFields,
   /** Markdown. */
   description: v.string(),
+  /** What its next tasks start from. */
+  startingFiles: v.array(vStartingFile),
   /** Whether nobody has touched its unfinished task, which then changes along. */
   isTaskUntouched: v.boolean(),
   /** The date its unfinished task is for, also if that starts at another time. */
@@ -432,6 +499,90 @@ export const vSchedule = v.object({
   takenDates: v.array(v.string()),
 });
 export type Schedule = Infer<typeof vSchedule>;
+
+/** What templates have, their own and the public ones. */
+const templateFields = {
+  title: v.string(),
+  /** What it is for, in a sentence. Can be empty. */
+  summary: v.string(),
+  labels: v.array(v.string()),
+  /** What it takes, for people to read, such as "PostHog (read access)". */
+  needs: v.array(v.string()),
+  schedule: v.nullable(vSuggestedSchedule),
+};
+
+const templateCardFields = {
+  id: v.string(),
+  ...templateFields,
+  /** The public template it was copied from. */
+  source: v.nullable(v.object({ repository: v.string(), url: v.string() })),
+  createdBy: vPerson,
+  createdAt: v.number(),
+};
+export const vTemplateCard = v.object(templateCardFields);
+export type TemplateCard = Infer<typeof vTemplateCard>;
+
+export const vTemplate = v.object({
+  ...templateCardFields,
+  /** Markdown. */
+  description: v.string(),
+  /** Oldest first. Tasks link to their latest versions. */
+  files: v.array(vFile),
+  /** The ones that follow it, so that change along with it. */
+  schedules: v.array(vScheduleCard),
+});
+export type Template = Infer<typeof vTemplate>;
+
+const publicFileFields = {
+  name: v.string(),
+  type: vFileType,
+  size: v.number(),
+};
+const publicCardFields = {
+  /** Never changes, and is the name of its folder. */
+  id: v.string(),
+  ...templateFields,
+  /** Of all of it, files included. Another one means that something changed. */
+  sha256: v.string(),
+};
+
+/** All of a public template, as it is kept here. */
+export const vPublicTemplateData = v.object({
+  ...publicCardFields,
+  description: v.string(),
+  files: v.array(v.object({ ...publicFileFields, content: v.string() })),
+});
+export type PublicTemplateData = Infer<typeof vPublicTemplateData>;
+
+export const vPublicTemplate = v.object({
+  ...vPublicTemplateData.fields,
+  /** Where it comes from, to read it there. */
+  url: v.string(),
+});
+export type PublicTemplate = Infer<typeof vPublicTemplate>;
+
+export const vPublicTemplates = v.object({
+  /** Such as "acme/templates". Null when the app has turned them off. */
+  repository: v.nullable(v.string()),
+  /** By title. As they were at `loadedAt`. */
+  templates: v.array(
+    v.object({
+      ...publicCardFields,
+      files: v.array(v.object(publicFileFields)),
+      url: v.string(),
+    }),
+  ),
+  /** How many were left out, because they can't be used here. */
+  leftOut: v.number(),
+  /** Null until they have been loaded once. */
+  loadedAt: v.nullable(v.number()),
+  /** Why the last try to load them failed, in words, or null. */
+  problem: v.nullable(v.string()),
+});
+export type PublicTemplates = Infer<typeof vPublicTemplates>;
+
+/** Where the public ones come from, unless an app says otherwise. */
+export const PUBLIC_TEMPLATES = "cloudexible-labs/back-office-templates";
 
 export const vCalendar = v.object({
   /** Tasks that start in the range, soonest first, without archived ones. */
@@ -490,12 +641,20 @@ export const vTimelineEntry = v.object({
   /** True when it came from the task's schedule and not from the task itself. */
   fromSchedule: v.boolean(),
   change: v.union(
-    v.object({ type: v.literal("created") }),
+    v.object({
+      type: v.literal("created"),
+      /** What it was made from, if anything. Its id is null once deleted. */
+      template: v.optional(
+        v.object({ id: v.nullable(v.string()), title: v.string() }),
+      ),
+    }),
     // Null once its author deletes the comment.
     v.object({ type: v.literal("commented"), comment: v.nullable(vComment) }),
     v.object({ type: v.literal("moved"), from: vStatus, to: vStatus }),
     v.object({ type: v.literal("renamed"), from: v.string(), to: v.string() }),
     v.object({ type: v.literal("described") }),
+    /** Its template has others now, or newer versions. */
+    v.object({ type: v.literal("starting_files_changed") }),
     v.object({
       type: v.literal("labeled"),
       added: v.array(v.string()),

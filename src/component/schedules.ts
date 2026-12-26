@@ -17,7 +17,6 @@ import {
   vScheduleCard,
   vTaskCard,
   type Rule,
-  type ScheduleCard,
 } from "../shared.js";
 import type { Doc } from "./_generated/dataModel.js";
 import {
@@ -29,17 +28,21 @@ import {
 import { fail } from "./helpers/errors.js";
 import {
   addNextTask,
-  contentFor,
+  changeNextTask,
   currentTask,
   deleteTask,
   hasRoom,
   isUntouched,
   isWaiting,
   nextAfterNow,
+  templateOf,
+  toScheduleCard,
   withStatus,
 } from "./helpers/schedules.js";
+import { toStartingFiles } from "./helpers/files.js";
 import { currentTimeZone } from "./helpers/settings.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
+import { setStartingFiles, startingFilesOf } from "./helpers/startingFiles.js";
 import {
   changeTask,
   descriptionOf,
@@ -51,6 +54,7 @@ import {
   validLabels,
   validTitle,
 } from "./helpers/tasks.js";
+import { requireTemplate, templateContent } from "./helpers/templates.js";
 
 /** Every schedule that hasn't ended: active ones by title, then paused ones. */
 export const list = query({
@@ -101,6 +105,7 @@ export const get = query({
     const schedule = id && (await ctx.db.get("schedules", id));
     if (!schedule) return null;
     const task = await currentTask(ctx, schedule);
+    const person = peopleLoader(ctx);
     // Without a clock, which a query shouldn't read. Only dates that are still
     // to come matter, and nobody finishes this many ahead of time.
     const latest = await ctx.db
@@ -111,8 +116,9 @@ export const get = query({
       .order("desc")
       .take(LIMITS.page);
     return {
-      ...(await toScheduleCard(ctx, schedule, peopleLoader(ctx))),
+      ...(await toScheduleCard(ctx, schedule, person)),
       description: await descriptionOf(ctx, schedule._id),
+      startingFiles: await toStartingFiles(ctx, schedule._id, person),
       isTaskUntouched: task !== null && (await isUntouched(ctx, task)),
       taskDate: task?.occurrence?.date ?? null,
       takenDates: latest.flatMap(({ occurrence }) => occurrence?.date ?? []),
@@ -146,15 +152,20 @@ export const tasks = query({
   },
 });
 
-/** Adds a schedule and its first task. */
+/**
+ * Adds a schedule and its first task. With a template it follows that one, or
+ * when it is given any words of its own, it only starts out with the rest.
+ */
 export const create = mutation({
   args: {
     actor: vActor,
-    title: v.string(),
+    /** Needed without a template. */
+    title: v.optional(v.string()),
     description: v.optional(v.string()),
     labels: v.optional(v.array(v.string())),
     assigneeId: v.optional(v.nullable(v.string())),
     rule: vRule,
+    templateId: v.optional(v.string()),
     /** An unfinished task to repeat. It becomes the first, just as it is. */
     taskId: v.optional(v.string()),
   },
@@ -167,16 +178,37 @@ export const create = mutation({
         `There can be at most ${LIMITS.schedules} schedules. End one first.`,
       );
     }
+    const { title, labels, description } = args;
+    const template =
+      args.templateId === undefined
+        ? undefined
+        : await requireTemplate(ctx, args.templateId);
+    const given = template && (await templateContent(ctx, template));
+    const hasOwnWords = [title, labels, description].some(
+      (words) => words !== undefined,
+    );
     const id = await ctx.db.insert("schedules", {
       status: "active",
-      title: validTitle(args.title),
-      labels: validLabels(args.labels ?? []),
+      title: validTitle(title ?? given?.title ?? ""),
+      labels: validLabels(labels ?? given?.labels ?? []),
+      templateId: hasOwnWords ? undefined : template?._id,
       assigneeId:
         (await validAssignee(ctx, args.assigneeId ?? null)) ?? undefined,
       rule: validRule(args.rule),
       createdBy: staff._id,
     });
-    if (args.description) await setDescription(ctx, id, args.description);
+    const body = description ?? given?.description;
+    if (body) await setDescription(ctx, id, body);
+    const startingFiles =
+      given?.startingFiles ??
+      // A task that is made to repeat keeps what it starts from.
+      (args.taskId === undefined
+        ? []
+        : await startingFilesOf(
+            ctx,
+            (await requireTask(ctx, args.taskId))._id,
+          ));
+    await setStartingFiles(ctx, id, startingFiles);
     const schedule = await requireSchedule(ctx, id);
     if (args.taskId !== undefined) {
       await adoptTask(ctx, schedule, args.taskId);
@@ -195,6 +227,9 @@ export const create = mutation({
 /**
  * Changes the fields that are given. The schedule's open task changes along
  * while nobody has touched it, and also moves while its time hasn't come.
+ *
+ * One that follows a template has no words of its own to change. It keeps what
+ * it has when it stops following.
  */
 export const update = mutation({
   args: {
@@ -206,13 +241,19 @@ export const update = mutation({
     /** Null for nobody. */
     assigneeId: v.optional(v.nullable(v.string())),
     rule: v.optional(vRule),
+    /** Null to stop following its template. */
+    templateId: v.optional(v.null()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const staff = await requireActor(ctx, args.actor);
     const before = await requireRunning(ctx, args.scheduleId);
     const { assigneeId } = args;
+    if (args.templateId === undefined && (await templateOf(ctx, before))) {
+      await checkSameWords(ctx, before, args);
+    }
     await ctx.db.patch("schedules", before._id, {
+      ...(args.templateId === null && { templateId: undefined }),
       ...(args.title !== undefined && { title: validTitle(args.title) }),
       ...(args.labels && { labels: validLabels(args.labels) }),
       ...(args.rule && { rule: validRule(args.rule) }),
@@ -226,16 +267,14 @@ export const update = mutation({
       await setDescription(ctx, before._id, args.description);
     }
 
-    const schedule = await requireSchedule(ctx, before._id);
-    const task = await currentTask(ctx, schedule);
-    if (!task || !(await isUntouched(ctx, task))) return null;
     const by = {
       staffId: staff._id,
       via: args.actor.via,
       fromSchedule: true as const,
     };
-    await changeTask(ctx, by, task, await contentFor(ctx, schedule));
-    if (args.rule && (await isWaiting(ctx, task))) {
+    const task = await changeNextTask(ctx, by, before._id);
+    if (task && args.rule && (await isWaiting(ctx, task))) {
+      const schedule = await requireSchedule(ctx, before._id);
       const next = await nextAfterNow(ctx, schedule, task);
       if (!next) failWithoutNext();
       await ctx.db.patch("tasks", task._id, {
@@ -287,6 +326,27 @@ export const end = mutation({
     return null;
   },
 });
+
+/** Refuses words other than those of the template that a schedule follows. */
+async function checkSameWords(
+  ctx: QueryCtx,
+  schedule: Doc<"schedules">,
+  words: { title?: string; description?: string; labels?: string[] },
+) {
+  const { title, description, labels } = words;
+  const isSame =
+    (title === undefined || validTitle(title) === schedule.title) &&
+    (description === undefined ||
+      description === (await descriptionOf(ctx, schedule._id))) &&
+    (labels === undefined ||
+      validLabels(labels).join("\n") === schedule.labels.join("\n"));
+  if (!isSame) {
+    fail(
+      "conflict",
+      "This schedule follows a template, and takes its title, description and labels from there. Change the template, or stop following it first.",
+    );
+  }
+}
 
 /** Makes a task that someone wrote the first one of a new schedule. */
 async function adoptTask(
@@ -360,23 +420,4 @@ function validRule(rule: Rule): Rule {
   // In order, and each of them once.
   const weekdays = WEEKDAYS.filter((day) => rule.weekdays.includes(day));
   return { ...rule, weekdays };
-}
-
-async function toScheduleCard(
-  ctx: QueryCtx,
-  schedule: Doc<"schedules">,
-  person: ReturnType<typeof peopleLoader>,
-): Promise<ScheduleCard> {
-  const task = await currentTask(ctx, schedule);
-  return {
-    id: schedule._id,
-    title: schedule.title,
-    status: schedule.status,
-    labels: schedule.labels,
-    assignee: schedule.assigneeId ? await person(schedule.assigneeId) : null,
-    rule: schedule.rule,
-    task: task && (await toCard(ctx, task, person)),
-    createdBy: await person(schedule.createdBy),
-    createdAt: schedule._creationTime,
-  };
 }

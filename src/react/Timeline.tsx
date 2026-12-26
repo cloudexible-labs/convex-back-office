@@ -120,7 +120,13 @@ const APPROVAL_ENDS = {
 function describe(change: TimelineEntry["change"], by: Person): ReactNode {
   switch (change.type) {
     case "created":
-      return "created this task";
+      return change.template ? (
+        <>
+          created this task from the template <q>{change.template.title}</q>
+        </>
+      ) : (
+        "created this task"
+      );
     case "commented":
       return "wrote a comment and later deleted it";
     case "moved":
@@ -138,6 +144,8 @@ function describe(change: TimelineEntry["change"], by: Person): ReactNode {
       );
     case "described":
       return "edited the description";
+    case "starting_files_changed":
+      return "changed the files to start from";
     case "labeled": {
       const added = change.added.length > 0 && (
         <>added {labelList(change.added)}</>

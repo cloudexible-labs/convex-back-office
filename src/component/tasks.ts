@@ -15,7 +15,7 @@ import {
 } from "../shared.js";
 import { mutation, query, type QueryCtx } from "./_generated/server.js";
 import { fail } from "./helpers/errors.js";
-import { requireFile, toFile } from "./helpers/files.js";
+import { requireFile, toFile, toStartingFiles } from "./helpers/files.js";
 import { moveTask } from "./helpers/moves.js";
 import { lastChange } from "./helpers/news.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
@@ -36,6 +36,7 @@ import {
   validStartAt,
   validTitle,
 } from "./helpers/tasks.js";
+import { requireTemplate, templateContent } from "./helpers/templates.js";
 
 /** All columns, in order. Long columns are cut off: see `column`. */
 export const board = query({
@@ -118,6 +119,7 @@ export const get = query({
       ...(await toCard(ctx, task, person)),
       description: await descriptionOf(ctx, task._id),
       createdBy: await person(task.createdBy),
+      startingFiles: await toStartingFiles(ctx, task._id, person),
       awaitingApproval:
         request &&
         (await toFile(
@@ -157,30 +159,43 @@ export const search = query({
   },
 });
 
-/** Adds a task: to Open by its start time, or else at the top of a column. */
+/**
+ * Adds a task: to Open by its start time, or else at the top of a column. With
+ * a template it starts from the files that has now, and what isn't given comes
+ * from there too.
+ */
 export const create = mutation({
   args: {
     actor: vActor,
-    title: v.string(),
+    /** Needed without a template. */
+    title: v.optional(v.string()),
     description: v.optional(v.string()),
     status: v.optional(vStatus),
     labels: v.optional(v.array(v.string())),
     assigneeId: v.optional(v.nullable(v.string())),
     /** Now, unless given. */
     startAt: v.optional(v.number()),
+    templateId: v.optional(v.string()),
   },
   returns: v.object({ id: v.string(), number: v.number() }),
   handler: async (ctx, args) => {
     const staff = await requireActor(ctx, args.actor);
     const by = { staffId: staff._id, via: args.actor.via };
-    return await insertTask(ctx, by, {
-      title: validTitle(args.title),
-      description: args.description ?? "",
+    const template =
+      args.templateId === undefined
+        ? undefined
+        : await requireTemplate(ctx, args.templateId);
+    const given = template && (await templateContent(ctx, template));
+    const task = {
+      title: validTitle(args.title ?? given?.title ?? ""),
+      description: args.description ?? given?.description ?? "",
       status: args.status ?? "open",
-      labels: validLabels(args.labels ?? []),
+      labels: validLabels(args.labels ?? given?.labels ?? []),
       assigneeId: await validAssignee(ctx, args.assigneeId ?? null),
       startAt: validStartAt(args.startAt ?? Date.now()),
-    });
+      startingFiles: given?.startingFiles ?? [],
+    };
+    return await insertTask(ctx, by, task, template);
   },
 });
 

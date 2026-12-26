@@ -100,6 +100,8 @@ describe("creating a schedule", () => {
       createdBy: expect.objectContaining({ id: ids.olivia }),
       createdAt: expect.any(Number),
       isTaskUntouched: true,
+      template: null,
+      startingFiles: [],
       taskDate: "2027-01-04",
       takenDates: ["2027-01-04"],
     });

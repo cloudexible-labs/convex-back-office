@@ -459,6 +459,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             via: "app" | "mcp";
           };
           taskId?: string | null;
+          templateId?: string;
           uploadId: string;
         },
         string,
@@ -503,6 +504,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           id: string;
           name: string;
           task: { id: string; number: number; title: string } | null;
+          template: { id: string; title: string } | null;
           version: {
             approval: {
               approvedAt: number | null;
@@ -574,6 +576,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             id: string;
             name: string;
             task: { id: string; number: number; title: string } | null;
+            template: { id: string; title: string } | null;
             version: {
               approval: {
                 approvedAt: number | null;
@@ -630,7 +633,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             via: "app" | "mcp";
           };
           fileId: string;
-          taskId: string | null;
+          taskId?: string | null;
+          templateId?: string;
         },
         null,
         Name
@@ -1019,6 +1023,123 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         >;
       };
     };
+    publicTemplates: {
+      copy: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          id: string;
+          repository: string | null;
+          sha256: string;
+        },
+        string,
+        Name
+      >;
+      get: FunctionReference<
+        "query",
+        "internal",
+        { id: string; repository: string | null; userId: string },
+        {
+          description: string;
+          files: Array<{
+            content: string;
+            name: string;
+            size: number;
+            type: "html" | "markdown" | "text" | "image" | "other";
+          }>;
+          id: string;
+          labels: Array<string>;
+          needs: Array<string>;
+          schedule:
+            | { interval: number; time: string; unit: "day" }
+            | {
+                interval: number;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              }
+            | { day: number; interval: number; time: string; unit: "month" }
+            | {
+                day: number;
+                interval: number;
+                month: number;
+                time: string;
+                unit: "year";
+              }
+            | null;
+          sha256: string;
+          summary: string;
+          title: string;
+          url: string;
+        } | null,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { repository: string | null; userId: string },
+        {
+          leftOut: number;
+          loadedAt: number | null;
+          problem: string | null;
+          repository: string | null;
+          templates: Array<{
+            files: Array<{
+              name: string;
+              size: number;
+              type: "html" | "markdown" | "text" | "image" | "other";
+            }>;
+            id: string;
+            labels: Array<string>;
+            needs: Array<string>;
+            schedule:
+              | { interval: number; time: string; unit: "day" }
+              | {
+                  interval: number;
+                  time: string;
+                  unit: "week";
+                  weekdays: Array<
+                    "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                  >;
+                }
+              | { day: number; interval: number; time: string; unit: "month" }
+              | {
+                  day: number;
+                  interval: number;
+                  month: number;
+                  time: string;
+                  unit: "year";
+                }
+              | null;
+            sha256: string;
+            summary: string;
+            title: string;
+            url: string;
+          }>;
+        },
+        Name
+      >;
+      refresh: FunctionReference<
+        "action",
+        "internal",
+        { repository: string | null; userId: string },
+        null,
+        Name
+      >;
+    };
     schedules: {
       create: FunctionReference<
         "mutation",
@@ -1057,7 +1178,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 >;
               };
           taskId?: string;
-          title: string;
+          templateId?: string;
+          title?: string;
         },
         string,
         Name
@@ -1152,6 +1274,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               status: "open" | "in_progress" | "needs_you" | "done";
               title: string;
             } | null;
+            template: { id: string; title: string } | null;
             title: string;
           }>;
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
@@ -1199,6 +1322,44 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
                 >;
               };
+          startingFiles: Array<{
+            fileId: string;
+            name: string;
+            version: {
+              approval: {
+                approvedAt: number | null;
+                approvedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                } | null;
+                id: string;
+                nextStep: string | null;
+                requestedAt: number;
+                requestedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                };
+                via: "app" | "mcp";
+              } | null;
+              createdAt: number;
+              createdBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              };
+              fileName: string;
+              id: string;
+              number: number;
+              size: number;
+              type: "html" | "markdown" | "text" | "image" | "other";
+              via: "app" | "mcp";
+            };
+          }>;
           status: "active" | "paused" | "ended";
           takenDates: Array<string>;
           task: {
@@ -1220,6 +1381,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             title: string;
           } | null;
           taskDate: string | null;
+          template: { id: string; title: string } | null;
           title: string;
         } | null,
         Name
@@ -1281,6 +1443,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             status: "open" | "in_progress" | "needs_you" | "done";
             title: string;
           } | null;
+          template: { id: string; title: string } | null;
           title: string;
         }>,
         Name
@@ -1403,6 +1566,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 >;
               };
           scheduleId: string;
+          templateId?: null;
           title?: string;
         },
         null,
@@ -1722,7 +1886,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           labels?: Array<string>;
           startAt?: number;
           status?: "open" | "in_progress" | "needs_you" | "done";
-          title: string;
+          templateId?: string;
+          title?: string;
         },
         { id: string; number: number },
         Name
@@ -1753,6 +1918,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             id: string;
             name: string;
             task: { id: string; number: number; title: string } | null;
+            template: { id: string; title: string } | null;
             version: {
               approval: {
                 approvedAt: number | null;
@@ -1803,6 +1969,44 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           number: number;
           scheduleId: string | null;
           startAt: number;
+          startingFiles: Array<{
+            fileId: string;
+            name: string;
+            version: {
+              approval: {
+                approvedAt: number | null;
+                approvedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                } | null;
+                id: string;
+                nextStep: string | null;
+                requestedAt: number;
+                requestedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                };
+                via: "app" | "mcp";
+              } | null;
+              createdAt: number;
+              createdBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              };
+              fileName: string;
+              id: string;
+              number: number;
+              size: number;
+              type: "html" | "markdown" | "text" | "image" | "other";
+              via: "app" | "mcp";
+            };
+          }>;
           status: "open" | "in_progress" | "needs_you" | "done";
           title: string;
         } | null,
@@ -1901,6 +2105,305 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    templates: {
+      create: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          description?: string;
+          labels?: Array<string>;
+          needs?: Array<string>;
+          schedule?:
+            | { interval: number; time: string; unit: "day" }
+            | {
+                interval: number;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              }
+            | { day: number; interval: number; time: string; unit: "month" }
+            | {
+                day: number;
+                interval: number;
+                month: number;
+                time: string;
+                unit: "year";
+              }
+            | null;
+          summary?: string;
+          taskId?: string;
+          title?: string;
+          uploadIds?: Array<string>;
+          versionIds?: Array<string>;
+        },
+        string,
+        Name
+      >;
+      get: FunctionReference<
+        "query",
+        "internal",
+        { templateId: string; userId: string },
+        {
+          createdAt: number;
+          createdBy: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+          description: string;
+          files: Array<{
+            approvedVersion: number | null;
+            canDelete: boolean;
+            commentId: string | null;
+            createdAt: number;
+            createdBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            };
+            id: string;
+            name: string;
+            task: { id: string; number: number; title: string } | null;
+            template: { id: string; title: string } | null;
+            version: {
+              approval: {
+                approvedAt: number | null;
+                approvedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                } | null;
+                id: string;
+                nextStep: string | null;
+                requestedAt: number;
+                requestedBy: {
+                  id: string;
+                  image: string | null;
+                  name: string;
+                  removed: boolean;
+                };
+                via: "app" | "mcp";
+              } | null;
+              createdAt: number;
+              createdBy: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              };
+              fileName: string;
+              id: string;
+              number: number;
+              size: number;
+              type: "html" | "markdown" | "text" | "image" | "other";
+              via: "app" | "mcp";
+            };
+          }>;
+          id: string;
+          labels: Array<string>;
+          needs: Array<string>;
+          schedule:
+            | { interval: number; time: string; unit: "day" }
+            | {
+                interval: number;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              }
+            | { day: number; interval: number; time: string; unit: "month" }
+            | {
+                day: number;
+                interval: number;
+                month: number;
+                time: string;
+                unit: "year";
+              }
+            | null;
+          schedules: Array<{
+            assignee: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            } | null;
+            createdAt: number;
+            createdBy: {
+              id: string;
+              image: string | null;
+              name: string;
+              removed: boolean;
+            };
+            id: string;
+            labels: Array<string>;
+            rule:
+              | {
+                  endDate: string | null;
+                  interval: number;
+                  startDate: string;
+                  time: string;
+                  unit: "day" | "month" | "year";
+                }
+              | {
+                  endDate: string | null;
+                  interval: number;
+                  startDate: string;
+                  time: string;
+                  unit: "week";
+                  weekdays: Array<
+                    "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                  >;
+                };
+            status: "active" | "paused" | "ended";
+            task: {
+              archivedAt: number | null;
+              assignee: {
+                id: string;
+                image: string | null;
+                name: string;
+                removed: boolean;
+              } | null;
+              awaitsApproval: boolean;
+              createdAt: number;
+              id: string;
+              labels: Array<string>;
+              number: number;
+              scheduleId: string | null;
+              startAt: number;
+              status: "open" | "in_progress" | "needs_you" | "done";
+              title: string;
+            } | null;
+            template: { id: string; title: string } | null;
+            title: string;
+          }>;
+          source: { repository: string; url: string } | null;
+          summary: string;
+          title: string;
+        } | null,
+        Name
+      >;
+      list: FunctionReference<
+        "query",
+        "internal",
+        { userId: string },
+        Array<{
+          createdAt: number;
+          createdBy: {
+            id: string;
+            image: string | null;
+            name: string;
+            removed: boolean;
+          };
+          id: string;
+          labels: Array<string>;
+          needs: Array<string>;
+          schedule:
+            | { interval: number; time: string; unit: "day" }
+            | {
+                interval: number;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              }
+            | { day: number; interval: number; time: string; unit: "month" }
+            | {
+                day: number;
+                interval: number;
+                month: number;
+                time: string;
+                unit: "year";
+              }
+            | null;
+          source: { repository: string; url: string } | null;
+          summary: string;
+          title: string;
+        }>,
+        Name
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          templateId: string;
+        },
+        null,
+        Name
+      >;
+      update: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          actor: {
+            user?: {
+              email: string;
+              emailVerified: boolean;
+              id: string;
+              image?: string | null;
+              name: string;
+            };
+            userId: string;
+            via: "app" | "mcp";
+          };
+          description?: string;
+          labels?: Array<string>;
+          needs?: Array<string>;
+          schedule?:
+            | { interval: number; time: string; unit: "day" }
+            | {
+                interval: number;
+                time: string;
+                unit: "week";
+                weekdays: Array<
+                  "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+                >;
+              }
+            | { day: number; interval: number; time: string; unit: "month" }
+            | {
+                day: number;
+                interval: number;
+                month: number;
+                time: string;
+                unit: "year";
+              }
+            | null;
+          summary?: string;
+          templateId: string;
+          title?: string;
+        },
+        null,
+        Name
+      >;
+    };
     timeline: {
       list: FunctionReference<
         "query",
@@ -1929,7 +2432,10 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               removed: boolean;
             };
             change:
-              | { type: "created" }
+              | {
+                  template?: { id: string | null; title: string };
+                  type: "created";
+                }
               | {
                   comment: {
                     body: string;
@@ -1952,6 +2458,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                         number: number;
                         title: string;
                       } | null;
+                      template: { id: string; title: string } | null;
                       version: {
                         approval: {
                           approvedAt: number | null;
@@ -1999,6 +2506,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 }
               | { from: string; to: string; type: "renamed" }
               | { type: "described" }
+              | { type: "starting_files_changed" }
               | {
                   added: Array<string>;
                   removed: Array<string>;

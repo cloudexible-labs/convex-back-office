@@ -3,12 +3,17 @@ import {
   type Approval,
   type FileVersion,
   type LibraryFile,
+  type StartingFile,
 } from "../../shared.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "../_generated/server.js";
 import { fail } from "./errors.js";
 import type { peopleLoader } from "./staff.js";
+import { isStartingFile, startingFilesOf } from "./startingFiles.js";
 import { addEvent, type Author } from "./tasks.js";
+
+/** What is in a version, from an upload or from another version. */
+export type Content = NonNullable<Doc<"uploads">["content"]>;
 
 export async function requireFile(ctx: QueryCtx, fileId: string) {
   const id = ctx.db.normalizeId("files", fileId);
@@ -67,10 +72,13 @@ export async function requireUpload(
 export async function insertFile(
   ctx: MutationCtx,
   by: Author,
-  content: NonNullable<Doc<"uploads">["content"]>,
-  place: Pick<Doc<"files">, "taskId" | "commentId">,
+  content: Content,
+  /** Where it goes, and what to call it if not as it was uploaded. */
+  fields: Partial<
+    Pick<Doc<"files">, "name" | "taskId" | "commentId" | "templateId">
+  >,
 ) {
-  const file = { name: content.fileName, type: content.type, ...place };
+  const file = { name: content.fileName, type: content.type, ...fields };
   const id = await ctx.db.insert("files", { ...file, createdBy: by.staffId });
   await insertVersion(ctx, by, id, 1, content);
   return { id, name: file.name };
@@ -81,7 +89,7 @@ export async function insertVersion(
   by: Author,
   fileId: Id<"files">,
   number: number,
-  content: NonNullable<Doc<"uploads">["content"]>,
+  content: Content,
 ) {
   return await ctx.db.insert("versions", {
     fileId,
@@ -90,6 +98,26 @@ export async function insertVersion(
     createdBy: by.staffId,
     via: by.via,
   });
+}
+
+/** What is in a version, to put in another file. */
+export function contentOf(version: Doc<"versions">): Content {
+  const { storageId, fileName, type, contentType, size } = version;
+  return { storageId, fileName, type, contentType, size };
+}
+
+/** Deletes a version, and what is stored unless another one shares that. */
+export async function deleteVersion(
+  ctx: MutationCtx,
+  version: Doc<"versions">,
+) {
+  const { _id, storageId } = version;
+  await ctx.db.delete("versions", _id);
+  const other = await ctx.db
+    .query("versions")
+    .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
+    .first();
+  if (!other) await ctx.storage.delete(storageId);
 }
 
 /** The files that came with a comment. */
@@ -141,6 +169,8 @@ export async function toFile(
   person: LoadPerson,
 ): Promise<LibraryFile> {
   const task = file.taskId && (await ctx.db.get("tasks", file.taskId));
+  const template =
+    file.templateId && (await ctx.db.get("templates", file.templateId));
   const approvals = await approvalsOf(ctx, file._id);
   // Only the latest version can be asked about, so approvals are in the order
   // of the versions.
@@ -151,6 +181,7 @@ export async function toFile(
     task: task
       ? { id: task._id, number: task.number, title: task.title }
       : null,
+    template: template ? { id: template._id, title: template.title } : null,
     commentId: file.commentId ?? null,
     createdBy: await person(file.createdBy),
     createdAt: file._creationTime,
@@ -162,7 +193,10 @@ export async function toFile(
     approvedVersion: approved
       ? (await requireVersion(ctx, approved.versionId)).number
       : null,
-    canDelete: approvals.length === 0 && mayDelete(file, reader),
+    canDelete:
+      approvals.length === 0 &&
+      mayDelete(file, reader) &&
+      !(await isStartingFile(ctx, file._id)),
   };
 }
 
@@ -204,6 +238,27 @@ async function toApproval(
     approvedBy: approved ? await person(approved.by) : null,
     approvedAt: approved?.at ?? null,
   };
+}
+
+/** What a task starts from, or the next tasks of a schedule. */
+export async function toStartingFiles(
+  ctx: QueryCtx,
+  ownerId: Id<"tasks"> | Id<"schedules">,
+  person: LoadPerson,
+): Promise<StartingFile[]> {
+  return await Promise.all(
+    (await startingFilesOf(ctx, ownerId)).map(
+      async ({ fileId, versionId, name }) => ({
+        fileId,
+        name,
+        version: await toVersion(
+          await requireVersion(ctx, versionId),
+          await approvalsOf(ctx, fileId),
+          person,
+        ),
+      }),
+    ),
+  );
 }
 
 /** Tidies a name up, and takes out what could make it look like another. */

@@ -76,6 +76,13 @@ async function describe(
       },
     };
   }
+  if (change.type === "created") {
+    const { template } = change;
+    if (!template) return change;
+    const { id, title } = template;
+    const isThere = (await ctx.db.get("templates", id)) !== null;
+    return { type: "created", template: { id: isThere ? id : null, title } };
+  }
   if ("file" in change) {
     const { id, name } = change.file;
     const file = await ctx.db.get("files", id);

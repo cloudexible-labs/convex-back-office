@@ -5,8 +5,11 @@ import {
   occurrencesBetween,
   parseMoment,
   ruleProblem,
+  suggestedRule,
+  suggestionProblem,
   toInstant,
   toLocal,
+  toSuggestion,
   toZoned,
 } from "./recurrence.js";
 import type { Rule, Weekday } from "./shared.js";
@@ -353,4 +356,57 @@ test("a time without an offset is on a clock in the time zone", () => {
   ]) {
     expect(paris(text)).toBeNull();
   }
+});
+
+describe("a suggested schedule", () => {
+  // A Friday, in summer time.
+  const now = Date.parse("2027-04-30T08:30Z");
+  const startOf = (
+    suggestion: Parameters<typeof suggestedRule>[0],
+    timeZone = "UTC",
+  ) => suggestedRule(suggestion, now, timeZone).startDate;
+  const day = { unit: "day" as const, interval: 3, time: "09:00" };
+
+  test("starts at the first moment that fits after now", () => {
+    expect(startOf(day)).toBe("2027-04-30");
+    // It is 10:30 there.
+    expect(startOf(day, "Europe/Paris")).toBe("2027-05-01");
+    expect(startOf({ ...day, time: "08:30" })).toBe("2027-05-01");
+    const week = { ...day, unit: "week" as const };
+    expect(startOf({ ...week, weekdays: ["fri"] })).toBe("2027-04-30");
+    expect(startOf({ ...week, weekdays: ["mon", "thu"] })).toBe("2027-05-03");
+    expect(startOf({ ...day, unit: "month", day: 31 })).toBe("2027-05-31");
+    expect(startOf({ ...day, unit: "month", day: 3 })).toBe("2027-05-03");
+    expect(startOf({ ...day, unit: "year", month: 2, day: 29 })).toBe(
+      "2028-02-29",
+    );
+  });
+
+  test("that can't be right is told, and never searched for", () => {
+    const wrong = { ...day, unit: "year" as const, month: 2, day: 30 };
+    expect(suggestionProblem(wrong)).toContain("day of the month");
+    expect(suggestedRule(wrong, now, "UTC").unit).toBe("year");
+    expect(suggestionProblem({ ...day, interval: 0 })).toContain("Repeat");
+    expect(suggestionProblem(day)).toBeNull();
+  });
+
+  test("says the same as the rule it was made from", () => {
+    for (const rule of [
+      every(2, "day"),
+      weekly(2, ["mon", "fri"]),
+      every(1, "month"),
+      every(1, "year"),
+    ]) {
+      expect(suggestedRule(toSuggestion(rule), 0, "UTC")).toEqual({
+        ...rule,
+        startDate: expect.any(String),
+      });
+      // The Monday before the rule starts.
+      const before = Date.parse("2026-12-28T10:00Z");
+      const { startDate } = suggestedRule(toSuggestion(rule), before, "UTC");
+      if (rule.unit === "month" || rule.unit === "year") {
+        expect(startDate).toBe(rule.startDate);
+      }
+    }
+  });
 });

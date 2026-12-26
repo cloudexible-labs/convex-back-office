@@ -11,6 +11,7 @@ import { readCounter, setCounter } from "./counters.js";
 import { fail } from "./errors.js";
 import { lastChange, noteWork } from "./news.js";
 import { rankBetween } from "./rank.js";
+import { setStartingFiles, type StartingPoint } from "./startingFiles.js";
 
 /** Who the timeline says did something, and how. */
 export type Author = {
@@ -27,6 +28,7 @@ export type TaskContent = {
   labels: string[];
   assigneeId: Id<"staff"> | null;
   startAt: number;
+  startingFiles: StartingPoint[];
 };
 
 export async function requireTask(ctx: QueryCtx, taskId: string) {
@@ -44,8 +46,10 @@ export async function insertTask(
     status: Status;
     occurrence?: Doc<"tasks">["occurrence"];
   },
+  /** The template that someone made it from. */
+  template?: Doc<"templates">,
 ) {
-  const { description, assigneeId, ...fields } = task;
+  const { description, assigneeId, startingFiles, ...fields } = task;
   const number = await nextNumber(ctx);
   const id = await ctx.db.insert("tasks", {
     ...fields,
@@ -55,7 +59,11 @@ export async function insertTask(
     createdBy: by.staffId,
   });
   if (description) await setDescription(ctx, id, description);
-  await addEvent(ctx, by, id, { type: "created" });
+  await setStartingFiles(ctx, id, startingFiles);
+  await addEvent(ctx, by, id, {
+    type: "created",
+    template: template && { id: template._id, title: template.title },
+  });
   return { id, number };
 }
 
@@ -67,6 +75,7 @@ export async function changeTask(
   next: Partial<TaskContent>,
 ) {
   const { title, description, labels, assigneeId, startAt } = next;
+  const { startingFiles } = next;
 
   if (title !== undefined && title !== task.title) {
     await ctx.db.patch("tasks", task._id, { title });
@@ -83,6 +92,10 @@ export async function changeTask(
   ) {
     await setDescription(ctx, task._id, description);
     await addEvent(ctx, by, task._id, { type: "described" });
+  }
+
+  if (startingFiles && (await setStartingFiles(ctx, task._id, startingFiles))) {
+    await addEvent(ctx, by, task._id, { type: "starting_files_changed" });
   }
 
   if (labels) {
@@ -168,32 +181,30 @@ export async function toCard(
   };
 }
 
-/** The description of a task or a schedule. Empty when it has none. */
-export async function descriptionOf(
-  ctx: QueryCtx,
-  ownerId: Id<"tasks"> | Id<"schedules">,
-) {
+/** The description of a task, schedule or template. Empty when it has none. */
+export async function descriptionOf(ctx: QueryCtx, ownerId: Owner) {
   return (await descriptionRow(ctx, ownerId))?.body ?? "";
 }
 
 export async function setDescription(
   ctx: MutationCtx,
-  ownerId: Id<"tasks"> | Id<"schedules">,
+  ownerId: Owner,
   body: string,
 ) {
   checkLength(body);
   const existing = await descriptionRow(ctx, ownerId);
   if (existing) {
+    if (existing.body === body) return;
     await ctx.db.patch("descriptions", existing._id, { body });
   } else {
     await ctx.db.insert("descriptions", { ownerId, body });
   }
 }
 
-export async function descriptionRow(
-  ctx: QueryCtx,
-  ownerId: Id<"tasks"> | Id<"schedules">,
-) {
+/** What has a description. */
+type Owner = Doc<"descriptions">["ownerId"];
+
+export async function descriptionRow(ctx: QueryCtx, ownerId: Owner) {
   return await ctx.db
     .query("descriptions")
     .withIndex("by_ownerId", (q) => q.eq("ownerId", ownerId))
@@ -250,7 +261,7 @@ export async function validAssignee(ctx: QueryCtx, staffId: string | null) {
 
 export function validTitle(input: string) {
   const title = input.trim().replace(/\s+/g, " ");
-  if (!title) fail("invalid", "Give the task a title.");
+  if (!title) fail("invalid", "Give it a title.");
   if (title.length > LIMITS.title) {
     fail("invalid", `Titles can be at most ${LIMITS.title} characters.`);
   }

@@ -55,6 +55,7 @@ test("a file on a task, added through someone's agent", async () => {
   expect(await get(fileId)).toEqual({
     id: fileId,
     name: "letter.html",
+    template: null,
     task: { id: taskId, number: 1, title: "Task" },
     commentId: null,
     createdBy: expect.objectContaining({ name: "Max" }),

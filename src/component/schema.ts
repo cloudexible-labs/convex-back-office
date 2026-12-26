@@ -3,10 +3,12 @@ import { v } from "convex/values";
 import {
   vApprovalEnd,
   vFileType,
+  vPublicTemplateData,
   vRole,
   vRule,
   vScheduleStatus,
   vStatus,
+  vSuggestedSchedule,
   vVia,
 } from "../shared.js";
 
@@ -82,9 +84,47 @@ export default defineSchema({
     .searchIndex("search_title", { searchField: "title" }),
 
   descriptions: defineTable({
-    ownerId: v.union(v.id("tasks"), v.id("schedules")),
+    ownerId: v.union(v.id("tasks"), v.id("schedules"), v.id("templates")),
     body: v.string(),
   }).index("by_ownerId", ["ownerId"]),
+
+  // Work that comes up more than once. Its files are in the library.
+  templates: defineTable({
+    title: v.string(),
+    summary: v.string(),
+    labels: v.array(v.string()),
+    needs: v.array(v.string()),
+    schedule: v.optional(vSuggestedSchedule),
+    // The public one it was copied from.
+    source: v.optional(v.object({ repository: v.string(), id: v.string() })),
+    createdBy: v.id("staff"),
+  }),
+
+  // What a task starts from, and the next tasks of a schedule. Each is a version
+  // of a file from a template, which can't be deleted while it is used here.
+  startingFiles: defineTable({
+    ownerId: v.union(v.id("tasks"), v.id("schedules")),
+    fileId: v.id("files"),
+    versionId: v.id("versions"),
+    // As it was called then, because the description may name it.
+    name: v.string(),
+  })
+    .index("by_ownerId", ["ownerId"])
+    .index("by_fileId", ["fileId"]),
+
+  // The public templates, as they were when they were last loaded. One row for
+  // the repository, and one for each template in it.
+  publicIndex: defineTable({
+    repository: v.string(),
+    // Absent until it has worked once.
+    loadedAt: v.optional(v.number()),
+    leftOut: v.number(),
+    // Why the last try failed. What was loaded before that stays.
+    problem: v.optional(v.string()),
+  }),
+  publicTemplates: defineTable(vPublicTemplateData).index("by_publicId", [
+    "id",
+  ]),
 
   // What a repeating task is made from, and when. Rows are never deleted.
   schedules: defineTable({
@@ -95,13 +135,20 @@ export default defineSchema({
     assigneeId: v.optional(v.id("staff")),
     rule: vRule,
     createdBy: v.id("staff"),
+    // While it follows a template, the fields above, the description and the
+    // starting files are kept the same as those of the template. So to stop
+    // following is only to clear this. It is left behind when a schedule ends,
+    // and when the template of one that has ended is deleted.
+    templateId: v.optional(v.id("templates")),
     // The one unfinished occurrence, which is what keeps a second from being
     // made. An active schedule always has one.
     taskId: v.optional(v.id("tasks")),
     // Set when it ended because nothing was left before its end date, and not
     // because someone ended it. It goes on when its last task is reopened.
     ranOut: v.optional(v.literal(true)),
-  }).index("by_status", ["status"]),
+  })
+    .index("by_status", ["status"])
+    .index("by_templateId", ["templateId", "status"]),
 
   // One row, from the first time an owner changes something.
   settings: defineTable({ timeZone: v.string() }),
@@ -122,6 +169,8 @@ export default defineSchema({
     type: vFileType,
     // Absent while it is only in the library.
     taskId: v.optional(v.id("tasks")),
+    // Set when a template has it to start from. Never together with a task.
+    templateId: v.optional(v.id("templates")),
     // The comment it was added with. Only while it is on that task.
     commentId: v.optional(v.id("comments")),
     createdBy: v.id("staff"),
@@ -131,13 +180,15 @@ export default defineSchema({
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_taskId", ["taskId"])
     .index("by_taskId_and_type", ["taskId", "type"])
+    .index("by_templateId", ["templateId"])
     .index("by_commentId", ["commentId"])
     .searchIndex("search_name", {
       searchField: "name",
       filterFields: ["type", "taskId"],
     }),
 
-  // Rows never change. A file always has one or more.
+  // Rows never change. A file always has one or more. Two of them can share what
+  // is stored, when a file was copied.
   versions: defineTable({
     fileId: v.id("files"),
     number: v.number(),
@@ -181,7 +232,13 @@ export default defineSchema({
     // still follows its schedule.
     fromSchedule: v.optional(v.literal(true)),
     change: v.union(
-      v.object({ type: v.literal("created") }),
+      v.object({
+        type: v.literal("created"),
+        // With its title, for when it is deleted.
+        template: v.optional(
+          v.object({ id: v.id("templates"), title: v.string() }),
+        ),
+      }),
       v.object({ type: v.literal("commented"), commentId: v.id("comments") }),
       v.object({ type: v.literal("moved"), from: vStatus, to: vStatus }),
       v.object({
@@ -190,6 +247,7 @@ export default defineSchema({
         to: v.string(),
       }),
       v.object({ type: v.literal("described") }),
+      v.object({ type: v.literal("starting_files_changed") }),
       v.object({
         type: v.literal("labeled"),
         added: v.array(v.string()),

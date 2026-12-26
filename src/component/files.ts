@@ -25,6 +25,7 @@ import {
 import { fail } from "./helpers/errors.js";
 import {
   approvalsOf,
+  deleteVersion,
   endRequest,
   insertFile,
   insertVersion,
@@ -37,7 +38,9 @@ import {
   toVersion,
   validFileName,
 } from "./helpers/files.js";
+import { updateFollowers } from "./helpers/schedules.js";
 import { peopleLoader, requireActor, requireStaff } from "./helpers/staff.js";
+import { isStartingFile } from "./helpers/startingFiles.js";
 import {
   addEvent,
   limitPage,
@@ -45,6 +48,11 @@ import {
   requireTask,
   searchWords,
 } from "./helpers/tasks.js";
+import {
+  checkFileCount,
+  requireTemplate,
+  templateFiles,
+} from "./helpers/templates.js";
 
 const vStoredContent = v.object({
   storageId: v.id("_storage"),
@@ -227,22 +235,27 @@ export const stored = internalQuery({
   },
 });
 
-/** Adds an uploaded file, to a task or only to the library. */
+/**
+ * Adds an uploaded file: to a task, to a template for its tasks to start from,
+ * or only to the library.
+ */
 export const add = mutation({
   args: {
     actor: vActor,
     uploadId: v.string(),
     taskId: v.optional(v.nullable(v.string())),
+    templateId: v.optional(v.string()),
   },
   returns: v.string(),
   handler: async (ctx, args) => {
     const staff = await requireActor(ctx, args.actor);
     const by = { staffId: staff._id, via: args.actor.via };
-    const taskId = args.taskId ?? null;
-    const task = taskId === null ? null : await requireTask(ctx, taskId);
+    const place = await requirePlace(ctx, args);
     const content = await takeUpload(ctx, staff._id, args.uploadId);
-    const file = await insertFile(ctx, by, content, { taskId: task?._id });
-    if (task) await addEvent(ctx, by, task._id, { type: "file_added", file });
+    const file = await insertFile(ctx, by, content, place);
+    const { taskId, templateId } = place;
+    if (taskId) await addEvent(ctx, by, taskId, { type: "file_added", file });
+    if (templateId) await updateFollowers(ctx, by, templateId);
     return file.id;
   },
 });
@@ -278,6 +291,7 @@ export const addVersion = mutation({
         version: number + 1,
       });
     }
+    if (file.templateId) await updateFollowers(ctx, by, file.templateId);
     const request = await requestFor(ctx, file);
     if (request) await endRequest(ctx, by, request, "new_version");
     return versionId;
@@ -304,35 +318,46 @@ export const rename = mutation({
         from: file.name,
       });
     }
+    if (file.templateId) await updateFollowers(ctx, by, file.templateId);
     return null;
   },
 });
 
-/** Puts a file on another task, or with null only in the library. */
+/**
+ * Puts a file on another task or a template, or with a `taskId` of null only in
+ * the library. It is in one place at a time.
+ */
 export const move = mutation({
   args: {
     actor: vActor,
     fileId: v.string(),
-    taskId: v.nullable(v.string()),
+    taskId: v.optional(v.nullable(v.string())),
+    templateId: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const staff = await requireActor(ctx, args.actor);
     const by = { staffId: staff._id, via: args.actor.via };
     const file = await requireFile(ctx, args.fileId);
-    const { taskId } = args;
-    const to = taskId === null ? null : await requireTask(ctx, taskId);
-    if (to?._id === file.taskId) return null;
+    if (args.taskId === undefined && args.templateId === undefined) {
+      fail("invalid", "Say where the file goes.");
+    }
+    const to = await requirePlace(ctx, args, file);
+    if (to.taskId === file.taskId && to.templateId === file.templateId) {
+      return null;
+    }
     if (await requestFor(ctx, file)) failWhileWaiting();
-    await ctx.db.patch("files", file._id, {
-      taskId: to?._id,
-      commentId: undefined,
-    });
+    await ctx.db.patch("files", file._id, { ...to, commentId: undefined });
     const change = { file: { id: file._id, name: file.name } };
     if (file.taskId) {
       await addEvent(ctx, by, file.taskId, { type: "file_removed", ...change });
     }
-    if (to) await addEvent(ctx, by, to._id, { type: "file_added", ...change });
+    if (to.taskId) {
+      await addEvent(ctx, by, to.taskId, { type: "file_added", ...change });
+    }
+    for (const templateId of [file.templateId, to.templateId]) {
+      if (templateId) await updateFollowers(ctx, by, templateId);
+    }
     return null;
   },
 });
@@ -358,13 +383,20 @@ export const remove = mutation({
         "This file has an approved version, which can't be deleted.",
       );
     }
+    // That includes the schedules that follow its template. Once it is taken off
+    // the template, they no longer start from it.
+    if (await isStartingFile(ctx, file._id)) {
+      fail(
+        "conflict",
+        file.templateId
+          ? "Tasks start from this file, so it can't be deleted. Take it off the template instead."
+          : "Tasks start from this file, so it can't be deleted.",
+      );
+    }
     const all = ctx.db
       .query("versions")
       .withIndex("by_fileId", (q) => q.eq("fileId", file._id));
-    for await (const { _id, storageId } of all) {
-      await ctx.storage.delete(storageId);
-      await ctx.db.delete("versions", _id);
-    }
+    for await (const version of all) await deleteVersion(ctx, version);
     await ctx.db.delete("files", file._id);
     if (file.taskId) {
       await addEvent(ctx, by, file.taskId, {
@@ -375,6 +407,27 @@ export const remove = mutation({
     return null;
   },
 });
+
+/** Where a file goes: on a task, on a template, or on neither. */
+async function requirePlace(
+  ctx: QueryCtx,
+  to: { taskId?: string | null; templateId?: string },
+  file?: Doc<"files">,
+) {
+  const { taskId = null, templateId } = to;
+  if (templateId === undefined) {
+    const task = taskId === null ? null : await requireTask(ctx, taskId);
+    return { taskId: task?._id, templateId: undefined };
+  }
+  if (taskId !== null) {
+    fail("invalid", "A file goes on a task or on a template, and not on both.");
+  }
+  const { _id } = await requireTemplate(ctx, templateId);
+  if (file?.templateId !== _id) {
+    checkFileCount((await templateFiles(ctx, _id)).length + 1);
+  }
+  return { taskId: undefined, templateId: _id };
+}
 
 /** The request to approve this file that is waiting, or null. */
 async function requestFor(ctx: QueryCtx, file: Doc<"files">) {
