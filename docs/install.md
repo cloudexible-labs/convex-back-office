@@ -38,24 +38,25 @@ person, see [Hand over](#4-hand-over).
 - **The deployment:** `CONVEX_DEPLOYMENT` in `.env.local` there. If it doesn't
   start with `dev:`, `local:` or `anonymous:`, or if `CONVEX_DEPLOY_KEY` is set,
   stop and ask. If it isn't there yet, start the app's backend first. If a
-  script does that, run **every** `npx convex` command below with the
-  environment variables that it sets.
+  script does that, run the `npx convex` commands below with the environment
+  variables that it sets, except those with `--prod`.
 - **The versions:** `convex` 1.52 or later, and `react` 18.3.1 or later. Does
-  the app have `@convex-dev/mcp` itself? Does the project have a rule about
-  packages that were just released?
+  the app have `@convex-dev/mcp` itself? Does the project hold back packages
+  that were just released? pnpm 11 and later do, for a day.
 - **The sign-in:** `convex/auth.config.ts`, and the provider around the app. Its
   recipe is under [Who is signed in](#who-is-signed-in). Without a sign-in that
   Convex knows about, [add that](https://docs.convex.dev/auth) first.
 - **Does the sign-in verify email addresses?** Without that, nobody can join.
   Passwords in Convex Auth 0.x and in Better Auth only do it when the app has
-  set that up.
+  set that up. If it is a field in the app's own table, find what sets it, or
+  ask.
 - **The sign-in page:** its path, and how it knows where to go afterwards. Can
   people sign up, or where do accounts come from?
 - **What is there already:** the framework and its router,
   `convex/convex.config.ts`, `convex/http.ts`, a `Content-Security-Policy`,
   middleware that guards pages, and something at `/backoffice`.
-- **The address of the app,** in development and in production. Does a variable
-  such as `SITE_URL` have it already?
+- **The address of the app that gets the page,** in development and in
+  production. Does a variable such as `SITE_URL` have it already?
 
 ## 2. Ask once
 
@@ -69,12 +70,12 @@ Ask all of this in one message, with your suggestions filled in:
 3. What is it called? Suggest "<Product> Back Office". The header and AI apps
    show it.
 4. Who is the first owner? Suggest the email address they sign in to the app
-   with. They need an account in development too, so without a sign-up, say how
-   you would add one.
+   with. They need an account in development too, with a row in the app's users
+   table if `getUser` reads that. Without a sign-up, say how you would add it.
 5. What is the production address? Only if you couldn't find it.
-6. Only if a rule of the project says that `convex-back-office`, `convex` 1.52
-   or `@convex-dev/mcp` 0.1.0 is too new (see `npm view <package> time`): make
-   an exception, or wait?
+6. Only if `convex-back-office`, `convex` 1.52 or `@convex-dev/mcp` 0.1.0 is
+   held back as too new (see `npm view <package> time`): make an exception, or
+   wait?
 7. Only if a `Content-Security-Policy` is stricter than
    [what Back Office needs](#if-the-app-has-a-content-security-policy): may
    `/backoffice` have a looser one?
@@ -96,10 +97,15 @@ npm install convex-back-office
 Use the app's own package manager. In a monorepo, install it both in the package
 with the Convex functions and in the web app. Add to the same command:
 
-- `convex@^1.52.0`, if the app has an older one. Restart `npx convex dev`
-  afterwards.
+- `convex@^1.52.0`, if the app has an older one. If that comes from a catalog,
+  change it there instead.
 - `@convex-dev/mcp@<the version it has>`, if the app has that itself. Otherwise
   it can change along. Back Office brings its own.
+
+**Check.** `npm view convex-back-office version` gives the newest version. pnpm
+may have installed an older one without saying so. Unless they want to wait, add
+`convex-back-office@^<newest>`. If that is less than a day old, pnpm adds an
+exception to `pnpm-workspace.yaml`, which can go later.
 
 ### Component
 
@@ -118,16 +124,15 @@ export default app;
 If the file exists, add the import, `APP_URL` in `env`, and `app.use`. Other
 variables of the app don't have to be listed.
 
-**If a variable such as `SITE_URL` has the app's address already,** use that one
+**If a variable such as `SITE_URL` has that address already,** use that one
 instead of `APP_URL` everywhere in this guide, and add
 `appUrlVariable: "SITE_URL"` to the options below.
 
 ### Functions
 
-Copy the whole list of names. This `getUser` is for Clerk, and for other
-providers whose token has the email address in it. **First read
-[Who is signed in](#who-is-signed-in),** and take the `getUser` for your sign-in
-from there.
+Copy the whole list of names. **Take the `getUser` for your sign-in from
+[Who is signed in](#who-is-signed-in).** This one is for Clerk, and others whose
+token has the email address.
 
 ```ts
 // convex/backOffice.ts
@@ -242,9 +247,9 @@ If the file exists, add only the import and the `registerRoutes(http)` line,
 anywhere before the export. An MCP server of the app itself keeps working next
 to this one.
 
-**Check.** Run `npx convex dev`, unless it is running already. After up to a
-minute it says "Installed component backOffice" and "Convex functions ready!".
-Then, in another terminal:
+**Check.** Start `npx convex dev`, or restart it if you updated `convex`. After
+up to a minute it says "Installed component backOffice" and "Convex functions
+ready!". Then, in another terminal:
 
 ```sh
 npx convex run backOffice:me
@@ -298,16 +303,14 @@ export default function BackOfficePage() {
 - **`signIn`** is for people who are signed out. See
   [Coming back after signing in](#coming-back-after-signing-in).
 - **`signOut`** shows in Settings, and to people whose account can't come in.
-  Give it the app's own button, or one that does the same.
+  Give it the app's own button. It doesn't matter where that goes afterwards.
 
 Render the page under the app's Convex provider, without the app's own header
 and menu, at `/backoffice` **and every path below it,** such as
 `/backoffice/tasks/12`. It sets the page titles itself, and server rendering can
-stay on. The `<div>` makes it fill the screen. It also grows in a flex column,
-without one.
+stay on. The `<div>` makes it fill the screen.
 
-**Vite with React Router.** Loaded when it is needed, it adds nothing to the
-rest of the app:
+**Vite with React Router.** Loaded only when it is needed:
 
 ```tsx
 const BackOfficePage = lazy(() => import("./BackOfficePage"));
@@ -322,9 +325,14 @@ const BackOfficePage = lazy(() => import("./BackOfficePage"));
 />;
 ```
 
-**TanStack Router and TanStack Start.** In `src/routes/backoffice.$.tsx`:
+**TanStack Router and TanStack Start.** Keep `BackOfficePage.tsx` out of
+`src/routes`, and add `src/routes/backoffice.$.tsx`. The type check knows the
+route once the dev server or a build has run:
 
 ```tsx
+import { createFileRoute } from "@tanstack/react-router";
+import BackOfficePage from "../BackOfficePage";
+
 export const Route = createFileRoute("/backoffice/$")({
   component: BackOfficePage,
 });
@@ -393,8 +401,8 @@ function GoBack() {
 ```
 
 Don't give `returnTo` to the router. Anyone can write such a link, and
-`//evil.example` starts with a slash too, but leads to another site. With the
-origin in front, people stay on yours.
+`//evil.example` leads to another site. With the origin in front, people stay on
+yours.
 
 Middleware that sends signed-out people to the sign-in page has to keep the
 whole address too, with what is after the `?`. Or let it skip `/backoffice`,
@@ -435,7 +443,8 @@ owner can get in any more.
 
 1. Sign up in the app with that address, or sign in.
 2. Only if the sign-in doesn't verify addresses: wait until you have marked this
-   one account, [as for Convex Auth](#passwords-without-verification).
+   one account where `getUser` looks, such as
+   [for Convex Auth](#passwords-without-verification).
 3. Open `/backoffice` and press Join.
 4. **Sign out under Settings, sign in again and open it once more.** They should
    still be in. If they aren't, the `id` changes with every sign-in.
@@ -469,8 +478,7 @@ them these steps, with their own addresses and the variable you used.
 2. Add people under Staff. They don't get an email, so tell them to sign in with
    that address and open the page.
 3. Connect your AI app, with the steps in Settings. Everyone on staff can do it
-   for themselves. Only Claude Code, and not Claude on the web, on phones or on
-   the desktop, can reach a Convex backend on your own machine.
+   for themselves.
 
 **Remember:** blocking someone in the app doesn't stop an AI app they connected.
 Remove them under Staff too. The [reference](./reference.md) has the rest.
@@ -579,7 +587,7 @@ const VerifiedGitHub = GitHub({
 
 This counts from the next sign-in on. An address that was stored before still
 passes for a verified one. If another provider doesn't say whether an address is
-verified, don't pass it on, although its people can't join then.
+verified, don't pass it on.
 
 #### Passwords without verification
 
@@ -741,9 +749,8 @@ verified,** add an email check to the app first.
 - **"Sign in to continue", though they are signed in:** Convex doesn't know
   them. Look at `convex/auth.config.ts` and the provider around the app.
 - **"You can’t come in with this account" or "This account can’t join":**
-  `emailVerified` is false, or `email` is empty. See
-  [Who is signed in](#who-is-signed-in). To go on in development, mark one
-  account in the sign-in's dashboard or table, and not in `getUser`.
+  `emailVerified` is false, or `email` is empty, such as without a row in the
+  app's users table. See [Who is signed in](#who-is-signed-in).
 - **"You’re not on the staff list":** they signed in with another address than
   you invited. If they were in before, their `id` has changed.
 - **A 404 for `/backoffice/tasks/1` only:** the route isn't a catch-all, or the

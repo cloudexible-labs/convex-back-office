@@ -22,7 +22,7 @@ your app exports. Its options:
 
 |                   |                                                                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------------ |
-| `name`            | What the header and people's AI apps call it                                                           |
+| `name`            | What the header, the browser tab and people's AI apps call it                                          |
 | `appUrl`          | The address of your app, such as `https://acme.com`, usually `env.APP_URL`. A path in it doesn't count |
 | `basePath`        | The path of the page, the same as for `<BackOffice />`                                                 |
 | `appUrlVariable`  | Optional. The name of the variable that `appUrl` comes from, if it isn't `APP_URL`                     |
@@ -201,7 +201,8 @@ Not on `:root`: bundlers such as those of Vite and Next.js rewrite
 element it is on, and without a `color-scheme` there, the color is gone.
 
 The theme comes from the `color-scheme` of your page, which is what `<html>` and
-`<body>` have, and changes with it. For another one, set `theme`.
+`<body>` have, and changes with it, also when a media query sets it. For another
+one, set `theme`.
 
 It is as tall as what's in it, and grows to fill a flex column. It needs a
 browser from mid-2024 or later.
