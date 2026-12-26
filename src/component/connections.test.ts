@@ -59,16 +59,44 @@ const allow = (t: TestBackend, userId: string, requestId = "request") =>
     codeHash: `code for ${requestId}`,
     codeTtlMs: 60_000,
   });
-const exchange = (t: TestBackend, requestId = "request") =>
+const exchange = (t: TestBackend, requestId = "request", suffix = "") =>
   t.mutation(api.mcp.oauth.exchangeCode, {
     codeHash: `code for ${requestId}`,
     clientId: requestId,
     redirectUri: "https://claude.ai/callback",
     verifierChallenge: "challenge",
-    accessHash: "access",
-    refreshHash: "refresh",
+    accessHash: `access${suffix}`,
+    refreshHash: `refresh${suffix}`,
     ...ttls,
   });
+
+/** Adds rows to a table of `@convex-dev/mcp`. */
+async function insertRows(
+  t: TestBackend,
+  table: "grants" | "tokens",
+  rows: object[],
+) {
+  const { runInComponent } = t as unknown as {
+    runInComponent: (
+      name: string,
+      handler: (ctx: GenericMutationCtx<any>) => Promise<void>,
+    ) => Promise<void>;
+  };
+  await runInComponent("mcp", async (ctx) => {
+    for (const row of rows) await ctx.db.insert(table, row);
+  });
+}
+
+/** Takes someone off the list, and has them join again. */
+async function removeAndAdd(t: TestBackend, name: string, staffId: string) {
+  await t.mutation(api.staff.remove, { actor: olivia, staffId });
+  await t.mutation(api.staff.add, {
+    actor: olivia,
+    email: `${name}@example.com`,
+    role: "member",
+  });
+  await t.mutation(api.staff.join, { user: user(name) });
+}
 
 /** An agent without a browser, that shows a code. */
 const askWithCode = (t: TestBackend) =>
@@ -176,13 +204,7 @@ test("someone who leaves loses every connection, also if they come back", async 
   await addKey(t, "max");
   await addKey(t, "max", "two");
   await addKey(t, "olivia");
-  await t.mutation(api.staff.remove, { actor: olivia, staffId: ids.max });
-  await t.mutation(api.staff.add, {
-    actor: olivia,
-    email: "max@example.com",
-    role: "member",
-  });
-  await t.mutation(api.staff.join, { user: user("max") });
+  await removeAndAdd(t, "max", ids.max);
   expect(await works(t, "key of max")).toBe(false);
   expect(await works(t, "two")).toBe(false);
   expect(await works(t, "key of olivia")).toBe(true);
@@ -207,6 +229,118 @@ test("the same goes for an agent that was allowed with a code", async () => {
   await t.mutation(api.staff.remove, { actor: olivia, staffId: ids.max });
   expect(await poll(t)).toEqual({ ok: false, error: "invalid_grant" });
   expect(await works(t, "access")).toBe(false);
+});
+
+test("what someone allowed before they left is void when they are back", async () => {
+  const { t, ids } = await withStaff("max");
+  await ask(t);
+  await allow(t, "max");
+  await ask(t, "other");
+  await removeAndAdd(t, "max", ids.max);
+  expect(await exchange(t)).toEqual({ ok: false, error: "invalid_grant" });
+  // Nothing says that this one came later, so it has to wait.
+  expect(await expectError(allow(t, "max", "other"), "conflict")).toContain(
+    "ten minutes",
+  );
+  vi.advanceTimersByTime(10 * 60_000);
+  await ask(t, "later");
+  await allow(t, "max", "later");
+  expect(await exchange(t, "later")).toMatchObject({ ok: true });
+});
+
+test("so is what they allowed with a code", async () => {
+  const { t, ids } = await withStaff("max");
+  await askWithCode(t);
+  await allowCode(t, "max");
+  await removeAndAdd(t, "max", ids.max);
+  vi.advanceTimersByTime(9 * 60_000);
+  expect(await poll(t)).toEqual({ ok: false, error: "invalid_grant" });
+  expect(await list(t, "max")).toEqual([]);
+});
+
+test("requests that were allowed first can't go over the limit later", async () => {
+  const { t } = await withStaff("max");
+  const requests = Array.from(
+    { length: LIMITS.connections + 1 },
+    (_, n) => `request ${n}`,
+  );
+  for (const request of requests) {
+    await ask(t, request);
+    await allow(t, "max", request);
+  }
+  const results = [];
+  for (const request of requests) {
+    results.push((await exchange(t, request, request)).ok);
+  }
+  expect(results).toEqual([
+    ...Array<boolean>(LIMITS.connections).fill(true),
+    false,
+  ]);
+  expect(await list(t, "max")).toHaveLength(LIMITS.connections);
+  expect(await works(t, `access${requests.at(-1)}`)).toBe(false);
+});
+
+test("one that is allowed with a code can't either", async () => {
+  const { t } = await withStaff("max");
+  await askWithCode(t);
+  await allowCode(t, "max");
+  for (let n = 0; n < LIMITS.connections; n++) await addKey(t, "max", `${n}`);
+  expect(await poll(t)).toEqual({ ok: false, error: "invalid_grant" });
+  expect(await list(t, "max")).toHaveLength(LIMITS.connections);
+});
+
+test("more connections than a list has end as well", async () => {
+  const { t, ids } = await withStaff("max");
+  await insertRows(
+    t,
+    "grants",
+    Array.from({ length: 230 }, () => ({
+      userId: "max",
+      kind: "oauth",
+      name: "Claude",
+      scopes: [],
+      resource: RESOURCE,
+    })),
+  );
+  await t.mutation(api.staff.remove, { actor: olivia, staffId: ids.max });
+  expect(await t.query(components.mcp.grants.list, { userId: "max" })).toEqual(
+    [],
+  );
+});
+
+test("an app can't hide that it sends people to a website", async () => {
+  const { t } = await withStaff("max");
+  const askFor = (redirectUri: string) =>
+    t.mutation(api.mcp.oauth.createAuthRequest, {
+      requestId: redirectUri,
+      clientId: redirectUri,
+      redirectUri,
+      codeChallenge: "challenge",
+      scopes: ["back_office"],
+      resource: RESOURCE,
+      ttlMs: 600_000,
+    });
+  for (const redirectUri of [
+    "microsoft-edge:https://evil.example/cb",
+    "Microsoft-Edge:evil.example/cb",
+    "googlechromes://evil.example/cb",
+    "x-safari-https://evil.example/cb",
+    "intent://evil.example/cb",
+    "view-source:https://evil.example/cb",
+    "some-app://open?url=https%3A%2F%2Fevil.example",
+  ]) {
+    await expectError(askFor(redirectUri), "invalid");
+  }
+  for (const redirectUri of [
+    "https://claude.ai/callback?next=https://claude.ai",
+    "HTTPS://claude.ai/callback",
+    "http://localhost:7777/callback",
+    "cursor://anysphere.cursor-mcp/oauth/callback",
+    "operator://callback",
+    "com.example.app:/callback",
+  ]) {
+    expect(await askFor(redirectUri)).toEqual({ ok: true });
+  }
 });
 
 test("connections that ended make room for others", async () => {
@@ -259,23 +393,17 @@ test("nobody can have so many that they can't be removed", async () => {
 test("connections that were renewed very often end too", async () => {
   const { t, ids } = await withStaff("max");
   // Each takes 2,000 writes to end, and one mutation can do 16,000.
-  const { runInComponent } = t as unknown as {
-    runInComponent: (
-      name: string,
-      handler: (ctx: GenericMutationCtx<any>) => Promise<void>,
-    ) => Promise<void>;
-  };
   for (let n = 0; n < 8; n++) {
     const grantId = await addKey(t, "max", `${n}`);
-    await runInComponent("mcp", async (ctx) => {
-      for (let i = 0; i < 2_000; i++) {
-        await ctx.db.insert("tokens", {
-          hash: `${n} ${i}`,
-          grantId,
-          kind: "refresh",
-        });
-      }
-    });
+    await insertRows(
+      t,
+      "tokens",
+      Array.from({ length: 2_000 }, (_, i) => ({
+        hash: `${n} ${i}`,
+        grantId,
+        kind: "refresh",
+      })),
+    );
   }
   await t.mutation(api.staff.remove, { actor: olivia, staffId: ids.max });
   const left = () => t.query(components.mcp.grants.list, { userId: "max" });

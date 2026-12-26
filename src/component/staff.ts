@@ -90,7 +90,6 @@ export const join = mutation({
       await ctx.db.patch("staff", staff._id, {
         status: "active",
         role: invitation.role,
-        removedAt: undefined,
         ...profile(user, staff),
       });
     } else {

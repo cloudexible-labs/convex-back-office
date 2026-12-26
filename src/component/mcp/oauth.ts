@@ -1,7 +1,12 @@
 import { v } from "convex/values";
 import { components } from "../_generated/api.js";
 import { mutation, query } from "../_generated/server.js";
-import { checkRoomForConnection, keepIfStaff } from "../helpers/connections.js";
+import {
+  checkRoomForConnection,
+  hidesWebsite,
+  keepIfAllowed,
+  wasJustRemoved,
+} from "../helpers/connections.js";
 import { fail } from "../helpers/errors.js";
 import { vLimited, vTokens } from "../helpers/mcp.js";
 import { requireStaff } from "../helpers/staff.js";
@@ -21,7 +26,12 @@ export const createAuthRequest = mutation({
     ttlMs: v.number(),
   },
   returns: vLimited,
-  handler: (ctx, args) => ctx.runMutation(oauth.createAuthRequest, args),
+  handler: async (ctx, args) => {
+    if (hidesWebsite(args.redirectUri)) {
+      fail("invalid", "An AI app can't send people to a website this way.");
+    }
+    return await ctx.runMutation(oauth.createAuthRequest, args);
+  },
 });
 
 export const createDeviceRequest = mutation({
@@ -102,8 +112,16 @@ export const decideAuthRequest = mutation({
     v.object({ kind: v.literal("device"), confirmed: v.boolean() }),
   ),
   handler: async (ctx, args) => {
-    await requireStaff(ctx, args.userId);
-    if (args.approved) await checkRoomForConnection(ctx, args.userId);
+    const staff = await requireStaff(ctx, args.userId);
+    if (args.approved) {
+      if (wasJustRemoved(staff)) {
+        fail(
+          "conflict",
+          "You were off the staff list a moment ago. Connect again in ten minutes.",
+        );
+      }
+      await checkRoomForConnection(ctx, args.userId);
+    }
     const decided = await ctx.runMutation(oauth.decideAuthRequest, args);
     if (!decided) {
       fail(
@@ -129,7 +147,7 @@ export const pollDevice = mutation({
   handler: async (ctx, args) => {
     const result = await ctx.runMutation(oauth.pollDevice, args);
     if (!result.ok) return result;
-    if (await keepIfStaff(ctx, args.accessHash)) return result;
+    if (await keepIfAllowed(ctx, args.accessHash)) return result;
     return { ok: false as const, error: "invalid_grant" };
   },
 });
@@ -149,7 +167,7 @@ export const exchangeCode = mutation({
   handler: async (ctx, args) => {
     const result = await ctx.runMutation(oauth.exchangeCode, args);
     if (!result.ok) return result;
-    if (await keepIfStaff(ctx, args.accessHash)) return result;
+    if (await keepIfAllowed(ctx, args.accessHash)) return result;
     return { ok: false as const, error: "invalid_grant" };
   },
 });
