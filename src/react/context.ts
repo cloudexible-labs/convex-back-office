@@ -17,13 +17,17 @@ export function useStaff() {
   return context;
 }
 
+/** What the app calls this Back Office. */
+export const NameContext = createContext("Back Office");
+
 /** Names the browser tab, and puts the app's own title back afterwards. */
 export function useDocumentTitle(title: string) {
+  const name = useContext(NameContext);
   useEffect(() => {
     const previous = document.title;
-    document.title = `${title} · Back Office`;
+    document.title = `${title} · ${name}`;
     return () => {
       document.title = previous;
     };
-  }, [title]);
+  }, [title, name]);
 }

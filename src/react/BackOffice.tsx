@@ -7,7 +7,7 @@ import { Board } from "./Board.js";
 import { Calendar } from "./Calendar.js";
 import { Connect } from "./Connect.js";
 import { ConnectionNote } from "./ConnectionNote.js";
-import { StaffContext, useDocumentTitle } from "./context.js";
+import { NameContext, StaffContext, useDocumentTitle } from "./context.js";
 import { ignoreDroppedFiles } from "./drops.js";
 import { FilePage } from "./FilePage.js";
 import { Library } from "./Library.js";
@@ -82,8 +82,15 @@ function Entrance(props: BackOfficeProps) {
   const isAllowing = route.page === "connect" && window.parent !== window;
   if (isAllowing || isInsideAnotherSite()) return <Framed />;
   if (!me || (me.status === "signed_out" && isSigningIn)) return <Loading />;
-  if (me.status === "active") return <Shell {...props} me={me} />;
-  return <Outside {...props} me={me} />;
+  return (
+    <NameContext.Provider value={me.backOfficeName}>
+      {me.status === "active" ? (
+        <Shell {...props} me={me} />
+      ) : (
+        <Outside {...props} me={me} />
+      )}
+    </NameContext.Provider>
+  );
 }
 
 /**
@@ -189,7 +196,7 @@ function Outside(
     return (
       <Notice title="This account can’t join">
         <p>
-          You’re signed in, but your account here has no email address. The Back
+          You’re signed in, but this app has no email address for you. The Back
           Office needs a verified one to find your invitation.
         </p>
         {signOut}

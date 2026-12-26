@@ -650,7 +650,7 @@ test("text that wasn't sent is still there after visiting another page", () => {
 test("follows the app's own router, and stays put until the app takes over", async () => {
   show("/backoffice/tasks/7");
   window.history.pushState(null, "", "/backoffice");
-  await waitFor(() => expect(document.title).toBe("Board · Back Office"));
+  await waitFor(() => expect(document.title).toBe("Board · Acme Back Office"));
 
   window.history.pushState(null, "", "/slow-page");
   window.dispatchEvent(new Event("popstate"));
@@ -1274,10 +1274,14 @@ describe("connections in Settings", () => {
     lastUsedAt: null,
     endsAt: null as number | null,
   };
-  const showSettings = (connections: object[], me = active) => {
+  const showSettings = (
+    connections: object[],
+    me = active,
+    url = "https://acme.example/mcp",
+  ) => {
     server.queries.listConnections = {
       name: "Acme Back Office",
-      url: "https://acme.example/mcp",
+      url,
       connections,
     };
     return show("/backoffice/settings", me);
@@ -1294,6 +1298,20 @@ describe("connections in Settings", () => {
     );
     await screen.findByRole("button", { name: "Copy command" });
     screen.getByText("You haven’t connected anything.");
+  });
+
+  test("opens the steps for an app that can reach the address", () => {
+    const isOpen = (name: string) =>
+      screen.getByText(name, { selector: "summary" }).closest("details")!.open;
+    showSettings([]);
+    expect(isOpen("Claude")).toBe(true);
+    expect(isOpen("Claude Code")).toBe(false);
+    expect(screen.queryByText(/^This address only works/)).toBeNull();
+    cleanup();
+    showSettings([], active, "http://127.0.0.1:3211/back-office/mcp");
+    expect(isOpen("Claude")).toBe(false);
+    expect(isOpen("Claude Code")).toBe(true);
+    screen.getByText(/^This address only works/);
   });
 
   test("says when AI apps can't sign in, and owners what to run", () => {

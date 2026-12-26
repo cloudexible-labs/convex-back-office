@@ -50,8 +50,9 @@ or a domain of its own is only a choice of where it is rendered.
   that they should ask an owner.
 - The address is never taken from a request or a browser. Whoever sends that
   could then have people sign in on a site of their own.
-- The header has the name that the app gave, shortened when there is no room.
-  Settings says who is signed in, with the app's own button to sign out.
+- The header and the browser tab have the name that the app gave. The header
+  shortens it when there is no room. Settings says who is signed in, with the
+  app's own button to sign out.
 - An app sets a few colors, and every other neutral one is mixed from those.
   Only what has a meaning, such as overdue or done, has a color of its own.
 
@@ -286,9 +287,10 @@ by while the one before them was still open.
   signs people in under its own address and not that of the site, so neither
   takes what was made for the other.
 - Settings has the address, how to add it in common AI apps, and something to
-  ask the agent. Everyone sees their own connections there, with when each was
-  last used. Owners see all of them and can remove any. Boards and tasks have no
-  settings for agents.
+  ask the agent. On someone's own machine it says that only apps there can reach
+  it. Everyone sees their own connections there, with when each was last used.
+  Owners see all of them and can remove any. Boards and tasks have no settings
+  for agents.
 
 ## Task templates
 

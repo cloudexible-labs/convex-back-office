@@ -37,6 +37,7 @@ export function Connections() {
   if (!found) return <Loading />;
 
   const { name, url } = found;
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(url);
   const connections = found.connections.filter(
     ({ endsAt }) => endsAt === null || endsAt > now,
   );
@@ -55,7 +56,14 @@ export function Connections() {
           <span className="bo-field-label">Address</span>
           <CopyText label="Address" text={url} />
         </div>
-        <Steps name={serverName(name)} url={url} />
+        {isLocal && (
+          <p>
+            This address only works on the computer that the Back Office runs
+            on. Claude Code can connect there. Claude on the web, on phones and
+            on the desktop can’t.
+          </p>
+        )}
+        <Steps name={serverName(name)} url={url} isLocal={isLocal} />
         <p>
           Then ask it something like <q>Go through my tasks in {name}.</q>
         </p>
@@ -83,10 +91,11 @@ export function Connections() {
   );
 }
 
-function Steps({ name, url }: { name: string; url: string }) {
+function Steps(props: { name: string; url: string; isLocal: boolean }) {
+  const { name, url, isLocal } = props;
   return (
     <div className="bo-steps">
-      <Client name="Claude" isOpen>
+      <Client name="Claude" isOpen={!isLocal}>
         <ol>
           <li>
             In Claude, go to{" "}
@@ -117,7 +126,7 @@ function Steps({ name, url }: { name: string; url: string }) {
           Connect for themselves.
         </p>
       </Client>
-      <Client name="Claude Code">
+      <Client name="Claude Code" isOpen={isLocal}>
         <ol>
           <li>
             Run this in a terminal:
