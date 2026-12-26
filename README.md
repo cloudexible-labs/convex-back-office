@@ -452,9 +452,13 @@ await createSchedule({ templateId, rule }); // again and again
   commented on that task. To stop it, call `updateSchedule` with a `templateId`
   of null. A schedule that is made with a `title`, `description` or `labels` of
   its own never follows.
+- An unfinished task can come first in a schedule: pass its `taskId` too. It
+  stays as it is, and the template counts from the task after it.
 - To **save a task as a template**, pass its `taskId` to `createTemplate`. What
   you leave out comes from the task, with the files that it started from. Pass
   `versionIds` to copy other files from the library instead.
+- The **files** of a template have different names, as its text goes by them. To
+  replace one, add a new version of it with `addFileVersion`.
 
 **Public templates** come from
 [back-office-templates](https://github.com/cloudexible-labs/back-office-templates)
@@ -466,12 +470,13 @@ publicTemplates: "acme/templates", // or false
 ```
 
 Your deployment loads the list when someone wants to see it, at most once in ten
-minutes, without a token or the GitHub API. It keeps what it got, so when GitHub
-can't be reached only the list is older. It checks every hash and field, and
-leaves out what isn't right. That says nothing about whether a template is a
-good idea, so read all of one before you copy it: an agent will do what it says,
-with your access. While you write your own, `publicTemplates` can also be the
-address of a server on your machine, such as `"http://localhost:8080"`.
+minutes, without a token or the GitHub API, and once a minute while that fails.
+It keeps what it got, so when GitHub can't be reached only the list is older. It
+checks every hash and field, and leaves out what isn't right. That says nothing
+about whether a template is a good idea, so read all of one before you copy it:
+an agent will do what it says, with your access. While you write your own,
+`publicTemplates` can also be the address of a server on your machine, such as
+`"http://localhost:8080"`.
 
 | Function                                             |                                                                                            |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -479,7 +484,7 @@ address of a server on your machine, such as `"http://localhost:8080"`.
 | `createTemplate`, `updateTemplate`, `deleteTemplate` | What was made from a deleted one stays as it is, and its files stay in the library         |
 | `addFile`, `moveFile`                                | Take a `templateId`, to put a file on a template                                           |
 | `refreshPublicTemplates`                             | An action. Call it when you show the public ones                                           |
-| `listPublicTemplates`                                | What was loaded last, with `loadedAt`, and in `problem` why the last try failed            |
+| `listPublicTemplates`                                | What was loaded last, with `loadedAt`, and in `problem` why the try at `triedAt` failed    |
 | `getPublicTemplate`                                  | All of one, with the content of its files. Show all of that before copying                 |
 | `copyPublicTemplate`                                 | Takes the `id` and the `sha256` of what the person read, and fails if it has changed since |
 

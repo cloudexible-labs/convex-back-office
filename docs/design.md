@@ -105,9 +105,10 @@ Back Office keeps its own staff list. The product's users table is not touched.
   came from the schedule.
 - An unfinished task can be made to repeat. It becomes the first task of a new
   schedule and stays as it was written, so changes to the schedule start with
-  the task after it. There has to be one: the rule is refused when nothing comes
-  after the task. A task whose schedule has ended can be made to repeat too, and
-  then belongs to the new schedule only.
+  the task after it, and so do those of a template that the schedule follows.
+  The timeline says who made it repeat. There has to be one: the rule is refused
+  when nothing comes after the task. A task whose schedule has ended can be made
+  to repeat too, and then belongs to the new schedule only.
 - Before an edit is saved, the form says what it will do to the next task.
 - Changing a schedule changes its next task only if nobody has started, edited
   or commented on that task. Once its start time has come, the task still takes
@@ -289,22 +290,33 @@ by while the one before them was still open.
   reads those too. When it changes while someone reads it, it stays as it was on
   their screen and can't be copied until they have seen the new one.
 - A template's files are in the library, with versions, like any other. A file
-  is on a task or on a template, and never on both.
+  is on a task or on a template, and never on both. So putting one on a task
+  takes it off its template, and the interface says so first, with how many
+  schedules lose it too. It can be put back from its own page.
+- The files of a template have different names, as its text goes by them. To
+  replace one is to add a new version.
 - A suggested schedule has no dates. The first one is worked out when the
   template is used.
 - Public templates are loaded when someone wants to see them, at most once in
   ten minutes, and kept here. So the page opens at once, and when GitHub is away
-  it says so, shows what it has, and nothing else notices.
+  it says so, shows what it has, and nothing else notices. After a try that
+  failed, or while one is under way, the next can begin a minute later. Only the
+  answer to the last one counts, as an older one may still have a template that
+  was taken out.
 - What comes from a repository is checked as something that anyone could have
   written. An entry is left out, and counted, when a hash or a size is wrong,
   when a field isn't as the format says, or when it has characters that nobody
-  would see, as an agent could read those. Copying says which text the person
-  read, and is refused when that has changed since.
+  would see or many empty lines or spaces in a row, as an agent reads what is
+  there or after them. Copying says which text the person read, and is refused
+  when that has changed since.
 - A task made from a template takes over its text, and links to its files as
   they are when the task is made. Changing the template later leaves the task
   alone. So a file can't be deleted while a task or a schedule starts from it.
   It can be taken off the template.
-- A task says which template it came from, also when that was deleted since.
+- A task says which template it came from, also when that was deleted since, and
+  when its schedule doesn't follow the template or no longer does.
+- A form for a new task that someone left keeps what they changed. The rest is
+  what the template says when they come back.
 - An agent that reads the task is told which files and versions to start from,
   and to add what it makes as new files. A new version would change the
   template.
