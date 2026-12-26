@@ -284,6 +284,10 @@ by while the one before them was still open.
   every file can be read, with a link to its source. The copy belongs to Back
   Office: people and their agents change it freely, and later changes to the
   public one never reach it.
+- A public template is shown as its exact text first, and as a preview only when
+  someone asks. A preview leaves out comments and hidden parts, and an agent
+  reads those too. When it changes while someone reads it, it stays as it was on
+  their screen and can't be copied until they have seen the new one.
 - A template's files are in the library, with versions, like any other. A file
   is on a task or on a template, and never on both.
 - A suggested schedule has no dates. The first one is worked out when the
@@ -300,6 +304,7 @@ by while the one before them was still open.
   they are when the task is made. Changing the template later leaves the task
   alone. So a file can't be deleted while a task or a schedule starts from it.
   It can be taken off the template.
+- A task says which template it came from, also when that was deleted since.
 - An agent that reads the task is told which files and versions to start from,
   and to add what it makes as new files. A new version would change the
   template.

@@ -422,6 +422,12 @@ A template is work that comes up more than once: a title, a summary, a
 description, labels, what it needs, a schedule to suggest, and up to 10 files to
 start from.
 
+**Templates** in the Back Office has yours, and below them the public ones. To
+use one, press "Use this template" on its page, or "Start from a template" on a
+new task. A task has "Save as a template". A public one opens with its exact
+text and files, which can be copied and used from there. Or call the functions
+yourself:
+
 ```ts
 const templateId = await createTemplate({
   title: "Send the product update",
@@ -439,7 +445,8 @@ await createSchedule({ templateId, rule }); // again and again
 
 - A **task** takes over the text, unless you give another, and links to the
   files as they are at that moment. `getTask` has them as `startingFiles`, each
-  with its version. Later changes to the template don't reach it.
+  with its version, and says in `template` which one it was. Later changes to
+  the template don't reach it.
 - A **schedule** follows its template. When the template or its files change, so
   do the schedule and its next task, unless someone has started, edited or
   commented on that task. To stop it, call `updateSchedule` with a `templateId`
