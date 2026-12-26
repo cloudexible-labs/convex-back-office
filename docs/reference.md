@@ -52,8 +52,11 @@ URL is ignored, because every card on the board carries it.
 | `api`      | The functions that your app exports, such as `api.backOffice`                                      |
 | `basePath` | Where it is in your app, or `"/"` when it has a whole domain                                       |
 | `signIn`   | Optional. Shown to people who are signed out. A function gets the address to come back to          |
-| `signOut`  | Optional. Your button to sign out. In Settings, and for people whose account can't come in         |
+| `signOut`  | Optional. Your button to sign out, or a function like that of `signIn`                             |
 | `theme`    | Optional. `"light"`, `"dark"` or `"system"`. Without it, it follows your page's CSS `color-scheme` |
+
+`signOut` shows in Settings, to people whose account can't come in, and where
+your `beforeGivingAccess` [refuses](#who-can-do-what) an AI app.
 
 Under `ConvexProviderWithAuth`, or a provider made with it such as
 `ConvexProviderWithClerk`, it waits for your sign-in library before it calls
@@ -159,18 +162,19 @@ and 100 an hour after that. The one for codes is 120 a minute. Someone who wants
 to can use those up, and then no new app can sign in for as long as they go on.
 What is connected keeps working, and so do keys, which can still be made.
 
-| Function                  |                                                                                                                                                                                  |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `registerRoutes`          | Not a Convex function. Call it in `convex/http.ts`                                                                                                                               |
-| `listConnections`         | The caller's AI apps and keys, and the address. Owners can pass `everyone`                                                                                                       |
-| `removeConnection`        | Ends one at once. Owners pass the `staffId` too for someone else's                                                                                                               |
-| `getConnectionRequest`    | Who is asking, by the `request` in the address of `/connect`                                                                                                                     |
-| `findConnectionRequest`   | The `request` that belongs to a `userCode` someone typed, or null. Five tries in ten minutes                                                                                     |
-| `answerConnectionRequest` | An action. Takes `requestId` and `approve`, and the `userCode` if there is one and the person has compared it. Send the browser to the `redirectUrl` it returns, also after a no |
-| `createKey`               | An action. Takes a `name` and returns the `apiKey`, which can't be shown again                                                                                                   |
+| Function                  |                                                                                                                                                                 |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registerRoutes`          | Not a Convex function. Call it in `convex/http.ts`                                                                                                              |
+| `listConnections`         | The caller's AI apps and keys, and the address. Owners can pass `everyone`                                                                                      |
+| `removeConnection`        | Ends one at once. Owners pass the `staffId` too for someone else's                                                                                              |
+| `getConnectionRequest`    | Who is asking, by the `request` in the address of `/connect`                                                                                                    |
+| `findConnectionRequest`   | The `request` that belongs to a `userCode` someone typed, or null. Five tries in ten minutes                                                                    |
+| `answerConnectionRequest` | An action. Takes `requestId` and `approve`, and the `userCode` if there is one and the person has compared it. Send the browser to the `redirectUrl` it returns |
+| `refuseConnectionRequest` | Takes a `requestId`. For a no, which doesn't wait for `beforeGivingAccess`. Send the browser to the `redirectUrl` it returns, so that the AI app hears about it |
+| `createKey`               | An action. Takes a `name` and returns the `apiKey`, which can't be shown again                                                                                  |
 
-For an agent with a code, the `redirectUrl` that `answerConnectionRequest`
-returns is null, as it finds out by itself.
+For an agent with a code, the `redirectUrl` that both return is null, as it
+finds out by itself.
 
 ## Making it look like yours
 
@@ -247,6 +251,16 @@ beforeGivingAccess: async (ctx: QueryCtx) => {
 ```
 
 Refusing an AI app, removing people and ending connections don't wait for it.
+
+On the page where someone allows an AI app, your `signOut` shows below that
+text. They have to come back to the same request after it. That works when your
+button stays on the page, and `signIn` returns people to where they were. If
+your button goes to another page, make `signOut` a function and send them to the
+address it gets. With Clerk that is:
+
+```tsx
+signOut={(returnTo) => <SignOutButton redirectUrl={returnTo} />}
+```
 
 When someone gets a new account, they are a new person here. Remove their old
 entry under Staff and add them again. When that is the last owner, invite them
@@ -496,6 +510,7 @@ message is written for the person using the app.
 | `not_owner`  | Only owners can do this                                                  |
 | `not_author` | Only who wrote the comment, or who added the file and owners             |
 | `app_only`   | Only a person in the interface can do this, and not their agent          |
+| `refused`    | Your `beforeGivingAccess` said no, and the message is what it threw      |
 | `not_found`  | There is no such task, schedule, template, comment, file or staff member |
 | `invalid`    | The input breaks a rule. The message says which                          |
 | `conflict`   | Not possible as things are now, such as removing the last owner          |

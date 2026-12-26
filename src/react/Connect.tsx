@@ -1,26 +1,27 @@
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { ConnectionRequest } from "../shared.js";
 import { AddressNote } from "./AddressNote.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { Field } from "./fields.js";
-import { useSubmit } from "./forms.js";
+import { isRefusedByApp, useSubmit } from "./forms.js";
 import { Link } from "./router.js";
 import { expectNewPage, navigate, useRouter } from "./routes.js";
 import { Button, ErrorNote, Loading, Notice, PageHeading } from "./ui.js";
 
 /** Where someone allows an AI app that wants to work as them. */
-export function Connect() {
+export function Connect({ signOut }: { signOut?: ReactNode }) {
   const requestId = new URLSearchParams(useRouter().search).get("request");
   useDocumentTitle("Connect an AI app");
   return requestId ? (
-    <Request key={requestId} requestId={requestId} />
+    <Request key={requestId} requestId={requestId} signOut={signOut} />
   ) : (
     <EnterCode />
   );
 }
 
-function Request({ requestId }: { requestId: string }) {
+function Request(props: { requestId: string; signOut?: ReactNode }) {
+  const { requestId, signOut } = props;
   const { api } = useStaff();
   const request = useQuery(api.getConnectionRequest, { requestId });
   const [answer, setAnswer] = useState<"allowed" | "refused" | null>(null);
@@ -62,31 +63,47 @@ function Request({ requestId }: { requestId: string }) {
     );
   }
   return (
-    <Consent requestId={requestId} request={request} onAnswer={setAnswer} />
+    <Consent
+      requestId={requestId}
+      request={request}
+      signOut={signOut}
+      onAnswer={setAnswer}
+    />
   );
 }
 
 function Consent(props: {
   requestId: string;
   request: ConnectionRequest & { name: string };
+  signOut?: ReactNode;
   onAnswer: (answer: "allowed" | "refused") => void;
 }) {
-  const { requestId, request, onAnswer } = props;
+  const { requestId, request, signOut, onAnswer } = props;
   const { api, me } = useStaff();
-  const answer = useAction(api.answerConnectionRequest);
+  const allow = useAction(api.answerConnectionRequest);
+  const refuse = useMutation(api.refuseConnectionRequest);
   const { pending, error, submit } = useSubmit();
   const [isSameCode, setIsSameCode] = useState(false);
+  const [isRefused, setIsRefused] = useState(false);
   const { clientName, redirectUri, userCode } = request;
 
   function decide(approve: boolean) {
     void submit(async () => {
-      const { redirectUrl } = await answer({
-        requestId,
-        approve,
-        userCode: approve && userCode ? userCode : undefined,
-      });
-      onAnswer(approve ? "allowed" : "refused");
-      if (redirectUrl) window.location.assign(redirectUrl);
+      setIsRefused(false);
+      try {
+        const { redirectUrl } = approve
+          ? await allow({
+              requestId,
+              approve,
+              userCode: userCode ?? undefined,
+            })
+          : await refuse({ requestId });
+        onAnswer(approve ? "allowed" : "refused");
+        if (redirectUrl) window.location.assign(redirectUrl);
+      } catch (reason) {
+        setIsRefused(isRefusedByApp(reason));
+        throw reason;
+      }
     });
   }
 
@@ -172,6 +189,16 @@ function Consent(props: {
         </p>
       )}
       <ErrorNote>{error}</ErrorNote>
+      {isRefused && signOut && (
+        <>
+          <p>
+            If you have to sign in again for this, sign out here first. You then
+            come back to this request, which is open for 10 minutes. If you end
+            up anywhere else, connect again from your AI app.
+          </p>
+          <div className="bo-host">{signOut}</div>
+        </>
+      )}
       <div className="bo-actions">
         <Button
           className="bo-button bo-button-primary"

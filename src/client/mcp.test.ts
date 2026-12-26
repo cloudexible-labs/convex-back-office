@@ -1486,6 +1486,7 @@ describe("nothing is left out", () => {
     getConnectionRequest: "who has access",
     findConnectionRequest: "who has access",
     answerConnectionRequest: "who has access",
+    refuseConnectionRequest: "who has access",
     createKey: "who has access",
     me: "for people who may not be staff",
     join: "for people who aren't staff yet",

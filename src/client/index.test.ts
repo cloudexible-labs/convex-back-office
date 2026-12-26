@@ -64,6 +64,9 @@ async function signedInPerson(ctx: AppQueryCtx) {
     .unique();
 }
 
+/** What `beforeGivingAccess` throws below. */
+let refusal: unknown = new ConvexError("Sign in again.");
+
 const backOffice = createBackOffice(app.components.backOffice, {
   name: "Acme Back Office",
   appUrl: "https://acme.example/",
@@ -71,7 +74,7 @@ const backOffice = createBackOffice(app.components.backOffice, {
   mcp: { siteUrl: "https://api.acme.example" },
   beforeGivingAccess: async (ctx: AppQueryCtx) => {
     const person = await signedInPerson(ctx);
-    if (person?.signedInLongAgo) throw new ConvexError("Sign in again.");
+    if (person?.signedInLongAgo) throw refusal;
   },
   getUser: async (ctx: AppQueryCtx) => {
     const person = await signedInPerson(ctx);
@@ -260,6 +263,8 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
       requestId: id,
       approve: true,
     }),
+  refuseConnectionRequest: (t) =>
+    t.mutation(api.backOffice.refuseConnectionRequest, { requestId: id }),
   createKey: (t) => t.action(api.backOffice.createKey, { name: "x" }),
 };
 
@@ -356,15 +361,18 @@ describe("what the app can do about access", () => {
       clientId: "claude",
       redirectUris: [redirectUri],
     });
-    await t.mutation(oauth.createAuthRequest, {
-      requestId: "request",
-      clientId: "claude",
-      redirectUri,
-      codeChallenge: "challenge",
-      scopes: [],
-      resource: "https://api.acme.example/back-office/mcp",
-      ttlMs: 600_000,
-    });
+    for (const requestId of ["request", "other"]) {
+      await t.mutation(oauth.createAuthRequest, {
+        requestId,
+        clientId: "claude",
+        redirectUri,
+        codeChallenge: "challenge",
+        state: "a b&c",
+        scopes: [],
+        resource: "https://api.acme.example/back-office/mcp",
+        ttlMs: 600_000,
+      });
+    }
     const setSignedInLongAgo = (signedInLongAgo: boolean) =>
       t.run(async (ctx) => {
         const people = await ctx.db.query("people").take(10);
@@ -375,32 +383,80 @@ describe("what the app can do about access", () => {
     const max = staff.find((one) => one.name === "max")!;
     const makeKey = () =>
       olivia.action(api.backOffice.createKey, { name: "Laptop" });
-    const answer = (approve: boolean) =>
+    const allow = () =>
       olivia.action(api.backOffice.answerConnectionRequest, {
         requestId: "request",
-        approve,
+        approve: true,
       });
+    const refuse = (requestId: string) =>
+      olivia.mutation(api.backOffice.refuseConnectionRequest, { requestId });
     const setRole = (role: "owner" | "member") =>
       olivia.mutation(api.backOffice.setStaffRole, { staffId: max.id, role });
 
     await setSignedInLongAgo(true);
     for (const attempt of [
       makeKey,
-      () => answer(true),
+      allow,
       () => staffFunctions.addStaff(olivia),
       () => setRole("owner"),
     ]) {
-      await expect(attempt()).rejects.toMatchObject({ data: "Sign in again." });
+      await expect(attempt()).rejects.toMatchObject({
+        data: { code: "refused", message: "Sign in again." },
+      });
     }
     expect(
       await olivia.query(api.backOffice.listConnections, {}),
     ).toMatchObject({ connections: [] });
-    expect((await answer(false)).redirectUrl).toContain("error=access_denied");
+    const refused = new URL((await refuse("request")).redirectUrl!);
+    expect(refused.origin + refused.pathname).toBe(redirectUri);
+    expect(Object.fromEntries(refused.searchParams)).toEqual({
+      error: "access_denied",
+      state: "a b&c",
+      iss: "https://api.acme.example/back-office/mcp",
+    });
+    expect(await errorCode(refuse("request"))).toBe("conflict");
     await setRole("member");
     await olivia.mutation(api.backOffice.removeStaff, { staffId: max.id });
 
     await setSignedInLongAgo(false);
+    expect(await errorCode(allow())).toBe("conflict");
+    // What `@convex-dev/mcp` answers to a no has nothing else that matters.
+    const { redirectUrl } = await olivia.action(
+      api.backOffice.answerConnectionRequest,
+      { requestId: "other", approve: false },
+    );
+    const theirs = new URL(redirectUrl!);
+    theirs.searchParams.delete("error_description");
+    expect(theirs.href).toBe(refused.href);
     await makeKey();
+  });
+
+  test("say no in other ways, and be wrong", async () => {
+    const { t, as } = await start();
+    await t.run(async (ctx) => {
+      for (const { _id } of await ctx.db.query("people").take(10)) {
+        await ctx.db.patch("people", _id, { signedInLongAgo: true });
+      }
+    });
+    const thrown = async (reason: unknown) => {
+      refusal = reason;
+      const error = await staffFunctions.createKey(as("max")).then(
+        () => null,
+        (error: Error & { data?: unknown }) => error,
+      );
+      return error?.data ?? error?.message;
+    };
+    const before = refusal;
+    expect(
+      await thrown(new ConvexError({ code: "old", message: "Too long ago." })),
+    ).toEqual({ code: "refused", message: "Too long ago." });
+    expect(await thrown(new ConvexError({ minutes: 5 }))).toEqual({
+      code: "refused",
+      message: expect.stringContaining("right now"),
+    });
+    // A mistake isn't a no, but doesn't let anyone in either.
+    expect(await thrown(new TypeError("Oops"))).toContain("Oops");
+    refusal = before;
   });
 
   test("end someone's, with the id that it gave them", async () => {

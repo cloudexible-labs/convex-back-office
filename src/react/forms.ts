@@ -4,13 +4,23 @@ import { changeLabels, splitLabels } from "./columns.js";
 import { useHasDraft } from "./drafts.js";
 
 export function errorMessage(error: unknown) {
-  // Checked by shape, because an app can end up with two copies of the class.
-  const { data } = (error ?? {}) as { data?: string | BackOfficeError };
-  // Only text when it is from the app's own `beforeGivingAccess`, usually.
+  const data = errorData(error);
+  // Only text when it isn't ours.
   const message = typeof data === "string" ? data : data?.message;
   return typeof message === "string"
     ? message
     : "Something went wrong. Try again.";
+}
+
+/** Whether the app itself didn't let them, with its `beforeGivingAccess`. */
+export function isRefusedByApp(error: unknown) {
+  const data = errorData(error);
+  return typeof data === "object" && data?.code === "refused";
+}
+
+// Checked by shape, because an app can end up with two copies of the class.
+function errorData(error: unknown) {
+  return ((error ?? {}) as { data?: string | BackOfficeError }).data;
 }
 
 /** Runs changes and keeps what the person should see about them. */

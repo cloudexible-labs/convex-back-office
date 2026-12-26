@@ -97,6 +97,8 @@ export type ErrorCode =
   | "not_author"
   /** Only a person in the interface can do this, and not their agent. */
   | "app_only"
+  /** The app's own `beforeGivingAccess` said no, in these words. */
+  | "refused"
   | "not_found"
   /** The input breaks a rule. The message says which. */
   | "invalid"

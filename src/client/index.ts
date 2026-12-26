@@ -6,12 +6,10 @@ import {
   paginationOptsValidator,
   queryGeneric,
   type ApiFromModules,
-  type DefaultFunctionArgs,
   type FilterApi,
   type FunctionArgs,
   type FunctionReference,
   type FunctionReturnType,
-  type GenericActionCtx,
   type GenericDataModel,
   type GenericMutationCtx,
   type GenericQueryCtx,
@@ -56,7 +54,8 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
    * Runs before someone gives access: invites a person, makes one an owner,
    * allows an AI app or makes a key. Throw a `ConvexError` to refuse it, with
    * the words for the person as its data, such as when they signed in too long
-   * ago. Taking access away never waits for this.
+   * ago. Taking access away never waits for this. The page where someone allows
+   * an AI app then offers the `signOut` of `<BackOffice />`.
    *
    * Like `getUser`, it runs with the app's own `ctx`.
    */
@@ -136,7 +135,11 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   /** The signed-in user, once the app agrees that they can give access. */
   async function userGivingAccess(ctx: AppCtx<DataModel>) {
     const user = await signedInUser(ctx);
-    await options.beforeGivingAccess?.(ctx as GenericQueryCtx<DataModel>);
+    try {
+      await options.beforeGivingAccess?.(ctx as GenericQueryCtx<DataModel>);
+    } catch (reason) {
+      throw toRefusal(reason);
+    }
     return user;
   }
 
@@ -660,19 +663,35 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     findConnectionRequest: signIn.findAuthRequest,
     /**
      * An action, called with `requestId` and `approve`. Send the browser to the
-     * `redirectUrl` it returns, also when they said no. It is null for a request
-     * with a `userCode`. To allow one of those, pass the code once the person
-     * has said that their agent shows the same.
+     * `redirectUrl` it returns. It is null for a request with a `userCode`. To
+     * allow one of those, pass the code once the person has said that their agent
+     * shows the same. For a no, use `refuseConnectionRequest`.
      */
-    answerConnectionRequest: actionGeneric({
-      args: {
-        requestId: v.string(),
-        approve: v.boolean(),
-        userCode: v.optional(v.string()),
-      },
-      handler: async (ctx, args): Promise<{ redirectUrl: string | null }> => {
-        const { authorize } = args.approve ? giveAccess : signIn;
-        return await handlerOf(authorize)(ctx, args);
+    answerConnectionRequest: giveAccess.authorize,
+    /**
+     * Says no, without asking `beforeGivingAccess`. Send the browser to the
+     * `redirectUrl` it returns, so the AI app hears about it. It is null for a
+     * request with a `userCode`.
+     */
+    refuseConnectionRequest: mutationGeneric({
+      args: { requestId: v.string() },
+      handler: async (
+        ctx: any,
+        { requestId },
+      ): Promise<{ redirectUrl: string | null }> => {
+        const { id: userId } = await signedInUser(ctx);
+        const refused = await ctx.runMutation(
+          component.mcp.oauth.decideAuthRequest,
+          { requestId, userId, approved: false, codeTtlMs: 0 },
+        );
+        if (refused?.kind !== "redirect") return { redirectUrl: null };
+        const url = new URL(refused.redirectUri);
+        url.searchParams.set("error", "access_denied");
+        if (refused.state !== undefined) {
+          url.searchParams.set("state", refused.state);
+        }
+        url.searchParams.set("iss", server.issuer);
+        return { redirectUrl: url.toString() };
       },
     }),
     /**
@@ -683,15 +702,20 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   };
 }
 
-/**
- * What a function of `McpServer` does, to do it as a part of ours. Convex keeps
- * it on every function it makes, and leaves it out of the types.
- */
-function handlerOf<Args extends DefaultFunctionArgs, Returns>(
-  action: RegisteredAction<"public", Args, Returns>,
-) {
-  type Handler = (ctx: GenericActionCtx<any>, args: Args) => Returns;
-  return (action as unknown as { _handler: Handler })._handler;
+/** What `beforeGivingAccess` threw, so that the interface can tell it apart. */
+function toRefusal(reason: unknown) {
+  // By shape, because an app can end up with two copies of ConvexError. Anything
+  // else is a mistake in the app, and stays one.
+  const { data } = (reason ?? {}) as { data?: string | { message?: unknown } };
+  if (data === undefined) return reason;
+  const message = typeof data === "string" ? data : data?.message;
+  return new ConvexError<BackOfficeError>({
+    code: "refused",
+    message:
+      typeof message === "string"
+        ? message
+        : "This app doesn’t let you give access right now.",
+  });
 }
 
 /** Null for no public templates. */

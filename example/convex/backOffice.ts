@@ -66,6 +66,7 @@ export const {
   getConnectionRequest,
   findConnectionRequest,
   answerConnectionRequest,
+  refuseConnectionRequest,
   createKey,
 } = createBackOffice(components.backOffice, {
   name: "Example Back Office",

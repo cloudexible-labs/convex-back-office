@@ -224,6 +224,7 @@ export const {
   getConnectionRequest,
   findConnectionRequest,
   answerConnectionRequest,
+  refuseConnectionRequest,
   createKey,
 } = createBackOffice(components.backOffice, {
   name: "Acme Back Office",
@@ -317,7 +318,8 @@ export default function BackOfficePage() {
 - **`signIn`** is for people who are signed out. See
   [Coming back after signing in](#coming-back-after-signing-in).
 - **`signOut`** shows in Settings, and to people whose account can't come in.
-  Give it the app's own button. It doesn't matter where that goes afterwards.
+  Give it the app's own button. It doesn't matter where that goes afterwards,
+  unless the app [asks for a recent sign-in](./reference.md#who-can-do-what).
 
 It has the font of the page, and follows its light or dark theme. Give it the
 app's main color too, in a stylesheet that the page loads. There are

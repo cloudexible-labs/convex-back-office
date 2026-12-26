@@ -165,6 +165,9 @@ type Without<T, Key extends string> = T extends unknown ? Omit<T, Key> : never;
 type Standing = Without<Me, "backOfficeName">;
 const active: Standing = { status: "active", staff: olivia };
 
+const signIn = vi.fn((_returnTo: string) => <a href="/login">Sign in here</a>);
+const signOut = vi.fn((_returnTo: string) => <button>Sign out</button>);
+
 function show(
   path: string,
   me: Standing | undefined = active,
@@ -176,8 +179,8 @@ function show(
     <BackOffice
       api={anyApi.backOffice as unknown as BackOfficeApi}
       basePath={basePath}
-      signIn={<a href="/login">Sign in here</a>}
-      signOut={<button>Sign out</button>}
+      signIn={signIn}
+      signOut={signOut}
     />
   );
   const view = render(element());
@@ -1175,10 +1178,9 @@ test("the app hears about a no as well", async () => {
   server.mutate.mockResolvedValue({ redirectUrl: "http://127.0.0.1:7777/no" });
   press("Don’t allow");
   await screen.findByRole("heading", { name: "You didn’t allow it" });
-  expect(server.mutate).toHaveBeenCalledWith(
-    "answerConnectionRequest",
-    expect.objectContaining({ approve: false }),
-  );
+  expect(server.mutate).toHaveBeenCalledWith("refuseConnectionRequest", {
+    requestId: "r1",
+  });
   expect(assign).toHaveBeenCalledWith("http://127.0.0.1:7777/no");
 });
 
@@ -1226,6 +1228,37 @@ test("a request that is over can't be allowed", async () => {
   );
   press("Allow");
   expect((await screen.findByRole("alert")).textContent).toBe("Too old.");
+  // Signing in again wouldn't help with this.
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+});
+
+test("someone the app refuses can sign in again for the same request", async () => {
+  const address = "/backoffice/connect?request=r1";
+  const { update } = showRequest({});
+  server.mutate.mockRejectedValueOnce(
+    new ConvexError({ code: "refused", message: "Sign in again first." }),
+  );
+  press("Allow");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Sign in again first.",
+  );
+  screen.getByRole("button", { name: "Sign out" });
+  expect(signOut).toHaveBeenLastCalledWith(address);
+
+  const signedIn = server.queries.me;
+  server.queries.me = { status: "signed_out", backOfficeName: "Acme" };
+  update();
+  screen.getByText(/^An AI app asks to work in the Back Office as you/);
+  expect(signIn).toHaveBeenLastCalledWith(address);
+  server.queries.me = signedIn;
+  update();
+  server.mutate.mockResolvedValue({ redirectUrl: null });
+  press("Allow");
+  await screen.findByRole("heading", { name: "You allowed it" });
+  expect(server.mutate).toHaveBeenLastCalledWith(
+    "answerConnectionRequest",
+    expect.objectContaining({ requestId: "r1", approve: true }),
+  );
 });
 
 /** Shows it in a frame, on a page of the app or of another site. */

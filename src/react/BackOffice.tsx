@@ -37,12 +37,14 @@ export type BackOfficeProps = {
    * Shown to people who are signed out, such as a link to your sign-in page.
    * As a function it gets the address, without the domain, to come back to.
    */
-  signIn?: SignIn;
+  signIn?: SignInOrOut;
   /**
-   * Your button to sign out. It is in Settings, and on the page for people whose
-   * account can't come in.
+   * Your button to sign out. It is in Settings, on the page for people whose
+   * account can't come in, and where your `beforeGivingAccess` refuses to let
+   * someone allow an AI app. As a function it gets the address, without the
+   * domain, to come back to after signing in again.
    */
-  signOut?: ReactNode;
+  signOut?: SignInOrOut;
   /**
    * Leave this out to go along with your page's CSS `color-scheme`, which is
    * light when it doesn't set one. "system" follows the device.
@@ -50,7 +52,7 @@ export type BackOfficeProps = {
   theme?: "light" | "dark" | "system";
 };
 
-type SignIn = ReactNode | ((returnTo: string) => ReactNode);
+type SignInOrOut = ReactNode | ((returnTo: string) => ReactNode);
 
 /**
  * The whole interface. Render it under your app's Convex provider, at every
@@ -143,6 +145,11 @@ function Framed() {
   );
 }
 
+/** What the app gave for signing in or out, on the page with this address. */
+function showFor(address: string, given: SignInOrOut) {
+  return typeof given === "function" ? given(address) : given;
+}
+
 /** For everyone who can't come in, or not yet. */
 function Outside(
   props: BackOfficeProps & { me: Exclude<Me, { status: "active" }> },
@@ -162,9 +169,7 @@ function Outside(
             : "The Back Office is for staff only."}
         </p>
         {/* The app's own, so our styles leave it alone. */}
-        <div className="bo-host">
-          {typeof signIn === "function" ? signIn(address) : signIn}
-        </div>
+        <div className="bo-host">{showFor(address, signIn)}</div>
       </Notice>
     );
   }
@@ -190,7 +195,7 @@ function Outside(
     );
   }
   const signOut = props.signOut && (
-    <div className="bo-host">{props.signOut}</div>
+    <div className="bo-host">{showFor(address, props.signOut)}</div>
   );
   if (!me.email) {
     return (
@@ -234,7 +239,7 @@ function Shell({
   signOut,
   me: { backOfficeName, staff: me },
 }: BackOfficeProps & { me: Extract<Me, { status: "active" }> }) {
-  const { route } = useRouter();
+  const { route, address } = useRouter();
   const [news, setNews] = useState({ text: "", count: 0 });
   const announce = useCallback(
     (text: string) => setNews(({ count }) => ({ text, count: count + 1 })),
@@ -293,7 +298,7 @@ function Shell({
       <ErrorBoundary key={JSON.stringify(route)}>
         {context ? (
           <StaffContext.Provider value={context}>
-            <Page route={route} signOut={signOut} />
+            <Page route={route} signOut={showFor(address, signOut)} />
           </StaffContext.Provider>
         ) : (
           <Loading />
@@ -362,7 +367,7 @@ function Page({ route, signOut }: { route: Route; signOut?: ReactNode }) {
     case "settings":
       return <Settings signOut={signOut} />;
     case "connect":
-      return <Connect />;
+      return <Connect signOut={signOut} />;
     case "not_found":
       return (
         <NotFound title="There is no page here">

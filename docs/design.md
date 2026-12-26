@@ -91,7 +91,9 @@ Back Office keeps its own staff list. The product's users table is not touched.
   their access.
 - The app can refuse to let someone give access, such as when they signed in too
   long ago: to invite a person, make one an owner, allow an AI app or make a
-  key. Refusing an app and taking access away never wait for that.
+  key. Refusing an app and taking access away never wait for that. The page to
+  allow an AI app shows the app's words with its button to sign out, and signing
+  in again comes back to the same request.
 
 ## Tasks
 
