@@ -7,6 +7,7 @@ import {
   nameOf,
   part,
   refuse,
+  startFrom,
   type Agent,
   type MakeTool,
 } from "./agent.js";
@@ -88,7 +89,7 @@ export function taskTools(make: MakeTool) {
 
     read_task: make({
       description:
-        "One task: its description, files, and comments and changes, newest first. `older` is the value this gave you for the entries before those. For the rest of a long text, pass `from`, with `comment` when it is a comment's and without for the description.",
+        "One task: its description, files, and comments and changes, newest first. `startFrom` has files to begin with. `older` is the value this gave you for the entries before those. For the rest of a long text, pass `from`, with `comment` when it is a comment's and without for the description.",
       args: {
         task: v.number(),
         older: v.optional(v.string()),
@@ -192,9 +193,9 @@ export function taskTools(make: MakeTool) {
 
     create_task: make({
       description:
-        'Adds a task. `description` is Markdown. `assignee` is "me", "nobody" (as without it), a name or an email address. `startsAt` is when to begin with it, such as 2027-01-04T09:00, and now without it. For work that comes back, use create_schedule.',
+        'Adds a task. `description` is Markdown. `assignee` is "me", "nobody" (as without it), a name or an email address. `startsAt` is when to begin with it, such as 2027-01-04T09:00, and now without it. With `template`, what you leave out comes from that template, and the task starts from its files. For work that comes back, use create_schedule.',
       args: {
-        title: v.string(),
+        title: v.optional(v.string()),
         description: v.optional(v.string()),
         labels: v.optional(v.array(v.string())),
         assignee: v.optional(v.string()),
@@ -202,15 +203,17 @@ export function taskTools(make: MakeTool) {
         status: v.optional(
           v.union(v.literal("open"), v.literal("needs_you"), v.literal("done")),
         ),
+        template: v.optional(v.string()),
       },
       does: "change",
       handler: async (agent, args) => {
-        const { assignee, startsAt, ...fields } = args;
+        const { assignee, startsAt, template: templateId, ...fields } = args;
         const { number } = await agent.ctx.runMutation(
           agent.component.tasks.create,
           {
             ...fields,
             actor: agent.actor,
+            templateId,
             ...(await assigneeAndStart(agent, assignee, startsAt)),
           },
         );
@@ -437,6 +440,7 @@ async function readTask(agent: Agent, number: number, older?: string) {
     ...(await agent.card(task)),
     createdBy: nameOf(task.createdBy),
     description: describe(task.description, 0, number),
+    startFrom: startFrom(task.startingFiles),
     waitingForApproval: task.awaitingApproval
       ? {
           ...(await agent.fileCard(task.awaitingApproval)),

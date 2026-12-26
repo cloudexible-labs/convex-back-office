@@ -1,11 +1,18 @@
 import { v } from "convex/values";
+import { suggestedRule } from "../../recurrence.js";
 import {
   LIMITS,
   vRule,
   type Schedule,
   type ScheduleCard,
 } from "../../shared.js";
-import { nameOf, refuse, type Agent, type MakeTool } from "./agent.js";
+import {
+  nameOf,
+  refuse,
+  startFrom,
+  type Agent,
+  type MakeTool,
+} from "./agent.js";
 
 const PAGE = 20;
 /** Tasks, and coming ones, in one answer of the calendar. */
@@ -56,6 +63,7 @@ export function scheduleTools(make: MakeTool) {
           ...(await card(agent, schedule)),
           createdBy: nameOf(schedule.createdBy),
           description: { content: schedule.description },
+          startFrom: startFrom(schedule.startingFiles),
           tasks: await Promise.all(tasks.page.map((task) => agent.card(task))),
           next: tasks.isDone ? undefined : tasks.continueCursor,
         };
@@ -63,35 +71,37 @@ export function scheduleTools(make: MakeTool) {
     }),
 
     create_schedule: make({
-      description: `Makes a task that repeats. The next one is there as soon as the one before it is done. ${ABOUT_RULE} \`assignee\` is "me", "nobody", a name or an email address. With \`task\`, that unfinished task becomes the first, and what you leave out is taken from it.`,
+      description: `Makes a task that repeats. The next one is there as soon as the one before it is done. ${ABOUT_RULE} \`assignee\` is "me", "nobody", a name or an email address. With \`task\`, that unfinished task becomes the first, and what you leave out is taken from it. With \`template\`, it follows that one, so give no title, description or labels: with any of those it only starts as a copy. Without \`rule\`, it repeats as the template suggests.`,
       args: {
         title: v.optional(v.string()),
         description: v.optional(v.string()),
         labels: v.optional(v.array(v.string())),
         assignee: v.optional(v.string()),
-        rule: vRule,
+        rule: v.optional(vRule),
         task: v.optional(v.number()),
+        template: v.optional(v.string()),
       },
       does: "change",
       handler: async (agent, args) => {
         const { ctx, component, actor } = agent;
         const first =
           args.task === undefined ? undefined : await agent.task(args.task);
-        const title = args.title ?? first?.title;
-        if (title === undefined) refuse("Give it a title.");
         const { assignee } = first ?? {};
+        // A template has them all, and with others it wouldn't be followed.
+        const words = args.template === undefined ? first : undefined;
         const scheduleId = await ctx.runMutation(component.schedules.create, {
           actor,
-          title,
-          description: args.description ?? first?.description,
-          labels: args.labels ?? first?.labels,
+          title: args.title ?? words?.title,
+          description: args.description ?? words?.description,
+          labels: args.labels ?? words?.labels,
+          templateId: args.template,
           assigneeId:
             args.assignee === undefined
               ? assignee && !assignee.removed
                 ? assignee.id
                 : undefined
               : await agent.staffId(args.assignee),
-          rule: args.rule,
+          rule: args.rule ?? (await ruleFrom(agent, args.template)),
           taskId: first?.id,
         });
         return {
@@ -102,7 +112,7 @@ export function scheduleTools(make: MakeTool) {
     }),
 
     update_schedule: make({
-      description: `Changes what you give and leaves the rest. Its unfinished task changes along while nobody has touched that. ${ABOUT_RULE}`,
+      description: `Changes what you give and leaves the rest. Its unfinished task changes along while nobody has touched that. ${ABOUT_RULE} One that follows a template has its title, description and labels from there: use update_template, or null for \`template\` to stop following it.`,
       args: {
         schedule: v.string(),
         title: v.optional(v.string()),
@@ -110,14 +120,16 @@ export function scheduleTools(make: MakeTool) {
         labels: v.optional(v.array(v.string())),
         assignee: v.optional(v.string()),
         rule: v.optional(vRule),
+        template: v.optional(v.null()),
       },
       does: "change",
       handler: async (agent, args) => {
-        const { schedule: scheduleId, assignee, ...fields } = args;
+        const { schedule: scheduleId, assignee, template, ...fields } = args;
         await agent.ctx.runMutation(agent.component.schedules.update, {
           ...fields,
           actor: agent.actor,
           scheduleId,
+          templateId: template,
           assigneeId:
             assignee === undefined ? undefined : await agent.staffId(assignee),
         });
@@ -204,6 +216,16 @@ export function scheduleTools(make: MakeTool) {
   };
 }
 
+/** When a template suggests to repeat, from now on. */
+async function ruleFrom(agent: Agent, templateId: string | undefined) {
+  if (templateId === undefined) refuse("Give a `rule`.");
+  const { schedule } = await agent.template(templateId);
+  if (!schedule) {
+    refuse("This template doesn't suggest when to repeat. Give a `rule`.");
+  }
+  return suggestedRule(schedule, Date.now(), await agent.timeZone());
+}
+
 async function find(agent: Agent, scheduleId: string): Promise<Schedule> {
   const schedule = await agent.ctx.runQuery(agent.component.schedules.get, {
     userId: agent.userId,
@@ -222,6 +244,7 @@ async function card(agent: Agent, schedule: ScheduleCard) {
     title: schedule.title,
     status: schedule.status,
     rule: schedule.rule,
+    followsTemplate: schedule.template?.id,
     assignee: schedule.assignee && nameOf(schedule.assignee),
     labels: schedule.labels.length > 0 ? schedule.labels : undefined,
     task: task

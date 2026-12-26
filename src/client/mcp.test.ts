@@ -5,7 +5,7 @@ import {
   type GenericActionCtx,
   type GenericQueryCtx,
 } from "convex/server";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { internal } from "../component/_generated/api.js";
 import componentTest from "../test.js";
 import { LIMITS } from "../shared.js";
@@ -25,6 +25,7 @@ const backOffice = createBackOffice(app.components.backOffice, {
   name: "Acme Back Office",
   url: URL,
   mcp: { siteUrl: SITE },
+  publicTemplates: "acme/templates",
   getUser: async (ctx: GenericQueryCtx<any>) => {
     const identity = await ctx.auth.getUserIdentity();
     return (
@@ -117,6 +118,7 @@ const server = mcpServer(app.components.backOffice, {
   name: "Acme Back Office",
   url: URL,
   siteUrl: SITE,
+  repository: "acme/templates",
 });
 const TOOLS = Object.entries(server.options.tools);
 
@@ -921,6 +923,257 @@ describe("files and approvals", () => {
   });
 });
 
+describe("templates", () => {
+  const WEEKLY = {
+    unit: "week",
+    interval: 1,
+    weekdays: ["mon"],
+    time: "09:00",
+  };
+  const make = async () => {
+    const { template } = await max.call("create_template", {
+      title: "Send the newsletter",
+      summary: "What is new",
+      description: "Start from `email.html`",
+      needs: ["Release notes"],
+      schedule: WEEKLY,
+    });
+    const { file, onTask } = await max.call("add_file", {
+      name: "email.html",
+      text: "<h1>One</h1>",
+      template,
+    });
+    expect(onTask).toBeUndefined();
+    return { template, file };
+  };
+
+  test("an agent is led to the files to start from, and to leave them alone", async () => {
+    const { template, file } = await make();
+    expect(await max.call("list_templates")).toMatchObject({
+      templates: [
+        {
+          template,
+          title: "Send the newsletter",
+          schedule: WEEKLY,
+          link: `${URL}/templates/${template}`,
+        },
+      ],
+    });
+    expect(await max.call("read_template", { template })).toMatchObject({
+      description: { content: "Start from `email.html`" },
+      files: [{ file, template, name: "email.html" }],
+      followedBy: [],
+    });
+    await max.call("create_task", { template, assignee: "me" });
+    // Newer, so the task goes on with the one before it.
+    await max.call("add_file_version", { file, text: "<h1>Two</h1>" });
+
+    expect((await max.call("my_tasks")).todo).toMatchObject([
+      { title: "Send the newsletter" },
+    ]);
+    const task = await max.call("start_task", { task: 1 });
+    expect(task.files).toEqual([]);
+    expect(task.startFrom).toEqual({
+      files: [
+        { file, version: 1, name: "email.html", type: "html", bytes: 12 },
+      ],
+      how: expect.stringContaining("add_file"),
+    });
+    const [{ file: from, version }] = task.startFrom.files;
+    const { content } = await max.raw("read_file", { file: from, version });
+    expect(content[1].text).toBe("<h1>One</h1>");
+    const made = await max.call("add_file", {
+      name: "email.html",
+      text: "<h1>Mine</h1>",
+      task: 1,
+    });
+    expect(made).toMatchObject({ task: 1, version: 1 });
+    expect(made.file).not.toBe(file);
+
+    // Without any there is nothing about them.
+    await max.call("create_task", { title: "Something else" });
+    expect(await max.call("read_task", { task: 2 })).not.toHaveProperty(
+      "startFrom",
+    );
+  });
+
+  test("a repeating task follows one until an agent stops that", async () => {
+    const { template } = await make();
+    const made = await max.call("create_schedule", { template });
+    expect(made).toMatchObject({
+      title: "Send the newsletter",
+      followsTemplate: template,
+      rule: { ...WEEKLY, endDate: null },
+    });
+    const { schedule } = made;
+    expect(
+      await max.call("update_template", { template, title: "Send the update" }),
+    ).toMatchObject({ title: "Send the update", followedBy: [schedule] });
+    expect(await max.call("read_task", { task: 1 })).toMatchObject({
+      title: "Send the update",
+      startFrom: { files: [{ name: "email.html" }] },
+    });
+    expect(
+      await max.refusal("update_schedule", { schedule, title: "Mine" }),
+    ).toContain("stop following");
+    const stopped = await max.call("update_schedule", {
+      schedule,
+      template: null,
+      title: "Mine",
+    });
+    expect(stopped.title).toBe("Mine");
+    expect(stopped).not.toHaveProperty("followsTemplate");
+    expect(await max.call("read_schedule", { schedule })).toMatchObject({
+      startFrom: { files: [{ name: "email.html" }] },
+    });
+
+    // An unfinished task can come first, and stays as it was written.
+    await max.call("create_task", { title: "The first one" });
+    expect(
+      await max.call("create_schedule", { template, task: 2 }),
+    ).toMatchObject({ title: "Send the update", followsTemplate: template });
+    expect(await max.call("read_task", { task: 2 })).toMatchObject({
+      title: "The first one",
+    });
+
+    await max.call("update_template", { template, schedule: null });
+    expect(await max.refusal("create_schedule", { template })).toContain(
+      "rule",
+    );
+    expect(await max.refusal("create_schedule", { title: "x" })).toContain(
+      "rule",
+    );
+  });
+
+  test("a task is saved as one, with files from the library", async () => {
+    await max.call("create_task", { title: "Write it", description: "How" });
+    const { file } = await max.call("add_file", {
+      name: "letter.md",
+      text: "Hello",
+      task: 1,
+    });
+    const saved = await max.call("create_template", { task: 1, files: [file] });
+    expect(saved).toMatchObject({
+      title: "Write it",
+      files: [{ name: "letter.md" }],
+    });
+    expect(saved.files[0].file).not.toBe(file);
+    // Or the file itself is put on a template.
+    const { template } = await max.call("create_template", { title: "Other" });
+    expect(await max.call("update_file", { file, template })).toMatchObject({
+      template,
+    });
+    expect(await max.call("delete_template", { template })).toMatchObject({
+      deleted: template,
+    });
+    expect(await max.refusal("read_template", { template })).toContain(
+      "list_templates",
+    );
+    expect(await max.call("read_file", { file })).not.toHaveProperty(
+      "template",
+    );
+  });
+
+  describe("that are public", () => {
+    const TEXT = "# Report\n".repeat(3_000);
+    async function hash(text: string) {
+      const bytes = new TextEncoder().encode(text);
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      return [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+    }
+    beforeEach(async () => {
+      const entry = {
+        id: "weekly-report",
+        title: "Weekly report",
+        summary: "What changed.",
+        schedule: WEEKLY,
+        needs: ["PostHog (read access)"],
+        labels: ["reports"],
+        description: "Fill in `report.md`.",
+        files: [
+          {
+            name: "report.md",
+            size: TEXT.length,
+            sha256: await hash(TEXT),
+            content: TEXT,
+          },
+        ],
+      };
+      const sha256 = await hash(JSON.stringify(entry));
+      const templates = [{ ...entry, sha256 }, { id: "broken" }];
+      vi.stubGlobal("fetch", async () =>
+        Response.json({ version: 1, templates }),
+      );
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    test("an agent reads all of one, and copies what it read", async () => {
+      const list = await max.call("list_templates", { public: true });
+      expect(list).toMatchObject({
+        repository: "acme/templates",
+        public: [
+          {
+            public: "weekly-report",
+            title: "Weekly report",
+            files: ["report.md"],
+          },
+        ],
+        leftOut: expect.stringContaining("1 more"),
+      });
+      const read = await max.call("read_public_template", {
+        public: "weekly-report",
+      });
+      expect(read).toMatchObject({
+        description: "Fill in `report.md`.",
+        files: [{ name: "report.md", type: "markdown" }],
+        link: "https://github.com/acme/templates/tree/HEAD/templates/weekly-report",
+      });
+      let text = "";
+      let from: number | undefined = 0;
+      while (from !== undefined) {
+        const { content } = await max.raw("read_public_template", {
+          public: "weekly-report",
+          file: "report.md",
+          from,
+        });
+        text += content[1].text;
+        const { more } = JSON.parse(content[0].text!);
+        from = more && Number(/from (\d+)$/.exec(more)![1]);
+      }
+      expect(text).toBe(TEXT);
+
+      const copy = (sha256: string) => ({ public: "weekly-report", sha256 });
+      expect(
+        await max.refusal("copy_public_template", copy("another")),
+      ).toContain("Read it again");
+      const copied = await max.call("copy_public_template", copy(read.sha256));
+      expect(copied).toMatchObject({
+        title: "Weekly report",
+        copiedFrom: read.link,
+        files: [{ name: "report.md" }],
+      });
+      await max.call("create_schedule", { template: copied.template });
+    });
+
+    test("one that isn't there is refused in words", async () => {
+      await max.call("list_templates", { public: true });
+      expect(
+        await max.refusal("read_public_template", { public: "nope" }),
+      ).toContain("list_templates");
+      expect(
+        await max.refusal("read_public_template", {
+          public: "weekly-report",
+          file: "nope.md",
+        }),
+      ).toContain("no file");
+    });
+  });
+});
+
 test("people go by their first name, while there is only one", async () => {
   const { t, as } = setup;
   const rename = async (subject: string, name: string) => {
@@ -1095,7 +1348,7 @@ describe("what an agent can't do", () => {
       const values = Object.fromEntries(
         Object.entries(args).map(([key, validator]) => [
           key,
-          !["title", "text"].includes(key) &&
+          !["title", "text", "rule"].includes(key) &&
           (validator as any).isOptional === "optional"
             ? undefined
             : sample(validator, "2027-01-04", 1),
@@ -1170,6 +1423,15 @@ describe("nothing is left out", () => {
     resumeSchedule: "set_schedule_status",
     endSchedule: "set_schedule_status",
     getCalendar: "read_calendar",
+    listTemplates: "list_templates",
+    getTemplate: "read_template",
+    createTemplate: "create_template",
+    updateTemplate: "update_template",
+    deleteTemplate: "delete_template",
+    listPublicTemplates: "list_templates",
+    refreshPublicTemplates: "list_templates",
+    getPublicTemplate: "read_public_template",
+    copyPublicTemplate: "copy_public_template",
     addComment: "add_comment",
     editComment: "edit_comment",
     deleteComment: "edit_comment",

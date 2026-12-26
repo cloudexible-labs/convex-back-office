@@ -16,6 +16,7 @@ import type {
   LibraryFile,
   Person,
   Settings,
+  StartingFile,
   TaskCard,
 } from "../../shared.js";
 
@@ -101,6 +102,17 @@ export class Agent {
     return file;
   }
 
+  async template(templateId: string) {
+    const template = await this.ctx.runQuery(this.component.templates.get, {
+      userId: this.userId,
+      templateId,
+    });
+    if (!template) {
+      refuse(`There is no template "${templateId}". list_templates has them.`);
+    }
+    return template;
+  }
+
   /** "me", "nobody", or someone's name or email address. */
   async staffId(who: string) {
     const { ctx, component, userId } = this;
@@ -179,11 +191,27 @@ export class Agent {
         : "not asked",
       approvedVersion: file.approvedVersion ?? undefined,
       task: file.task?.number,
+      template: file.template?.id,
       addedBy: nameOf(file.createdBy),
       changedAt: await this.time(version.createdAt),
       link: `${this.url}/library/${file.id}`,
     };
   }
+}
+
+/** Files to start from, and how to use them without changing the template. */
+export function startFrom(files: StartingFile[]) {
+  if (files.length === 0) return undefined;
+  return {
+    files: files.map(({ fileId, name, version }) => ({
+      file: fileId,
+      version: version.number,
+      name,
+      type: version.type,
+      bytes: version.size,
+    })),
+    how: "Read each with read_file, with this `version`, before you begin. Put what you make from them on the task as new files, with add_file. Don't use add_file_version on them, as that changes the template for everyone.",
+  };
 }
 
 export function nameOf(person: Person) {

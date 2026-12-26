@@ -21,10 +21,12 @@ import {
 import { ConvexError, v, type ObjectType, type Validator } from "convex/values";
 import type { ComponentApi } from "../component/_generated/component.js";
 import {
+  PUBLIC_TEMPLATES,
   vFileType,
   vRole,
   vRule,
   vStatus,
+  vSuggestedSchedule,
   type BackOfficeError,
   type BackOfficeUser,
   type Connection,
@@ -56,6 +58,13 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
    * People go there to connect an AI app, and agents give links to it.
    */
   url: string;
+  /**
+   * The GitHub repository that public templates come from, as "owner/name", or
+   * false for none. Without it that is "cloudexible-labs/back-office-templates".
+   * While you write templates it can also be a server on your own machine, such
+   * as "http://localhost:8080".
+   */
+  publicTemplates?: string | false;
   /** Where agents connect. Most apps can leave this out. */
   mcp?: {
     /** "/back-office/mcp", unless given. */
@@ -106,12 +115,12 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   function staffQuery<
     Ref extends FunctionReference<"query", "internal", any, any>,
     Args extends ArgsFor<Ref, "userId">,
-  >(ref: Ref, args: Args) {
+  >(ref: Ref, args: Args, fixed: Fixed = {}) {
     return queryGeneric({
       args,
       handler: async (ctx: any, input: any) => {
         const { id: userId } = await signedInUser(ctx);
-        return await ctx.runQuery(ref, { ...input, userId });
+        return await ctx.runQuery(ref, { ...input, ...fixed, userId });
       },
     }) as unknown as RegisteredQuery<
       "public",
@@ -123,7 +132,7 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   function staffMutation<
     Ref extends FunctionReference<"mutation", "internal", any, any>,
     Args extends ArgsFor<Ref, "actor">,
-  >(ref: Ref, args: Args) {
+  >(ref: Ref, args: Args, fixed: Fixed = {}) {
     return mutationGeneric({
       args,
       handler: async (ctx: any, input: any) => {
@@ -131,7 +140,7 @@ export function createBackOffice<DataModel extends GenericDataModel>(
         // Always "app": only a server that has checked an agent's token may
         // say "mcp".
         const actor = { userId: user.id, via: "app", user };
-        return await ctx.runMutation(ref, { ...input, actor });
+        return await ctx.runMutation(ref, { ...input, ...fixed, actor });
       },
     }) as unknown as RegisteredMutation<
       "public",
@@ -151,12 +160,12 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   function staffAction<
     Ref extends FunctionReference<"action", "internal", any, any>,
     Args extends ArgsFor<Ref, "userId">,
-  >(ref: Ref, args: Args) {
+  >(ref: Ref, args: Args, fixed: Fixed = {}) {
     return actionGeneric({
       args,
       handler: async (ctx: any, input: any) => {
         const { id: userId } = await callerOfAction(ctx);
-        return await ctx.runAction(ref, { ...input, userId });
+        return await ctx.runAction(ref, { ...input, ...fixed, userId });
       },
     }) as unknown as RegisteredAction<
       "public",
@@ -168,12 +177,15 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   const { staff, settings, tasks, comments, timeline, schedules, calendar } =
     component;
   const { uploads, files, approvals, connections } = component;
+  const { templates, publicTemplates } = component;
 
   const { name } = options;
+  const repository = templateSource(options.publicTemplates);
   const server = mcpServer(component, {
     ...options.mcp,
     name,
     url: cleanUrl(options.url),
+    repository,
   });
   // What makes codes and keys. The component refuses anyone who isn't active
   // staff.
@@ -249,15 +261,18 @@ export function createBackOffice<DataModel extends GenericDataModel>(
 
     /**
      * Adds a task, to Open unless a status is given. It starts now, unless
-     * `startAt` gives another moment in milliseconds.
+     * `startAt` gives another moment in milliseconds. With a `templateId` it
+     * starts from the files of that template, and takes from it what isn't
+     * given. Without one it needs a `title`.
      */
     createTask: staffMutation(tasks.create, {
-      title: v.string(),
+      title: v.optional(v.string()),
       description: v.optional(v.string()),
       status: v.optional(vStatus),
       labels: v.optional(v.array(v.string())),
       assigneeId: v.optional(v.nullable(v.string())),
       startAt: v.optional(v.number()),
+      templateId: v.optional(v.string()),
     }),
     /** Changes the fields that are given. A null assignee unassigns. */
     updateTask: staffMutation(tasks.update, {
@@ -298,19 +313,23 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     }),
     /**
      * Adds a schedule and its first task, or makes the unfinished task with
-     * `taskId` its first. Returns the schedule's id.
+     * `taskId` its first. Returns the schedule's id. With a `templateId` it
+     * follows that template, unless it gets a title, description or labels of
+     * its own.
      */
     createSchedule: staffMutation(schedules.create, {
-      title: v.string(),
+      title: v.optional(v.string()),
       description: v.optional(v.string()),
       labels: v.optional(v.array(v.string())),
       assigneeId: v.optional(v.nullable(v.string())),
       rule: vRule,
+      templateId: v.optional(v.string()),
       taskId: v.optional(v.string()),
     }),
     /**
      * Changes the fields that are given, also on the schedule's open task when
-     * nobody has touched that yet.
+     * nobody has touched that yet. While it follows a template, its title,
+     * description and labels can't be changed. A `templateId` of null ends that.
      */
     updateSchedule: staffMutation(schedules.update, {
       scheduleId: v.string(),
@@ -319,6 +338,7 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       labels: v.optional(v.array(v.string())),
       assigneeId: v.optional(v.nullable(v.string())),
       rule: v.optional(vRule),
+      templateId: v.optional(v.null()),
     }),
     /** Stops making tasks until `resumeSchedule`. */
     pauseSchedule: staffMutation(schedules.pause, { scheduleId: v.string() }),
@@ -336,6 +356,73 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       to: v.number(),
       now: v.number(),
     }),
+
+    /** Every template, by title. */
+    listTemplates: staffQuery(templates.list, {}),
+    /** The template with this id, with its files and who follows it, or null. */
+    getTemplate: staffQuery(templates.get, { templateId: v.string() }),
+    /**
+     * Returns the template's id. With a `taskId` it is made from that task, and
+     * takes from it what isn't given. `uploadIds` are new files, and
+     * `versionIds` ones to copy from the library. Without those, a template made
+     * from a task gets what that task started from.
+     */
+    createTemplate: staffMutation(templates.create, {
+      title: v.optional(v.string()),
+      summary: v.optional(v.string()),
+      description: v.optional(v.string()),
+      labels: v.optional(v.array(v.string())),
+      needs: v.optional(v.array(v.string())),
+      schedule: v.optional(v.nullable(vSuggestedSchedule)),
+      uploadIds: v.optional(v.array(v.string())),
+      versionIds: v.optional(v.array(v.string())),
+      taskId: v.optional(v.string()),
+    }),
+    /**
+     * Changes the fields that are given, also on the schedules that follow it
+     * and on their next tasks when nobody has touched those. For its files, use
+     * `addFile`, `addFileVersion`, `renameFile` and `moveFile`.
+     */
+    updateTemplate: staffMutation(templates.update, {
+      templateId: v.string(),
+      title: v.optional(v.string()),
+      summary: v.optional(v.string()),
+      description: v.optional(v.string()),
+      labels: v.optional(v.array(v.string())),
+      needs: v.optional(v.array(v.string())),
+      schedule: v.optional(v.nullable(vSuggestedSchedule)),
+    }),
+    /** Its files stay in the library, and what was made from it stays as it is. */
+    deleteTemplate: staffMutation(templates.remove, { templateId: v.string() }),
+    /**
+     * The public templates that were loaded last, with what went wrong if the
+     * last try failed. Call `refreshPublicTemplates` when a page shows them.
+     */
+    listPublicTemplates: staffQuery(publicTemplates.list, {}, { repository }),
+    /** All of one public template, files included, or null. */
+    getPublicTemplate: staffQuery(
+      publicTemplates.get,
+      { id: v.string() },
+      { repository },
+    ),
+    /**
+     * An action. Loads the public templates again, unless that was done in the
+     * last ten minutes. The queries above then have them.
+     */
+    refreshPublicTemplates: staffAction(
+      publicTemplates.refresh,
+      {},
+      { repository },
+    ),
+    /**
+     * Makes a template of a public one. Pass the `sha256` of what the person
+     * read. It fails when that has changed since. Returns the template's id.
+     */
+    copyPublicTemplate: staffMutation(
+      publicTemplates.copy,
+      { id: v.string(), sha256: v.string() },
+      { repository },
+    ),
 
     /** Returns the comment's id. The files in it are added to the task. */
     addComment: staffMutation(comments.add, {
@@ -387,10 +474,14 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     }),
     /** An action. The bytes of one version, and what a browser may do with it. */
     readFile: staffAction(files.read, { versionId: v.string() }),
-    /** Adds an upload to a task, or only to the library. Returns the file's id. */
+    /**
+     * Adds an upload to a task or a template, or only to the library. Returns
+     * the file's id.
+     */
     addFile: staffMutation(files.add, {
       uploadId: v.string(),
       taskId: v.optional(v.nullable(v.string())),
+      templateId: v.optional(v.string()),
     }),
     /** Ends a request to approve the version before it. Returns the version's id. */
     addFileVersion: staffMutation(files.addVersion, {
@@ -402,12 +493,19 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       fileId: v.string(),
       name: v.string(),
     }),
-    /** Puts a file on another task, or with null only in the library. */
+    /**
+     * Puts a file on another task or on a template, which takes it off where it
+     * was. With a `taskId` of null it is only in the library.
+     */
     moveFile: staffMutation(files.move, {
       fileId: v.string(),
-      taskId: v.nullable(v.string()),
+      taskId: v.optional(v.nullable(v.string())),
+      templateId: v.optional(v.string()),
     }),
-    /** Whoever added it, or an owner. Not once a version is approved. */
+    /**
+     * Whoever added it, or an owner. Not once a version is approved, or while a
+     * task starts from it.
+     */
     deleteFile: staffMutation(files.remove, { fileId: v.string() }),
 
     /**
@@ -508,6 +606,22 @@ function cleanUrl(url: string) {
   return url.replace(/\/+$/, "");
 }
 
+/** Null for no public templates. */
+function templateSource(source: string | false = PUBLIC_TEMPLATES) {
+  if (source === false) return null;
+  // Part of an address, so nothing in it may lead to another one.
+  const isRepository = /^[\w-]+\/[\w-][\w.-]*$/.test(source);
+  if (
+    !isRepository &&
+    !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(source)
+  ) {
+    throw new Error(
+      `createBackOffice needs a GitHub repository as \`publicTemplates\`, such as "acme/templates", or false, and not "${source}".`,
+    );
+  }
+  return source;
+}
+
 /** The type of `api.backOffice` in an app that exports these functions. */
 export type BackOfficeApi = FilterApi<
   ApiFromModules<{
@@ -525,12 +639,18 @@ function pickUser(user: BackOfficeUser): BackOfficeUser {
 type AppCtx<DataModel extends GenericDataModel> =
   GenericQueryCtx<DataModel> | GenericMutationCtx<DataModel>;
 
-/** Validators for a component function's arguments, except the caller. */
+/** What the app has decided, so that a browser can't. */
+type Fixed = { repository?: string | null };
+
+/**
+ * Validators for a component function's arguments, except the caller and what is
+ * `Fixed`.
+ */
 type ArgsFor<
   Ref extends FunctionReference<any, any, any, any>,
   Caller extends string,
 > = {
-  [Name in keyof Omit<FunctionArgs<Ref>, Caller>]-?: Validator<
+  [Name in keyof Omit<FunctionArgs<Ref>, Caller | keyof Fixed>]-?: Validator<
     FunctionArgs<Ref>[Name],
     "optional" | "required",
     any

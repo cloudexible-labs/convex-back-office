@@ -172,12 +172,13 @@ export function fileTools(make: MakeTool) {
     }),
 
     add_file: make({
-      description: `Adds a new file to a task, or without \`task\` only to the library. ${CONTENT} For a new version of a file that is there, use add_file_version.`,
+      description: `Adds a new file to a task, to a \`template\` for its tasks to start from, or without either only to the library. ${CONTENT} For a new version of a file that is there, use add_file_version.`,
       args: {
         name: v.string(),
         text: v.optional(v.string()),
         upload: v.optional(vUpload),
         task: v.optional(v.number()),
+        template: v.optional(v.string()),
       },
       does: "change",
       handler: async (agent, args) => {
@@ -188,6 +189,7 @@ export function fileTools(make: MakeTool) {
           actor: agent.actor,
           uploadId,
           taskId,
+          templateId: args.template,
         });
         return await changedFile(agent, fileId);
       },
@@ -222,16 +224,17 @@ export function fileTools(make: MakeTool) {
 
     update_file: make({
       description:
-        "Renames a file, or puts it on another task. With null for `task`, it is only in the library.",
+        "Renames a file, or puts it on another task or a template instead of where it is. With null for `task`, it is only in the library.",
       args: {
         file: v.string(),
         name: v.optional(v.string()),
         task: v.optional(v.nullable(v.number())),
+        template: v.optional(v.string()),
       },
       does: "change",
       handler: async (agent, args) => {
         const { ctx, component, actor } = agent;
-        const { file: fileId, name, task } = args;
+        const { file: fileId, name, task, template: templateId } = args;
         const taskId =
           typeof task === "number" ? (await agent.task(task)).id : task;
         if (name !== undefined) {
@@ -241,11 +244,12 @@ export function fileTools(make: MakeTool) {
             name,
           });
         }
-        if (taskId !== undefined) {
+        if (taskId !== undefined || templateId !== undefined) {
           await ctx.runMutation(component.files.move, {
             actor,
             fileId,
             taskId,
+            templateId,
           });
         }
         return await changedFile(agent, fileId);
@@ -254,7 +258,7 @@ export function fileTools(make: MakeTool) {
 
     delete_file: make({
       description:
-        "Deletes a file with all its versions, for good. Only for files your person added, unless they are an owner, and not once a version is approved.",
+        "Deletes a file with all its versions, for good. Only for files your person added, unless they are an owner, and not once a version is approved or a task starts from it.",
       args: { file: v.string() },
       does: "destroy",
       handler: async (agent, { file: fileId }) => {

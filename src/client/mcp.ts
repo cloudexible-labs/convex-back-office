@@ -7,6 +7,7 @@ import { fileTools } from "./tools/files.js";
 import { scheduleTools } from "./tools/schedules.js";
 import { staffTools } from "./tools/staff.js";
 import { taskTools } from "./tools/tasks.js";
+import { templateTools } from "./tools/templates.js";
 
 export type McpOptions = {
   /** What people call this Back Office, such as "Acme Back Office". */
@@ -17,6 +18,8 @@ export type McpOptions = {
   path?: string;
   /** Of the app's HTTP actions, when they have a domain of their own. */
   siteUrl?: string;
+  /** Where public templates come from, or null for none. */
+  repository: string | null;
 };
 
 // It says it was signed by its own address and not by the site, as that is the
@@ -49,6 +52,7 @@ export function mcpServer(component: ComponentApi, options: McpOptions) {
       ...taskTools(make),
       ...scheduleTools(make),
       ...fileTools(make),
+      ...templateTools(make, options.repository),
       ...staffTools(make, name),
     },
   });
@@ -60,7 +64,7 @@ function instructions(name: string) {
 When they ask you to go through their tasks, call my_tasks and take each one in \`todo\`, in order:
 1. If \`why\` is "news", read_task first. If nothing is left to do, answer with add_comment and go on.
 2. start_task, which returns what it says now. If it says the task is being worked on already, go on with the next one.
-3. Do the work. Put what you made on the task with add_file, and what you did or need to know in add_comment.
+3. Do the work. If it has \`startFrom\`, read those files first and make your own from them. Put what you made on the task with add_file, and what you did or need to know in add_comment.
 4. Finish it: request_approval when a person should approve a file first, move_task to "needs_you" when you asked something, or to "done" when nothing is left.
 Then tell your person what you did, with the links, and what is in \`inProgress\`: another agent may still be busy with that, or have stopped. If they tell you to go on with one, use read_task and continue without start_task. Only start tasks that are assigned to them.
 

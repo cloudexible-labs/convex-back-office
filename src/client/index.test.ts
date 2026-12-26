@@ -7,7 +7,15 @@ import {
   type GenericQueryCtx,
 } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { describe, expect, expectTypeOf, test } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vitest";
 import type { internal } from "../component/_generated/api.js";
 import type { ComponentApi } from "../component/_generated/component.js";
 import componentTest from "../test.js";
@@ -21,6 +29,7 @@ import {
   type Rule,
   type Schedule,
   type Task,
+  type Template,
   type TimelineEntry,
 } from "./index.js";
 
@@ -94,6 +103,16 @@ async function start() {
   return { t, as };
 }
 
+// GitHub isn't asked anything here.
+const fetched = vi.fn<(url: string) => Promise<Response>>();
+beforeEach(() => {
+  fetched.mockReset().mockResolvedValue(new Response("", { status: 404 }));
+  vi.stubGlobal("fetch", fetched);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 async function errorCode(promise: Promise<unknown>) {
   const error = await promise.then(
     () => null,
@@ -166,6 +185,20 @@ const staffFunctions: Record<string, (t: Caller) => Promise<unknown>> = {
     t.mutation(api.backOffice.endSchedule, { scheduleId: id }),
   getCalendar: (t) =>
     t.query(api.backOffice.getCalendar, { from: 0, to: 1, now: 0 }),
+  listTemplates: (t) => t.query(api.backOffice.listTemplates, {}),
+  getTemplate: (t) => t.query(api.backOffice.getTemplate, { templateId: id }),
+  createTemplate: (t) =>
+    t.mutation(api.backOffice.createTemplate, { title: "x" }),
+  updateTemplate: (t) =>
+    t.mutation(api.backOffice.updateTemplate, { templateId: id }),
+  deleteTemplate: (t) =>
+    t.mutation(api.backOffice.deleteTemplate, { templateId: id }),
+  listPublicTemplates: (t) => t.query(api.backOffice.listPublicTemplates, {}),
+  getPublicTemplate: (t) => t.query(api.backOffice.getPublicTemplate, { id }),
+  refreshPublicTemplates: (t) =>
+    t.action(api.backOffice.refreshPublicTemplates, {}),
+  copyPublicTemplate: (t) =>
+    t.mutation(api.backOffice.copyPublicTemplate, { id, sha256: "x" }),
   addComment: (t) =>
     t.mutation(api.backOffice.addComment, { taskId: id, body: "x" }),
   editComment: (t) =>
@@ -300,6 +333,105 @@ test("a wrong address is found out at once", () => {
   expect(make(`${undefined}/backoffice`)).toThrow("undefined/backoffice");
   expect(make("/backoffice")).toThrow();
   expect(make("http://localhost:5173")).not.toThrow();
+});
+
+describe("public templates", () => {
+  const make = (publicTemplates?: string | false) =>
+    createBackOffice(app.components.backOffice, {
+      name: "Acme Back Office",
+      url: "https://acme.example/backoffice",
+      publicTemplates,
+      getUser: () => null,
+    });
+
+  test("come from ours, unless an app says otherwise", async () => {
+    const { as } = await start();
+    const max = as("max");
+    await max.action(api.backOffice.refreshPublicTemplates, {});
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual([
+      "https://raw.githubusercontent.com/cloudexible-labs/back-office-templates/HEAD/index.json",
+    ]);
+    expect(
+      await max.query(api.backOffice.listPublicTemplates, {}),
+    ).toMatchObject({
+      repository: "cloudexible-labs/back-office-templates",
+      problem: expect.stringContaining("isn't public"),
+    });
+  });
+
+  test("a browser can't choose where they come from", async () => {
+    const { as } = await start();
+    await expect(
+      as("max").query(api.backOffice.getPublicTemplate, {
+        id,
+        repository: "evil/templates",
+      } as { id: string }),
+    ).rejects.toThrow("repository");
+    await expect(
+      as("max").action(api.backOffice.refreshPublicTemplates, {
+        repository: "evil/templates",
+      } as object as Record<string, never>),
+    ).rejects.toThrow("repository");
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  test("a wrong repository is found out at once", () => {
+    for (const wrong of [
+      "",
+      "templates",
+      "acme/../other",
+      "acme/..",
+      "acme/a/b",
+      "acme/templates?x",
+      "https://github.com/acme/templates",
+      "http://localhost.example.com",
+      "http://localhost:8080/folder",
+    ]) {
+      expect(() => make(wrong)).toThrow("publicTemplates");
+    }
+    for (const right of [
+      undefined,
+      false as const,
+      "acme/templates",
+      "a-b/c.d_e",
+      "http://localhost:8080",
+      "http://127.0.0.1",
+    ]) {
+      expect(() => make(right)).not.toThrow();
+    }
+  });
+});
+
+test("a template from start to finish", async () => {
+  const { as } = await start();
+  const max = as("max");
+  const templateId = await max.mutation(api.backOffice.createTemplate, {
+    title: "Check the numbers",
+    schedule: { unit: "day", interval: 1, time: "09:00" },
+  });
+  await max.mutation(api.backOffice.createTask, { templateId });
+  const scheduleId = await max.mutation(api.backOffice.createSchedule, {
+    templateId,
+    rule,
+  });
+  await max.mutation(api.backOffice.updateTemplate, {
+    templateId,
+    description: "All of them",
+  });
+  const [{ schedules }, made, repeated] = [
+    (await max.query(api.backOffice.getTemplate, { templateId }))!,
+    await max.query(api.backOffice.getTask, { number: 1 }),
+    await max.query(api.backOffice.getTask, { number: 2 }),
+  ];
+  expect(schedules.map((one) => one.id)).toEqual([scheduleId]);
+  expect([made?.title, made?.description]).toEqual(["Check the numbers", ""]);
+  expect(repeated).toMatchObject({ scheduleId, description: "All of them" });
+  await max.mutation(api.backOffice.updateSchedule, {
+    scheduleId,
+    templateId: null,
+  });
+  await max.mutation(api.backOffice.deleteTemplate, { templateId });
+  expect(await max.query(api.backOffice.listTemplates, {})).toEqual([]);
 });
 
 describe("me and join", () => {
@@ -503,6 +635,13 @@ test("apps get full types", () => {
   expectTypeOf<
     Functions["createSchedule"]["_args"]["rule"]
   >().toEqualTypeOf<Rule>();
+  expectTypeOf<
+    Functions["getTemplate"]["_returnType"]
+  >().toEqualTypeOf<Template | null>();
+  // What the app decides isn't something to pass.
+  expectTypeOf<Functions["getPublicTemplate"]["_args"]>().toEqualTypeOf<{
+    id: string;
+  }>();
   expectTypeOf<
     Functions["getFile"]["_returnType"]
   >().toEqualTypeOf<LibraryFile | null>();
