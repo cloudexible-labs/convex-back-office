@@ -247,8 +247,8 @@ anywhere before the export. An MCP server that the app has already keeps working
 next to this one, which is at `/back-office/mcp`.
 
 **Check.** Run `npx convex dev` and leave it running, unless it is already. It
-says "Installed component backOffice" and "Convex functions ready!". Then, in
-another terminal:
+says "Installed component backOffice" and "Convex functions ready!", which can
+take a minute the first time. Then, in another terminal:
 
 ```sh
 npx convex run backOffice:me
