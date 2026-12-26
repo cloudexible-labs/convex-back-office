@@ -84,8 +84,8 @@ It has the complete files for these steps:
 
 ## Making it look like yours
 
-It follows your page's light or dark theme, and changes nothing outside of
-itself. Fonts, colors and corners are
+It has the font of your page, follows its light or dark theme, and changes
+nothing outside of itself. Fonts, colors and corners are
 [CSS variables](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/reference.md#making-it-look-like-yours).
 
 ![The same board in the dark theme](https://raw.githubusercontent.com/cloudexible-labs/convex-back-office/main/docs/images/board-dark.png)
@@ -96,8 +96,10 @@ itself. Fonts, colors and corners are
   every call. Owners decide who is on it.
 - **An invitation can only be claimed with a verified email address.** Your
   sign-in has to say whether it is, and the guide shows how for each one.
-- **Blocking someone in your app doesn't stop an AI app they connected.** Remove
-  them from the staff list too.
+- **Blocking someone in your app doesn't stop an AI app they connected** until
+  your app
+  [tells Back Office](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/install.md#accounts-that-are-deleted-or-blocked),
+  or an owner removes them.
 - **No email is sent,** also not for an invitation.
 - **It has limits,** such as 10 MB for a file and 200 people on staff.
 

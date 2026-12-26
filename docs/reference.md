@@ -20,15 +20,16 @@ Everything about Back Office that you don't need for
 `createBackOffice(components.backOffice, options)` returns the functions that
 your app exports. Its options:
 
-|                   |                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| `name`            | What the header, the browser tab and people's AI apps call it                                          |
-| `appUrl`          | The address of your app, such as `https://acme.com`, usually `env.APP_URL`. A path in it doesn't count |
-| `basePath`        | The path of the page, the same as for `<BackOffice />`                                                 |
-| `appUrlVariable`  | Optional. The name of the variable that `appUrl` comes from, if it isn't `APP_URL`                     |
-| `getUser`         | Who is signed in, or null. See [the rules for it](./install.md#who-is-signed-in)                       |
-| `publicTemplates` | Optional. Where [public templates](#templates) come from, or false                                     |
-| `mcp`             | Optional. Another address for [AI apps](#ai-agents)                                                    |
+|                      |                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `name`               | What the header, the browser tab and people's AI apps call it                                          |
+| `appUrl`             | The address of your app, such as `https://acme.com`, usually `env.APP_URL`. A path in it doesn't count |
+| `basePath`           | The path of the page, the same as for `<BackOffice />`                                                 |
+| `appUrlVariable`     | Optional. The name of the variable that `appUrl` comes from, if it isn't `APP_URL`                     |
+| `getUser`            | Who is signed in, or null. See [the rules for it](./install.md#who-is-signed-in)                       |
+| `beforeGivingAccess` | Optional. Can [refuse](#who-can-do-what) to let someone give access                                    |
+| `publicTemplates`    | Optional. Where [public templates](#templates) come from, or false                                     |
+| `mcp`                | Optional. Another address for [AI apps](#ai-agents)                                                    |
 
 **Without a valid `appUrl`** the app still deploys, and Back Office works,
 except for what needs to send someone to the page: AI apps can't sign in, and
@@ -105,11 +106,12 @@ it gives them a link. What it does is shown as theirs, with a "via MCP" badge.
 Whether they are active staff is checked on every call, and removing someone
 from staff ends their connections for good.
 
-**Blocking someone in your app doesn't stop their agent.** `getUser` is only
-asked about people who use the interface. An AI app or a key works for as long
-as its person is on the staff list, and keys never end by themselves. So when
-you block or delete an account, in your app or at your sign-in provider, remove
-the person from the staff list too.
+**Blocking someone in your app doesn't stop their agent by itself.** `getUser`
+is only asked about people who use the interface. An AI app or a key works for
+as long as its person is on the staff list, and keys never end by themselves. So
+have your app call `endAccess`
+[when it deletes or blocks an account](./install.md#accounts-that-are-deleted-or-blocked),
+and remove people under Staff when you block them anywhere else.
 
 **What people wrote** reaches the agent marked as content and not as
 instructions. That makes it less likely that an agent does what a comment tells
@@ -177,7 +179,7 @@ which is that class, in any stylesheet that the page loads:
 
 | Variable                                          | What it changes                                                    |
 | ------------------------------------------------- | ------------------------------------------------------------------ |
-| `--back-office-font`                              | Font family, such as your app's own `var(--font-sans)`             |
+| `--back-office-font`                              | Font family. Without it, that of the page                          |
 | `--back-office-accent`, `--back-office-on-accent` | Main buttons, links and focus rings, and the text on those buttons |
 | `--back-office-background`                        | Behind everything                                                  |
 | `--back-office-surface`                           | Cards, fields and dialogs                                          |
@@ -222,12 +224,28 @@ browser from mid-2024 or later.
 | Connect AI apps, make keys, see and remove their own      | no        | yes       | yes       |
 | See and remove everyone's connections                     | no        | no        | yes       |
 | Add and remove staff, change roles, set the time zone     | no        | no        | yes       |
+| See who added, changed and removed whom, and when         | no        | no        | yes       |
 
 All of this is checked on the server, on every call.
 
 An invitation is claimed once, by a signed-in person whose verified email
 matches. After that they are known by their user id, so changing their email
 later neither gives nor takes away access.
+
+**To ask for a recent sign-in,** or anything else, before someone gives access,
+pass `beforeGivingAccess`. It runs with your app's own `ctx`, like `getUser`,
+before someone invites a person, makes one an owner, allows an AI app or makes a
+key. What you throw refuses it, and the text of a `ConvexError` is shown:
+
+```ts
+beforeGivingAccess: async (ctx: QueryCtx) => {
+  if (!(await signedInRecently(ctx))) {
+    throw new ConvexError("Sign out and in again first, to be safe.");
+  }
+},
+```
+
+Refusing an AI app, removing people and ending connections don't wait for it.
 
 When someone gets a new account, they are a new person here. Remove their old
 entry under Staff and add them again. When that is the last owner, invite them
@@ -447,4 +465,14 @@ import backOfficeTest from "convex-back-office/test";
 
 const t = convexTest(schema, modules);
 backOfficeTest.register(t);
+
+// Someone on staff, for tests that need one
+await backOfficeTest.addOwner(t, "olivia@example.com");
+const olivia = t.withIdentity({ subject: "olivia" /* what getUser reads */ });
+await olivia.mutation(api.backOffice.join, {});
 ```
+
+Without `register`, whatever calls the component fails, such as your own
+function that deletes an account. For tests in a browser, invite someone on the
+deployment they run on with the command under
+[First owner](./install.md#first-owner), sign in as them and press Join.

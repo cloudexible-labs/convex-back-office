@@ -22,11 +22,12 @@ interface. Installing it:
   `convex/convex.config.ts` and `convex/http.ts`
 - adds one page, such as `/backoffice`, and its route to the router
 - changes the sign-in page, if that can't send people back to where they were
+- adds a call where the app deletes or blocks accounts, if it does that
 - uses one environment variable, with the app's address, for connecting AI apps
 - needs a stable id and a verified email address from the sign-in, which may
   have to change for that
 
-It leaves the app's tables and functions alone.
+Otherwise it leaves the app's tables and functions alone.
 
 **Agents: install on a development deployment only.** Production is for the
 person, see [Hand over](#4-hand-over).
@@ -55,8 +56,11 @@ person, see [Hand over](#4-hand-over).
 - **What is there already:** the framework and its router,
   `convex/convex.config.ts`, `convex/http.ts`, a `Content-Security-Policy`,
   middleware that guards pages, and something at `/backoffice`.
+- **Where the app deletes or blocks accounts,** if it does, also in a webhook of
+  the sign-in provider.
 - **The address of the app that gets the page,** in development and in
-  production. Does a variable such as `SITE_URL` have it already?
+  production. Does a variable such as `SITE_URL` have it already? And do the
+  HTTP actions have a domain of their own in production?
 
 ## 2. Ask once
 
@@ -126,7 +130,8 @@ variables of the app don't have to be listed.
 
 **If a variable such as `SITE_URL` has that address already,** use that one
 instead of `APP_URL` everywhere in this guide, and add
-`appUrlVariable: "SITE_URL"` to the options below.
+`appUrlVariable: "SITE_URL"` to the options below. Not one with a list of
+addresses: where people sign in would then depend on the order of that list.
 
 ### Functions
 
@@ -248,6 +253,14 @@ If the file exists, add only the import and the `registerRoutes(http)` line,
 anywhere before the export. An MCP server of the app itself keeps working next
 to this one.
 
+**If the HTTP actions have a domain of their own in production,** decide now
+that AI apps use it, as everyone has to connect again when their address
+changes. With `CONVEX_SITE_URL`
+[set to that domain](https://docs.convex.dev/production/custom-domains) in the
+Convex dashboard, they do. Otherwise add `mcp: { siteUrl: env.API_URL }` to the
+options, with a variable that is set only where there is such a domain, and
+declared next to `APP_URL`.
+
 **Check.** Start `npx convex dev`, or restart it if you updated `convex`. After
 up to a minute it says "Installed component backOffice" and "Convex functions
 ready!". Then, in another terminal:
@@ -305,6 +318,17 @@ export default function BackOfficePage() {
   [Coming back after signing in](#coming-back-after-signing-in).
 - **`signOut`** shows in Settings, and to people whose account can't come in.
   Give it the app's own button. It doesn't matter where that goes afterwards.
+
+It has the font of the page, and follows its light or dark theme. Give it the
+app's main color too, in a stylesheet that the page loads. There are
+[more of these](./reference.md#making-it-look-like-yours):
+
+```css
+.back-office {
+  --back-office-accent: light-dark(#7a3fb8, #cda4f5); /* light, dark */
+  --back-office-on-accent: light-dark(white, black); /* text on it */
+}
+```
 
 Render the page under the app's Convex provider, without the app's own header
 and menu, at `/backoffice` **and every path below it,** such as
@@ -425,6 +449,27 @@ error in the console about `base-uri` and `about:srcdoc` is harmless.
   it loaded first, so people have to get there by a full page load, also after
   signing in.
 
+### Accounts that are deleted or blocked
+
+An AI app or a key works for as long as its person is on the staff list, and
+Back Office doesn't see what happens to their account. So wherever the app
+deletes or blocks one, in a mutation or an action, add:
+
+```ts
+await ctx.runMutation(components.backOffice.staff.endAccess, { userId });
+```
+
+`userId` is the `id` that `getUser` returns for them. For a `tokenIdentifier`
+that is `<issuer>|<their id at the provider>`. It takes them off the staff list
+and ends their AI apps and keys at once, and does nothing for anyone else. Never
+let a browser choose the `userId`.
+
+**It removes the last owner too,** as the app has to be able to delete any
+account. [Invite one](#first-owner) from the command line then.
+
+If the app has tests with `convex-test` that run this, or call Back Office, add
+[the component](./reference.md#testing-your-app) to them.
+
 ### Check the page
 
 Run the app's type check, which also finds names missing from the list. Open
@@ -451,9 +496,8 @@ owner can get in any more.
    still be in. If they aren't, the `id` changes with every sign-in.
 
 `npx convex data --component backOffice staff` shows who has joined, with
-`status` "active". Look at the board, also at the width of a phone. To give it
-the app's font and colors, see
-[Making it look like yours](./reference.md#making-it-look-like-yours).
+`status` "active". Look at the board, also at the width of a phone, and whether
+its font and colors go with the app.
 
 ## 4. Hand over
 
@@ -481,8 +525,12 @@ them these steps, with their own addresses and the variable you used.
 3. Connect your AI app, with the steps in Settings. Everyone on staff can do it
    for themselves.
 
-**Remember:** blocking someone in the app doesn't stop an AI app they connected.
-Remove them under Staff too. The [reference](./reference.md) has the rest.
+**Remember:** someone who is blocked anywhere else than
+[in the app](#accounts-that-are-deleted-or-blocked), such as in the dashboard of
+the sign-in provider, keeps the AI apps they connected. Remove them under Staff
+too. The [reference](./reference.md) has the rest, such as how to
+[ask for a recent sign-in](./reference.md#who-can-do-what) before someone gives
+access.
 
 ## Who is signed in
 

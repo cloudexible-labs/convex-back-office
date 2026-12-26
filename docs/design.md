@@ -53,6 +53,7 @@ or a domain of its own is only a choice of where it is rendered.
 - The header and the browser tab have the name that the app gave. The header
   shortens it when there is no room. Settings says who is signed in, with the
   app's own button to sign out.
+- The font and the theme are those of the page around it.
 - An app sets a few colors, and every other neutral one is mixed from those.
   Only what has a meaning, such as overdue or done, has a color of its own.
 
@@ -70,6 +71,15 @@ Back Office keeps its own staff list. The product's users table is not touched.
   matches. From then on they are known by user id only, so changing an email
   later neither gives nor takes away access.
 - Removed staff lose access at once. Their name stays on what they wrote.
+- The app can end someone's access itself, for when it deletes or blocks their
+  account. That is the same as removing them, but goes for the last owner too:
+  an account that is gone must not keep access, or keep the app from deleting
+  it. The command line is the way back in.
+- Owners see who invited, joined, changed or removed whom, and when. This is
+  kept for good, also for what the command line and the app did.
+- The app can refuse to let someone give access, such as when they signed in too
+  long ago: to invite a person, make one an owner, allow an AI app or make a
+  key. Refusing an app and taking access away never wait for that.
 
 ## Tasks
 
