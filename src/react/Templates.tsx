@@ -2,6 +2,7 @@ import { useQuery } from "convex/react";
 import { useId, useRef, type ReactNode } from "react";
 import type { PublicTemplates, TemplateCard } from "../shared.js";
 import { useDocumentTitle, useStaff } from "./context.js";
+import { useFocusNext } from "./focus.js";
 import { addressOf, usePublicTemplates } from "./publicTemplates.js";
 import { Link } from "./router.js";
 import { useSearchText } from "./searchText.js";
@@ -79,6 +80,7 @@ export function Templates() {
 function PublicSection({ text, own }: { text: string; own: TemplateCard[] }) {
   const { list, problem, isLoading, isRefreshing, load } = usePublicTemplates();
   const container = useRef<HTMLElement>(null);
+  const focusNext = useFocusNext(container);
   if (list?.repository === null) {
     return (
       <p className="bo-apart bo-hint">
@@ -113,7 +115,14 @@ function PublicSection({ text, own }: { text: string; own: TemplateCard[] }) {
               list.templates.length > 0 &&
               " These are from before that."}
           </p>
-          <Button className="bo-button" inactive={isRefreshing} onClick={load}>
+          <Button
+            className="bo-button"
+            inactive={isRefreshing}
+            onClick={() => {
+              focusNext("a.bo-row-title");
+              load();
+            }}
+          >
             {isRefreshing ? "Trying…" : "Try again"}
           </Button>
         </div>

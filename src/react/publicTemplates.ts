@@ -24,10 +24,10 @@ export function usePublicTemplates() {
     list,
     /** Why there may be newer ones, or none at all, in words. */
     problem,
-    /** Whether there is nothing to show yet. */
+    /** Whether there is nothing to show yet, not even a problem. */
     isLoading:
       list === undefined ||
-      (isOn && list.loadedAt === null && (pending || problem === null)),
+      (isOn && list.loadedAt === null && problem === null),
     isRefreshing: pending,
     load,
   };

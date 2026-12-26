@@ -8,7 +8,7 @@ import { useSubmit } from "./forms.js";
 import { NotFound } from "./NotFound.js";
 import { usePublicTemplates } from "./publicTemplates.js";
 import { Link } from "./router.js";
-import { navigate, useRouter } from "./routes.js";
+import { expectNewPage, navigate, useRouter } from "./routes.js";
 import { AboutTemplate } from "./TemplatePage.js";
 import {
   Button,
@@ -55,7 +55,14 @@ export function PublicTemplatePage({ id }: { id: string }) {
       <Notice title="This template can’t be shown now">
         <p>{problem}</p>
         <div className="bo-actions">
-          <Button className="bo-button" inactive={isRefreshing} onClick={load}>
+          <Button
+            className="bo-button"
+            inactive={isRefreshing}
+            onClick={() => {
+              expectNewPage();
+              load();
+            }}
+          >
             {isRefreshing ? "Trying…" : "Try again"}
           </Button>
           {link}
