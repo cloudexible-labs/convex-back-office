@@ -42,15 +42,21 @@ URL is ignored, because every card on the board carries it.
 | `api`      | The functions that your app exports, such as `api.backOffice`                                      |
 | `basePath` | Where it is in your app, or `"/"` when it has a whole domain                                       |
 | `signIn`   | Optional. Shown to people who are signed out. A function gets the address to come back to          |
+| `signOut`  | Optional. Shown to people whose account can't come in, such as your button to sign out             |
 | `theme`    | Optional. `"light"`, `"dark"` or `"system"`. Without it, it follows your page's CSS `color-scheme` |
 
 Under `ConvexProviderWithAuth`, or a provider made with it such as
 `ConvexProviderWithClerk`, it waits for your sign-in library before it calls
 anyone signed out.
 
-The page that allows AI apps refuses to work in a frame, also without the header
-from the guide. If you show the Back Office in a frame on your own site, use
-`frame-ancestors 'self'`. That one page then opens in a new tab.
+**It refuses to work inside of a page on another site,** which could cover it
+and have people press things they can't see. So it needs no header against that.
+A page on the same origin can show it in a frame. Only the page that allows AI
+apps then opens in a new tab.
+
+**For a domain of its own,** use `basePath="/"`, and a `url` without a path.
+Other paths on that domain, such as a sign-in page, have to be matched before
+it. The sign-in library has to allow the domain as well.
 
 ## AI agents
 
@@ -157,12 +163,12 @@ returns is null, as it finds out by itself.
 ## Making it look like yours
 
 Everything in the stylesheet is under one class, so it changes nothing else in
-your app, and it doesn't need a CSS reset. Set any of these on `:root`, or on an
-element around `<BackOffice />`:
+your app, and it doesn't need a CSS reset. Set any of these on `.back-office`,
+which is that class:
 
 | Variable                                          | What it changes                                                    |
 | ------------------------------------------------- | ------------------------------------------------------------------ |
-| `--back-office-font`                              | Font family. `inherit` uses your app's                             |
+| `--back-office-font`                              | Font family, such as your app's own `var(--font-sans)`             |
 | `--back-office-accent`, `--back-office-on-accent` | Main buttons, links and focus rings, and the text on those buttons |
 | `--back-office-background`                        | Behind everything                                                  |
 | `--back-office-surface`                           | Cards, fields and dialogs                                          |
@@ -173,14 +179,21 @@ element around `<BackOffice />`:
 Give a color for each theme with `light-dark()`:
 
 ```css
-:root {
+.back-office {
   --back-office-accent: light-dark(#7a3fb8, #cda4f5);
   --back-office-on-accent: light-dark(white, black);
 }
 ```
 
-It is as tall as what's in it. To fill the page, put it in a flex column that
-does. It needs a browser from mid-2024 or later.
+Not on `:root`: bundlers such as those of Vite and Next.js rewrite
+`light-dark()` for older browsers. After that it goes by the theme of the
+element it is on, and without a `color-scheme` there, the color is gone.
+
+The theme comes from the `color-scheme` of your page, which is what `<html>` and
+`<body>` have, and changes with it. For another one, set `theme`.
+
+It is as tall as what's in it, and grows to fill a flex column. It needs a
+browser from mid-2024 or later.
 
 ## Who can do what
 
@@ -326,8 +339,8 @@ dropping them or by pasting them. Cards on the board say when a task waits for
 an approval.
 
 If your app has a content security policy, it needs
-[a few additions](./install.md#the-frame-header) for files. HTML files are shown
-in a frame that your policy applies to as well.
+[a few additions](./install.md#if-the-app-has-a-content-security-policy) for
+files. HTML files are shown in a frame that your policy applies to as well.
 
 `<BackOffice />` does the work. In your own code, adding a file takes three
 steps, because the content goes straight to Convex:

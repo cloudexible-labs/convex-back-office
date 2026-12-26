@@ -66,7 +66,7 @@ It has the complete files for these steps:
    [Clerk, Convex Auth, WorkOS AuthKit, Better Auth and others](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/install.md#who-is-signed-in).
 3. Add its routes for AI apps to `convex/http.ts`.
 4. Show it on a page of your app, in
-   [React Router, TanStack, Next.js or without a router](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/install.md#where-to-show-it).
+   [React Router, TanStack, Next.js or without a router](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/install.md#page).
 
    ```tsx
    import { BackOffice } from "convex-back-office/react";
@@ -74,19 +74,11 @@ It has the complete files for these steps:
    import { api } from "../convex/_generated/api";
 
    export default function BackOfficePage() {
-     return (
-       <BackOffice
-         api={api.backOffice}
-         basePath="/backoffice"
-         signIn={(returnTo) => (
-           <a href={`/sign-in?return_to=${encodeURIComponent(returnTo)}`}>
-             Sign in
-           </a>
-         )}
-       />
-     );
+     return <BackOffice api={api.backOffice} basePath="/backoffice" />;
    }
    ```
+
+   The guide adds how people sign in, and come back to where they were.
 
 5. Invite yourself as the first owner, and join.
 

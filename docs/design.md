@@ -347,9 +347,15 @@ guide is part of the product, and is tested like it.
 - An agent first looks up what it can in the app: the framework, the sign-in,
   where the Convex functions are, and what is already there. It then asks the
   person only what it can't know, all at once, each with a suggestion: where the
-  Back Office lives, what it is called, and who the first owner is.
+  Back Office lives, what it is called, and who the first owner is. If the
+  sign-in doesn't verify email addresses, that comes first, as nobody can join
+  without it.
 - Each step says exactly what to add and how to check that it worked. What the
   app already has, such as an HTTP router or another MCP server, stays as it is.
+- What an app can get wrong without noticing is solved in the package, and not
+  explained in the guide. So the interface always says which theme it has,
+  because bundlers drop its colors otherwise. And it refuses to work inside of a
+  page on another site, and doesn't count on a header from the host.
 - It covers the usual sign-ins and frameworks with complete files, and says how
   to work out the rest.
 - An agent installs on a development deployment. Putting it in production,

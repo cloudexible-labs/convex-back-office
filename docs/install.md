@@ -17,12 +17,14 @@ Back Office is a task board for the people who run a Convex app, and their AI
 agents. It is a Convex component with its own tables and staff list, and a React
 interface. Installing it:
 
-- adds the package `convex-back-office` and the file `convex/backOffice.ts`
-- adds a few lines to `convex/convex.config.ts` and `convex/http.ts`
-- adds one page, such as `/backoffice`, and a header against framing it
-- sets one environment variable on the development deployment
+- adds the package `convex-back-office`, and updates `convex` to 1.52 if it is
+  older
+- adds the file `convex/backOffice.ts`, and a few lines to
+  `convex/convex.config.ts` and `convex/http.ts`
+- adds one page, such as `/backoffice`
+- needs one environment variable on every deployment, with the app's address
 - needs a stable id and a verified email address from the sign-in, which may
-  take a setting there
+  take a change there
 
 It leaves the app's tables, functions and other pages alone.
 
@@ -35,31 +37,39 @@ person to do, with the steps under [Handing over](#4-hand-over).
   `convex/`. Run every `npx convex` command in the folder above it.
 - **The deployment:** `CONVEX_DEPLOYMENT` in `.env.local` there. It has to start
   with `dev:`, `local:` or `anonymous:`. If it doesn't, or if
-  `CONVEX_DEPLOY_KEY` is set, stop and ask.
-- **The versions:** `convex` 1.52 or later, and `react` 18.3.1 or later. Update
-  an older `convex` first.
+  `CONVEX_DEPLOY_KEY` is set, stop and ask. If it isn't there yet, start the
+  app's backend first. If a script of the app does that, run the commands below
+  with the environment variables that it sets.
+- **The versions:** `convex` 1.52 or later, and `react` 18.3.1 or later. Does
+  the project have a rule about packages that were just released?
 - **The sign-in:** `convex/auth.config.ts`, and the provider around the app. Is
   there a recipe for it under [Who is signed in](#who-is-signed-in)? Without a
   sign-in that Convex knows about, [add that](https://docs.convex.dev/auth)
   first.
+- **Does the sign-in verify email addresses?** Without that, nobody can join.
+  Passwords in Convex Auth 0.x and in Better Auth only do it when the app has
+  set that up. The recipes say how to tell.
 - **The sign-in page:** its path, and how it knows where to go afterwards.
-- **The framework,** its router and where the host is configured.
+- **The framework** and its router.
 - **What is there already:** `convex/convex.config.ts`, `convex/http.ts`, a
   `Content-Security-Policy`, middleware that guards pages, and something at
   `/backoffice`.
 - **The address of the app:** in development, what the dev server prints. In
-  production, look in the README and the settings for hosting. A variable in
-  `npx convex env list`, such as `SITE_URL`, may have it already.
+  production, look in the README and the settings for hosting.
 
 ## 2. Ask once
 
 Ask all of this in one message, with your suggestions filled in:
 
-1. Where should it live? Suggest `/backoffice`.
-2. What is it called? Suggest "<Product> Back Office". AI apps show this name.
-3. Who is the first owner? Suggest the email address they sign in to the app
-   with.
-4. What is the production address? Only if you couldn't find it.
+1. Only if the sign-in doesn't verify email addresses: should it? It takes a
+   service that sends email, and changes the sign-in for everyone. Suggest to do
+   it separately, and until then mark only the owner as verified, in
+   development. In production nobody can join without it.
+2. Where should it live? Suggest `/backoffice`.
+3. What is it called? Suggest "<Product> Back Office". AI apps show this name.
+4. Who is the first owner? Suggest the email address they sign in to the app
+   with. They need an account in development too.
+5. What is the production address? Only if you couldn't find it.
 
 Say it in the same message if the sign-in needs a setting that only they can
 change, such as the claims in Clerk or WorkOS.
@@ -75,20 +85,28 @@ it. Put their answers there.
 npm install convex-back-office
 ```
 
-Use the app's own package manager. In a monorepo, install it both in the package
-with the Convex functions and in the web app.
+Use the app's own package manager. If `convex` is older than 1.52, add
+`convex@^1.52.0` to the same command. In a monorepo, install it both in the
+package with the Convex functions and in the web app.
+
+If the app has `@convex-dev/mcp` itself, check that its version is still the one
+it had. Back Office brings its own, and they can differ.
 
 ### Address
 
-Set the address of the app, without a path. This comes first, because the
-functions don't deploy without it:
+Set the address of the app that gets the page, without a path. This comes first,
+because the functions don't deploy without it:
 
 ```sh
 npx convex env set APP_URL http://localhost:3000
 ```
 
 If a variable such as `SITE_URL` has this address already, use that one instead
-of `APP_URL` everywhere below.
+of `APP_URL` everywhere below. In a monorepo it can be the address of another
+app.
+
+**Every new deployment needs it before its first push.** So add it wherever the
+project sets up others, such as start scripts, CI and the README.
 
 ### Component
 
@@ -109,8 +127,12 @@ that the app reads with `process.env` don't have to be listed.
 
 ### Functions
 
-Copy the whole list of names. **Replace `getUser` with the one for your
-sign-in,** from [Who is signed in](#who-is-signed-in).
+Copy the whole list of names. This `getUser` is for Clerk, and for other
+providers whose token has the email address in it. **First read
+[Who is signed in](#who-is-signed-in),** and take what it has for your sign-in:
+[Clerk](#clerk), [Convex Auth 0.x](#convex-auth-versions-0x),
+[Convex Auth 2](#convex-auth-version-2), [WorkOS AuthKit](#workos-authkit),
+[Better Auth](#better-auth) or [another one](#another-sign-in).
 
 ```ts
 // convex/backOffice.ts
@@ -121,12 +143,15 @@ import { env, type QueryCtx } from "./_generated/server";
 async function getUser(ctx: QueryCtx) {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) return null; // signed out
+  // The second names are for providers with type: "customJwt".
+  const isVerified = identity.emailVerified ?? identity.email_verified;
+  const picture = identity.pictureUrl ?? identity.picture;
   return {
     id: identity.tokenIdentifier,
     name: identity.name ?? "",
     email: identity.email ?? "",
-    emailVerified: identity.emailVerified === true,
-    image: identity.pictureUrl,
+    emailVerified: isVerified === true,
+    image: typeof picture === "string" ? picture : undefined,
   };
 }
 
@@ -221,8 +246,9 @@ If the file exists, add only the import and the `registerRoutes(http)` line,
 anywhere before the export. An MCP server that the app has already keeps working
 next to this one, which is at `/back-office/mcp`.
 
-**Check.** Run `npx convex dev --once`, unless `npx convex dev` is running. It
-says "Installed component backOffice" and "Convex functions ready!". Then:
+**Check.** Run `npx convex dev` and leave it running, unless it is already. It
+says "Installed component backOffice" and "Convex functions ready!". Then, in
+another terminal:
 
 ```sh
 npx convex run backOffice:me
@@ -240,37 +266,143 @@ for it.
 import { BackOffice } from "convex-back-office/react";
 import "convex-back-office/styles.css";
 import { api } from "../convex/_generated/api";
+import { SignOutButton } from "./SignOutButton";
 
 export default function BackOfficePage() {
   return (
-    <BackOffice
-      api={api.backOffice}
-      basePath="/backoffice"
-      signIn={(returnTo) => (
-        <a href={`/sign-in?return_to=${encodeURIComponent(returnTo)}`}>
-          Sign in
-        </a>
-      )}
-    />
+    // Back Office is as tall as its content, and grows to fill a column.
+    <div
+      style={{ display: "flex", flexDirection: "column", minHeight: "100dvh" }}
+    >
+      <BackOffice
+        api={api.backOffice}
+        basePath="/backoffice"
+        signIn={(returnTo) => (
+          <a href={`/sign-in?return_to=${encodeURIComponent(returnTo)}`}>
+            Sign in
+          </a>
+        )}
+        signOut={<SignOutButton />}
+      />
+    </div>
   );
 }
 ```
 
-Import `api` the way the rest of the app does. Then:
+- **`api`:** import it the way the rest of the app does.
+- **`signIn`** is for people who are signed out. Change it to what fits under
+  [Coming back after signing in](#coming-back-after-signing-in).
+- **`signOut`** is for people whose account can't come in, so that they can use
+  another. Give it the app's own button.
 
-1. Render the page under the app's Convex provider, at `/backoffice` **and every
-   path below it,** because it has pages such as `/backoffice/tasks/12`. See
-   [Where to show it](#where-to-show-it). Leave out the app's own header and
-   menu.
-2. Have the sign-in come back to where people were. See
-   [Coming back after signing in](#coming-back-after-signing-in).
-3. Keep other sites from showing it in a frame. See
-   [The frame header](#the-frame-header).
+Render the page under the app's Convex provider, without the app's own header
+and menu, at `/backoffice` **and every path below it.** It has pages such as
+`/backoffice/tasks/12`.
 
-**Check.** Run the app's type check, which also finds names that are missing
-from the list. Open `/backoffice`, and `/backoffice/tasks/1` directly: both show
-"Sign in to continue". `curl -I <address>/backoffice` shows the header, if the
-dev server sends it.
+**Vite with React Router.** Loading it only when it is needed keeps about 100 KB
+out of the rest of the app:
+
+```tsx
+const BackOfficePage = lazy(() => import("./BackOfficePage"));
+
+<Route
+  path="/backoffice/*"
+  element={
+    <Suspense>
+      <BackOfficePage />
+    </Suspense>
+  }
+/>;
+```
+
+**TanStack Router and TanStack Start.** Server rendering can stay on:
+
+```tsx
+// src/routes/backoffice.$.tsx
+import { createFileRoute } from "@tanstack/react-router";
+import BackOfficePage from "../BackOfficePage";
+
+export const Route = createFileRoute("/backoffice/$")({
+  component: BackOfficePage,
+});
+```
+
+**Next.js, App Router.** Make `BackOfficePage.tsx` the file
+`app/backoffice/[[...path]]/page.tsx`, with `"use client"` as its first line.
+The import of the styles stays in it, and server rendering can stay on. With
+single brackets, `/backoffice` itself would be missing. If the root layout has
+the app's header, move that into the layout of a
+[route group](https://nextjs.org/docs/app/api-reference/file-conventions/route-groups)
+with the other pages.
+
+**No router.** Choose by the address, where the app chooses what to render:
+
+```tsx
+const isBackOffice = /^\/backoffice(\/|$)/.test(window.location.pathname);
+```
+
+**Another framework.** Any route that catches `/backoffice` and all below it
+will do. The host has to serve the app at those addresses too.
+
+### Coming back after signing in
+
+`returnTo` is where they were, such as `/backoffice/tasks/12`. Someone who
+connects an AI app comes with `/backoffice/connect?request=…`, and has to come
+back to exactly that.
+
+**If the sign-in page takes an address to return to already,** use its parameter
+in the link above, and leave its own check as it is. Otherwise, if the sign-in
+library can do it, let it:
+
+- **Clerk:**
+  `<SignInButton forceRedirectUrl={returnTo} signUpForceRedirectUrl={returnTo} />`
+- **Convex Auth 0.x,** except for passwords: a button with
+  `signIn("google", { redirectTo: returnTo })`
+- **Convex Auth 2,** with OAuth: its button comes back to the page that it is on
+- **Better Auth:** a button with
+  `authClient.signIn.social({ provider: "google", callbackURL: returnTo })`
+- **WorkOS in Next.js:** a link to a route that redirects to
+  `await getSignInUrl({ returnTo })`
+- **WorkOS in the browser:** a button with `signIn({ state: { returnTo } })`,
+  and an
+  [`onRedirectCallback`](https://github.com/workos/authkit-react#passing-data-through-auth-flows)
+  that goes there
+- **A form that stays on the page:** `signIn={<SignInForm />}`
+
+For the rest, do this on the sign-in page, where it sends people once they are
+in. Anyone can write such a link, so the origin in front keeps them on the app's
+own site:
+
+```ts
+const returnTo = new URLSearchParams(window.location.search).get("return_to");
+const path = returnTo?.startsWith("/") ? returnTo : "/"; // or where they usually go
+window.location.assign(window.location.origin + path);
+```
+
+If middleware sends signed-out people to the sign-in page, it has to keep the
+whole address too, with what is after the `?`. Or let it skip `/backoffice`,
+which shows nothing to people who are signed out.
+
+### If the app has a Content-Security-Policy
+
+Add these where it has such a part:
+
+- `connect-src`: both `https://<deployment>.convex.cloud` and
+  `wss://<deployment>.convex.cloud`. Files need the first.
+- `img-src`: `blob:` for pictures on tasks, and where profile pictures come
+  from. HTML files can have pictures from any site, which people can choose to
+  see. That takes `https:`.
+- `style-src`: `'unsafe-inline'`, or HTML files on tasks lose their looks. A
+  nonce or a hash in it switches that off, so `/backoffice` then needs a policy
+  of its own, without one in this part. A browser keeps the policy of the page
+  it loaded first. So people have to get there by a full page load, also after
+  signing in, and not through the app's router.
+
+### Check the page
+
+Run the app's type check, which also finds names that are missing from the list.
+Open `/backoffice`, and `/backoffice/tasks/1` directly: both show "Sign in to
+continue".
 
 ### First owner
 
@@ -290,14 +422,20 @@ This shows who has joined, with `status` "active":
 npx convex data --component backOffice staff
 ```
 
+Look at the board, on a wide screen and on a phone's. For the app's own font and
+colors, see
+[Making it look like yours](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/reference.md#making-it-look-like-yours).
+
 ## 4. Hand over
 
 Tell the person what you added, what you checked and what you couldn't check.
-Then give them these steps, with their own addresses filled in.
+Nothing in the app links to the page yet, so offer to add a link for staff. Then
+give them these steps, with their own addresses filled in.
 
 **To put it in production:**
 
-1. Change the sign-in there too, such as the claims in Clerk or WorkOS.
+1. Change the sign-in there too, such as the claims in Clerk or WorkOS, or
+   verifying email addresses.
 2. Set the address before you deploy, because the deploy fails without it:
    `npx convex env set --prod APP_URL https://acme.com`
 3. If you use preview deployments, give them an `APP_URL` too, as a default in
@@ -320,7 +458,7 @@ Then give them these steps, with their own addresses filled in.
 **Remember:** blocking someone in the app doesn't stop an AI app they connected.
 Remove them under Staff too.
 
-Colors, limits, functions, templates and what agents can do are in the
+Limits, functions, templates and what agents can do are in the
 [reference](https://github.com/cloudexible-labs/convex-back-office/blob/main/docs/reference.md).
 
 ## Who is signed in
@@ -330,6 +468,8 @@ trusts what it returns:
 
 - **`id`** must stay the same for a person forever, and never go to someone
   else. Choose it before anyone joins: another one later locks everybody out.
+  `identity.subject` alone is only safe with a single provider in
+  `convex/auth.config.ts`, as two of them can use the same one.
 - **`emailVerified`** must be true only if the person proved that the address is
   theirs. With `false`, they can't join. **Never return `true` for everyone.**
   Anyone could then sign up with an owner's address and get in.
@@ -337,19 +477,15 @@ trusts what it returns:
   an edit also ends the verification.
 - **`name`** can be `""`. **`image`** is the address of a picture, and optional.
 
-**If the app has an admin check,** you can ignore it. Back Office has its own
-staff list, and signing in alone gives access to nothing. If you want both,
-return null for people who aren't admins. That keeps them out of the interface,
-but doesn't stop an AI app they connected before.
-
-**If the app has a users table,** use it only where a recipe does.
+An admin check in the app isn't needed for this. Back Office has its own staff
+list, and signing in alone gives access to nothing.
 
 To see what a token really has in it, put `console.log(identity)` in `getUser`
 for a moment, open the page and look at `npx convex logs`.
 
 ### Clerk
 
-Keep the `getUser` from the file above. The token has
+Keep the `getUser` from [Functions](#functions). The token has
 [no name or email by default](https://clerk.com/docs/guides/sessions/session-tokens),
 so the person has to add them in the Clerk dashboard, on the page
 [Sessions](https://dashboard.clerk.com/~/sessions), under
@@ -398,18 +534,23 @@ in them, so they change with every sign-in.
 - **Email codes and magic links** verify the address.
 - **Passwords** do it only
   [with `verify`](https://labs.convex.dev/auth/config/passwords#email-verification-setup).
-  Without it, people can't join.
+  Without it, people can't join. With it, they enter a code from an email when
+  they sign up, and those with an account at their next sign-in. To go on
+  without it, set `emailVerificationTime` to `Date.now()` on one person's row in
+  `users`, once you know that the account is theirs. Use the Convex dashboard,
+  or an `internalMutation` that you delete afterwards.
 - **A `createOrUpdateUser` of the app's own** has to set `emailVerificationTime`
   itself, and only for a verified address.
 - **OAuth** counts
   [every address from the provider](https://labs.convex.dev/auth/advanced) as
   verified. That is right for Google. GitHub and Discord also give out addresses
   that aren't. Change those in the app's `convex/auth.ts`, so that they return
-  only verified ones, and keep its other settings:
+  only verified ones, and keep its other settings. For Discord, that is a
+  `profile` with `email: profile.verified ? profile.email : undefined`. For
+  GitHub:
 
 ```ts
 // convex/auth.ts
-import Discord from "@auth/core/providers/discord";
 import GitHub, { type GitHubEmail } from "@auth/core/providers/github";
 import { convexAuth } from "@convex-dev/auth/server";
 
@@ -431,13 +572,6 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
           image: profile.avatar_url,
         };
       },
-    }),
-    Discord({
-      profile: (profile) => ({
-        id: profile.id,
-        name: profile.global_name ?? profile.username,
-        email: profile.verified ? profile.email : undefined,
-      }),
     }),
   ],
 });
@@ -488,24 +622,10 @@ with only a username has no address, so those people can't join.
 
 ### WorkOS AuthKit
 
-```ts
-async function getUser(ctx: QueryCtx) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) return null;
-  const { picture } = identity;
-  return {
-    id: identity.subject,
-    name: identity.name ?? "",
-    email: identity.email ?? "",
-    emailVerified: identity.email_verified === true,
-    image: typeof picture === "string" ? picture : undefined,
-  };
-}
-```
-
-The `id` isn't `tokenIdentifier`, as that has the issuer in it, and AuthKit has
-two of those for the same person. If the app also has a sign-in besides WorkOS,
-put `workos:` in front of the id.
+Keep the `getUser` from [Functions](#functions), but with `identity.subject` as
+the `id`. `tokenIdentifier` has the issuer in it, and AuthKit has two of those
+for the same person. If the app also has a sign-in besides WorkOS, put `workos:`
+in front of the id.
 
 The token has
 [no name or email by default](https://workos.com/docs/reference/authkit/session-tokens/access-token),
@@ -568,186 +688,44 @@ password can't join until the app has
 
 ### Another sign-in
 
-Look at the provider in `convex/auth.config.ts`:
+If the token has the email address, and says whether it is verified, keep the
+`getUser` from [Functions](#functions). It knows the
+[standard OpenID claims](https://docs.convex.dev/auth/functions-auth) of a
+provider with a `domain`, such as Auth0, and the same claims
+[under their own names](https://docs.convex.dev/auth/advanced/custom-jwt) with
+`type: "customJwt"`. Check in a real token that `sub` is the person and not the
+session, and that `email_verified` is `true` and not `"true"`.
 
-- **With a `domain`,** such as Auth0, Convex reads the
-  [standard OpenID claims](https://docs.convex.dev/auth/functions-auth). Keep
-  the `getUser` from the file above.
-- **With `type: "customJwt"`,**
-  [claims keep the names they have in the token](https://docs.convex.dev/auth/advanced/custom-jwt),
-  so `emailVerified` and `pictureUrl` are always missing. Use the first
-  `getUser` under [WorkOS](#workos-authkit), with `identity.tokenIdentifier` as
-  the `id`.
-
-Check in a real token that `sub` is the person and not the session, and that
-`email_verified` is `true` and not `"true"`. If neither the token nor the app
-knows whether an address is verified, this can't be made safe. Add an email
-check to the app first.
-
-## Where to show it
-
-**Vite with React Router.** Loading it only when it is needed keeps about 100 KB
-out of the rest of the app:
-
-```tsx
-const BackOfficePage = lazy(() => import("./BackOfficePage"));
-
-<Route
-  path="/backoffice/*"
-  element={
-    <Suspense>
-      <BackOfficePage />
-    </Suspense>
-  }
-/>;
-```
-
-**TanStack Router and TanStack Start.** Server rendering can stay on:
-
-```tsx
-// src/routes/backoffice.$.tsx
-import { createFileRoute } from "@tanstack/react-router";
-import BackOfficePage from "../BackOfficePage";
-
-export const Route = createFileRoute("/backoffice/$")({
-  component: BackOfficePage,
-});
-```
-
-**Next.js, App Router.** Make `BackOfficePage.tsx` the file
-`app/backoffice/[[...path]]/page.tsx`, with `"use client"` as its first line.
-The import of the styles stays in it, and server rendering can stay on. With
-single brackets, `/backoffice` itself would be missing.
-
-**No router.** Choose by the address, where the app chooses what to render:
-
-```tsx
-const isBackOffice = /^\/backoffice(\/|$)/.test(window.location.pathname);
-```
-
-**Another framework.** Any route that catches `/backoffice` and all below it
-will do. The host has to serve the app at those addresses too.
-
-**A monorepo.** The page goes in the web app, and imports `api` from the package
-with the Convex functions, like other pages there.
-
-**A domain of its own.** Use `basePath="/"`, and a `url` without a path. Other
-paths on that domain, such as a sign-in page, have to be matched before it. The
-sign-in library has to allow the domain as well.
-
-### Coming back after signing in
-
-`returnTo` is where they were, such as `/backoffice/tasks/12`. Someone who
-connects an AI app comes with `/backoffice/connect?request=…`, and has to come
-back to exactly that. If the sign-in library can do it, let it:
-
-- **Clerk:**
-  `<SignInButton forceRedirectUrl={returnTo} signUpForceRedirectUrl={returnTo} />`
-- **Convex Auth 0.x:** a button with
-  `signIn("google", { redirectTo: returnTo })`
-- **Better Auth:** a button with
-  `authClient.signIn.social({ provider: "google", callbackURL: returnTo })`
-- **WorkOS in Next.js:** a link to a route that redirects to
-  `await getSignInUrl({ returnTo })`
-- **WorkOS in the browser:** a button with `signIn({ state: { returnTo } })`,
-  and an
-  [`onRedirectCallback`](https://github.com/workos/authkit-react#passing-data-through-auth-flows)
-  that goes there
-- **A form that stays on the page:** `signIn={<SignInForm />}`
-
-Otherwise, link to the sign-in page as above, and go back from there once they
-are in. Anyone can write such a link, so never leave the app's own site:
+**If the app keeps that in its own users table,** look the person up by what the
+token says. With other names for the table, index and fields:
 
 ```ts
-const returnTo = new URLSearchParams(window.location.search).get("return_to");
-const path = returnTo?.startsWith("/") ? returnTo : "/";
-window.location.assign(window.location.origin + path);
-```
-
-If middleware sends signed-out people to the sign-in page, it has to keep the
-whole address too, with what is after the `?`. Or let it skip `/backoffice`,
-which shows nothing to people who are signed out.
-
-### The frame header
-
-Without this header, another site could show Back Office inside of its own page,
-cover it, and have people press buttons they can't see:
-
-```
-Content-Security-Policy: frame-ancestors 'none'
-```
-
-If people get to Back Office by a link inside the app, without a reload, the
-header of the page they opened first counts. So send it with every page if the
-app is never meant to be in a frame.
-
-**Next.js:**
-
-```ts
-// next.config.ts
-import type { NextConfig } from "next";
-
-const nextConfig: NextConfig = {
-  async headers() {
-    return [
-      {
-        source: "/backoffice/:path*",
-        headers: [
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-        ],
-      },
-    ];
-  },
-};
-
-export default nextConfig;
-```
-
-**Vercel,** for anything but Next.js:
-
-```json
-{
-  "headers": [
-    {
-      "source": "/backoffice(.*)",
-      "headers": [
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" }
-      ]
-    }
-  ]
+async function getUser(ctx: QueryCtx) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return null;
+  const user = await ctx.db
+    .query("users")
+    .withIndex("by_authId", (q) => q.eq("authId", identity.subject))
+    .unique();
+  return {
+    id: identity.tokenIdentifier,
+    name: user?.name ?? "",
+    email: user?.email ?? "",
+    emailVerified: Boolean(user?.emailVerifiedAt),
+  };
 }
 ```
 
-That is `vercel.json`. **Netlify and Cloudflare** read a file `_headers` in the
-folder that is published. Vite puts it there from `public/_headers`:
+The address and its verification have to come from the same row. Make sure that
+the app sets the field only after the person proved the address, and clears it
+when the address changes. Someone without a row then hears that their account
+can't join. With null, they would be asked to sign in again.
 
-```
-/backoffice
-  Content-Security-Policy: frame-ancestors 'none'
-/backoffice/*
-  Content-Security-Policy: frame-ancestors 'none'
-```
-
-This is for static files only, on
-[Netlify](https://docs.netlify.com/manage/routing/headers/) and on
-[Cloudflare](https://developers.cloudflare.com/workers/static-assets/headers/).
-A page that is made by a function or a Worker has to set the header itself.
-
-**If the app has a `Content-Security-Policy` already,** add
-`frame-ancestors 'none'` to that one instead of sending two. Also add these
-where it has such a part:
-
-- `connect-src`: both `https://<deployment>.convex.cloud` and
-  `wss://<deployment>.convex.cloud`. Files need the first.
-- `img-src`: `blob:` for pictures on tasks, and where profile pictures come
-  from.
-- `style-src`: `'unsafe-inline'`, or HTML files on tasks lose their looks. A
-  nonce or a hash in it switches that off.
+**If neither knows whether an address is verified,** this can't be made safe.
+Add an email check to the app first.
 
 ## Troubleshooting
 
-- **`ERESOLVE` with `peer convex@"^1.52.0" from convex-back-office`:** update
-  `convex` first.
 - **`createBackOffice needs the full address of <BackOffice /> as url`:** set
   `APP_URL`, with `http://` or `https://` in front.
 - **`Property '…' is missing in type`, or
@@ -755,22 +733,16 @@ where it has such a part:
   `convex/backOffice.ts`.
 - **`Couldn't resolve api.backOffice.caller`:** export `caller` too, in the same
   file and under this name. The type check doesn't find this one.
-- **`InternalServerError` from `staff:addOwner`:** the name after `--component`
-  is `backOffice`, with a capital O.
 - **``Could not find Convex client! `useQuery` must be used``:** the page isn't
   under the app's Convex provider, or there are two copies of `convex`.
 - **"Sign in to continue", though they are signed in:** Convex doesn't know
   them. Look at `convex/auth.config.ts` and the provider around the app.
-- **"Verify your email address first":** `emailVerified` is false. See
-  [Who is signed in](#who-is-signed-in). To go on in development, mark your own
-  account as verified in the sign-in's dashboard or table, and not in the code.
+- **"Verify your email address first" or "This account can’t join":**
+  `emailVerified` is false, or `email` is empty. See
+  [Who is signed in](#who-is-signed-in). To go on in development, mark one
+  account as verified in the sign-in's dashboard or table, and not in `getUser`.
 - **"You’re not on the staff list":** they signed in with another address than
   the one you invited. If they were in before, their `id` has changed.
-- **"This page didn’t load":** look at the browser's console and
-  `npx convex logs`.
-- **"Open this page by itself":** an AI app can't be allowed inside of a frame.
-- **"The file didn’t get through":** the `https://` address of the deployment is
-  missing from `connect-src`.
 - **A 404 for `/backoffice/tasks/1`, but not for `/backoffice`:** the route
   isn't a catch-all, or the host doesn't serve the app for other paths.
 - **An AI app can't connect:** compare the address with the one in Settings, and
@@ -786,10 +758,10 @@ checks under [Install](#3-install) again.
 
 ## Removing
 
-Take out the page, its route and header, the lines in `convex/http.ts` and
+Take out the page and its route, the lines in `convex/http.ts` and
 `convex/convex.config.ts`, and `convex/backOffice.ts`. Run
 `npx convex dev --once`, which says "Unmounted component backOffice", and
 uninstall the package. Remove `APP_URL` too, if nothing else uses it.
 
 The tasks and files stay in the deployment, and are there again when you add it
-back. `npx convex export --path backup.zip --include-file-storage` makes a copy.
+back.
