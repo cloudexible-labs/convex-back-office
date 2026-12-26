@@ -1,6 +1,7 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useId, useState, type FormEvent } from "react";
 import type { ConnectionRequest } from "../shared.js";
+import { AddressNote } from "./AddressNote.js";
 import { useDocumentTitle, useStaff } from "./context.js";
 import { Field } from "./fields.js";
 import { useSubmit } from "./forms.js";
@@ -251,6 +252,7 @@ function EnterCode() {
 
   return (
     <Notice title="Connect an AI app">
+      <AddressNote />
       <p>
         Type the code that your AI app shows. It looks like{" "}
         <span className="bo-whole">BCDF-GHJK</span>.

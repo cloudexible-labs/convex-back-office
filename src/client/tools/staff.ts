@@ -8,7 +8,8 @@ export function staffTools(make: MakeTool, name: string) {
         "Everyone who works in this Back Office, with their role, and who is invited. `you` marks the person you work for.",
       args: {},
       does: "read",
-      handler: async ({ ctx, component, userId, url }) => {
+      handler: async (agent) => {
+        const { ctx, component, userId } = agent;
         const me = await ctx.runQuery(component.staff.self, { userId });
         const staff = await ctx.runQuery(component.staff.list, { userId });
         return {
@@ -19,7 +20,7 @@ export function staffTools(make: MakeTool, name: string) {
             status: one.status,
             you: one.id === me.id || undefined,
           })),
-          link: `${url}/staff`,
+          link: agent.link("/staff"),
         };
       },
     }),
@@ -29,12 +30,13 @@ export function staffTools(make: MakeTool, name: string) {
         'Sets the time zone for everyone, such as "Europe/Paris". Only for owners, and only to the one they told you. Schedules keep their clock times. Other tasks keep the moment they start, which is then at another clock time.',
       args: { timeZone: v.string() },
       does: "change",
-      handler: async ({ ctx, component, actor, url }, { timeZone }) => {
+      handler: async (agent, { timeZone }) => {
+        const { ctx, component, actor } = agent;
         await ctx.runMutation(component.settings.setTimeZone, {
           actor,
           timeZone,
         });
-        return { link: `${url}/settings` };
+        return { link: agent.link("/settings") };
       },
     }),
 
@@ -51,12 +53,8 @@ export function staffTools(make: MakeTool, name: string) {
       },
       does: "read",
       handler: async (agent, args) => {
-        const paths = {
-          approve: "",
-          change_staff: "/staff",
-          change_connections: "/settings",
-        };
-        let path = paths[args.to];
+        let page = args.to === "change_staff" ? "Staff" : "Settings";
+        let path = `/${page.toLowerCase()}`;
         if (args.to === "approve") {
           if (args.task === undefined) refuse("Say which `task` it is about.");
           const { awaitingApproval } = await agent.task(args.task);
@@ -65,11 +63,12 @@ export function staffTools(make: MakeTool, name: string) {
               `Nothing on #${args.task} is waiting for approval. request_approval asks for it.`,
             );
           }
+          page = `of task #${args.task}`;
           path = `/tasks/${args.task}`;
         }
         return {
-          answer: `Nothing was changed: only a person can do this, signed in to ${name}. Give your person the link.`,
-          link: agent.url + path,
+          answer: `Nothing was changed: only a person can do this, signed in to ${name}, on the page ${page}. Give your person the link.`,
+          link: agent.link(path),
         };
       },
     }),

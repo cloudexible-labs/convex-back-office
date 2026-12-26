@@ -1,7 +1,7 @@
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { BackOfficeApi } from "../client/index.js";
-import type { Me, StaffMember } from "../shared.js";
+import type { Me } from "../shared.js";
 import { Archived } from "./Archived.js";
 import { Board } from "./Board.js";
 import { Calendar } from "./Calendar.js";
@@ -39,8 +39,8 @@ export type BackOfficeProps = {
    */
   signIn?: SignIn;
   /**
-   * Shown to people who are signed in with an account that can't come in, such
-   * as your button to sign out.
+   * Your button to sign out. It is in Settings, and on the page for people whose
+   * account can't come in.
    */
   signOut?: ReactNode;
   /**
@@ -82,7 +82,7 @@ function Entrance(props: BackOfficeProps) {
   const isAllowing = route.page === "connect" && window.parent !== window;
   if (isAllowing || isInsideAnotherSite()) return <Framed />;
   if (!me || (me.status === "signed_out" && isSigningIn)) return <Loading />;
-  if (me.status === "active") return <Shell api={props.api} me={me.staff} />;
+  if (me.status === "active") return <Shell {...props} me={me} />;
   return <Outside {...props} me={me} />;
 }
 
@@ -198,10 +198,14 @@ function Outside(
   }
   if (!me.emailVerified) {
     return (
-      <Notice title="Verify your email address first">
+      // Not whether they are invited: anyone could sign up with this address
+      // to find out. Nor can we know whether the app has a way to verify it.
+      <Notice title="You can’t come in with this account">
         <p>
-          You’re signed in as {me.email}, but that address isn’t verified yet.
-          Once it is, come back here.
+          The Back Office is for staff only. You’re signed in as {me.email}, but
+          nobody has checked that this address is yours. If you should have
+          access, verify it and come back, or ask an owner how. If you have
+          another account, sign in with that one.
         </p>
         {signOut}
       </Notice>
@@ -218,7 +222,11 @@ function Outside(
   );
 }
 
-function Shell({ api, me }: { api: BackOfficeApi; me: StaffMember }) {
+function Shell({
+  api,
+  signOut,
+  me: { backOfficeName, staff: me },
+}: BackOfficeProps & { me: Extract<Me, { status: "active" }> }) {
   const { route } = useRouter();
   const [news, setNews] = useState({ text: "", count: 0 });
   const announce = useCallback(
@@ -234,8 +242,8 @@ function Shell({ api, me }: { api: BackOfficeApi; me: StaffMember }) {
   return (
     <>
       <header className="bo-header">
-        <Link to="" className="bo-brand">
-          Back Office
+        <Link to="" className="bo-brand" title={backOfficeName}>
+          {backOfficeName}
         </Link>
         <nav className="bo-nav" aria-label="Back Office">
           <NavLink to="" pages={["board", "archived"]}>
@@ -278,7 +286,7 @@ function Shell({ api, me }: { api: BackOfficeApi; me: StaffMember }) {
       <ErrorBoundary key={JSON.stringify(route)}>
         {context ? (
           <StaffContext.Provider value={context}>
-            <Page route={route} />
+            <Page route={route} signOut={signOut} />
           </StaffContext.Provider>
         ) : (
           <Loading />
@@ -311,7 +319,7 @@ function NavLink(props: {
   );
 }
 
-function Page({ route }: { route: Route }) {
+function Page({ route, signOut }: { route: Route; signOut?: ReactNode }) {
   switch (route.page) {
     case "board":
       return <Board />;
@@ -345,7 +353,7 @@ function Page({ route }: { route: Route }) {
     case "staff":
       return <Staff />;
     case "settings":
-      return <Settings />;
+      return <Settings signOut={signOut} />;
     case "connect":
       return <Connect />;
     case "not_found":

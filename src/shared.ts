@@ -137,7 +137,10 @@ export const vMe = v.union(
   v.object({ status: v.literal("invited"), email: v.string(), role: vRole }),
   v.object({ status: v.literal("active"), staff: vStaffMember }),
 );
-export type Me = Infer<typeof vMe> | { status: "signed_out" };
+export type Me = (Infer<typeof vMe> | { status: "signed_out" }) & {
+  /** What the app calls this Back Office. */
+  backOfficeName: string;
+};
 
 export const vSettings = v.object({
   /** An IANA time zone. UTC until an owner sets one. */
@@ -146,6 +149,22 @@ export const vSettings = v.object({
   isTimeZoneSet: v.boolean(),
 });
 export type Settings = Infer<typeof vSettings>;
+
+/**
+ * Why nobody can be sent to this Back Office: the app's address isn't set, or
+ * isn't one. AI apps can't sign in then, and agents have no links to give.
+ */
+export type AppUrlProblem = {
+  /** The environment variable it comes from. */
+  variable: string;
+  /** False when it has something in it that isn't an address. */
+  isMissing: boolean;
+  /** What to run, with an example for the address. */
+  command: string;
+};
+
+/** What `getSettings` returns. */
+export type AppSettings = Settings & { appUrlProblem: AppUrlProblem | null };
 
 export const vWeekday = v.union(
   v.literal("mon"),
@@ -197,6 +216,13 @@ export type ConnectionRequest = Infer<typeof vConnectionRequest>;
  * can't renew that, because what it was given may end up in a chat.
  */
 export const CODE_ACCESS_MS = 60 * 60 * 1000;
+
+/** "/backoffice/" and "backoffice" both become "/backoffice", and "/" "". */
+export function cleanBasePath(basePath: string) {
+  const path = basePath.replace(/^\/+|\/+$/g, "");
+  // Written the way the address bar has it: "/é" is "/%C3%A9" there.
+  return path ? new URL(`/${path}`, "http://localhost").pathname : "";
+}
 
 /** What AI apps list it under, made from its name: "acme-back-office". */
 export function serverName(name: string) {

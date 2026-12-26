@@ -12,6 +12,7 @@ import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   STATUSES,
+  type AppSettings,
   type BoardColumn,
   type Calendar,
   type LibraryFile,
@@ -158,14 +159,17 @@ const schedule: Schedule = {
   taskDate: null,
   takenDates: [],
 };
-const active: Me = { status: "active", staff: olivia };
+type Without<T, Key extends string> = T extends unknown ? Omit<T, Key> : never;
+/** `show` adds the name. */
+type Standing = Without<Me, "backOfficeName">;
+const active: Standing = { status: "active", staff: olivia };
 
 function show(
   path: string,
-  me: Me | undefined = active,
+  me: Standing | undefined = active,
   basePath = "/backoffice",
 ) {
-  server.queries.me = me;
+  server.queries.me = me && { ...me, backOfficeName: "Acme Back Office" };
   window.history.replaceState(null, "", path);
   const element = () => (
     <BackOffice
@@ -189,7 +193,11 @@ beforeEach(() => {
   server.queries = {
     getBoard: board,
     getTask: task,
-    getSettings: { timeZone: "Europe/Paris", isTimeZoneSet: true },
+    getSettings: {
+      timeZone: "Europe/Paris",
+      isTimeZoneSet: true,
+      appUrlProblem: null,
+    },
     listStaff: [olivia],
     listTimeline: [],
   };
@@ -215,7 +223,7 @@ const setNow = (now: string) =>
   vi.useFakeTimers({ now: Date.parse(now), toFake: ["Date"] });
 
 test("people outside see where they stand, and never the board", () => {
-  const cases: [Me, string][] = [
+  const cases: [Standing, string][] = [
     [{ status: "signed_out" }, "Sign in to continue"],
     [
       { status: "not_staff", email: "sam@example.com", emailVerified: true },
@@ -223,7 +231,7 @@ test("people outside see where they stand, and never the board", () => {
     ],
     [
       { status: "not_staff", email: "uma@example.com", emailVerified: false },
-      "Verify your email address first",
+      "You can’t come in with this account",
     ],
     [
       { status: "not_staff", email: "", emailVerified: false },
@@ -277,6 +285,16 @@ test("always says which theme it is, and goes along with the page's", async () =
   );
   expect(theme()).toBe("light");
   document.head.innerHTML = "";
+});
+
+test("staff see whose Back Office this is, who they are, and can sign out", () => {
+  server.queries.listConnections = { name: "", url: "", connections: [] };
+  show("/backoffice/settings");
+  screen.getByRole("link", { name: "Acme Back Office" });
+  expect(document.querySelector(".bo-account")?.textContent).toContain(
+    "You’re signed in as Olivia, olivia@example.com.",
+  );
+  screen.getByRole("button", { name: "Sign out" });
 });
 
 test("signed out people get the app's own sign-in", () => {
@@ -1005,7 +1023,11 @@ test("showing earlier days moves on to the first one with something", () => {
 });
 
 test("owners are asked for the time zone until they answer", async () => {
-  server.queries.getSettings = { timeZone: "UTC", isTimeZoneSet: false };
+  server.queries.getSettings = {
+    timeZone: "UTC",
+    isTimeZoneSet: false,
+    appUrlProblem: null,
+  };
   const device = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const question = /^Times are in UTC until you choose/;
   show("/backoffice", {
@@ -1071,7 +1093,7 @@ test("someone allows an AI app, and goes back to it", async () => {
   screen.getByText("Claude");
   screen.getByText(/^Not verified/);
   screen.getByText("claude.ai");
-  screen.getByText("Acme Back Office");
+  screen.getByText("Acme Back Office", { selector: "dd" });
   screen.getByText("Olivia, olivia@example.com");
   server.mutate.mockResolvedValue({ redirectUrl: "https://claude.ai/?code=1" });
   press("Allow");
@@ -1200,7 +1222,10 @@ test("another site can't show it inside of its page, but the app can", () => {
 });
 
 test("the app's sign-in hears where to come back to", () => {
-  server.queries.me = { status: "signed_out" } satisfies Me;
+  server.queries.me = {
+    status: "signed_out",
+    backOfficeName: "Acme Back Office",
+  } satisfies Me;
   const showAt = (path: string, basePath: string) => {
     window.history.replaceState(null, "", path);
     render(
@@ -1251,6 +1276,29 @@ describe("connections in Settings", () => {
     );
     await screen.findByRole("button", { name: "Copy command" });
     screen.getByText("You haven’t connected anything.");
+  });
+
+  test("says when AI apps can't sign in, and owners what to run", () => {
+    const command = "npx convex env set APP_URL https://acme.com";
+    server.queries.getSettings = {
+      timeZone: "UTC",
+      isTimeZoneSet: true,
+      appUrlProblem: { variable: "APP_URL", isMissing: true, command },
+    } satisfies AppSettings;
+    const title = "AI apps can’t sign in here yet.";
+    showSettings([]);
+    screen.getByText(title);
+    screen.getByText(command);
+    cleanup();
+    show("/backoffice/connect");
+    screen.getByText(command);
+    cleanup();
+    showSettings([], {
+      status: "active",
+      staff: { ...olivia, role: "member" },
+    });
+    screen.getByText(title);
+    expect(screen.queryByText(command)).toBeNull();
   });
 
   test("a key is shown once", async () => {

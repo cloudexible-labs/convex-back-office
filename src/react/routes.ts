@@ -20,13 +20,6 @@ export type Route =
   | { page: "connect" }
   | { page: "not_found" };
 
-/** "/backoffice/" and "backoffice" both become "/backoffice", and "/" "". */
-export function cleanBasePath(basePath: string) {
-  const path = basePath.replace(/^\/+|\/+$/g, "");
-  // Written the way the address bar has it: "/é" is "/%C3%A9" there.
-  return path ? new URL(`/${path}`, "http://localhost").pathname : "";
-}
-
 export function isInside(basePath: string, pathname: string) {
   return pathname === basePath || pathname.startsWith(`${basePath}/`);
 }

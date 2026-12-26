@@ -236,7 +236,7 @@ function card(agent: Agent, template: TemplateCard) {
     schedule: template.schedule,
     labels: template.labels.length > 0 ? template.labels : undefined,
     copiedFrom: template.source?.url,
-    link: `${agent.url}/templates/${template.id}`,
+    link: agent.link(`/templates/${template.id}`),
   };
 }
 

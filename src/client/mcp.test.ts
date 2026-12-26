@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { internal } from "../component/_generated/api.js";
 import componentTest from "../test.js";
 import { LIMITS } from "../shared.js";
+import { makeAddress } from "./address.js";
 import { createBackOffice } from "./index.js";
 import { mcpServer } from "./mcp.js";
 
@@ -23,8 +24,8 @@ const PATH = "/back-office/mcp";
 
 const backOffice = createBackOffice(app.components.backOffice, {
   name: "Acme Back Office",
-  // As it is with an APP_URL that ends in a slash.
-  url: "https://acme.example//backoffice/",
+  appUrl: "https://acme.example",
+  basePath: "/backoffice",
   mcp: { siteUrl: SITE },
   publicTemplates: "acme/templates",
   getUser: async (ctx: GenericQueryCtx<any>) => {
@@ -117,7 +118,7 @@ const called = new Set<string>();
 
 const server = mcpServer(app.components.backOffice, {
   name: "Acme Back Office",
-  url: URL,
+  address: makeAddress({ appUrl: "https://acme.example", basePath: "/" }),
   siteUrl: SITE,
   repository: "acme/templates",
 });
@@ -1329,6 +1330,7 @@ describe("what an agent can't do", () => {
     for (const one of page) expect(one.approvedVersion).toBeNull();
     expect(await t.query(api.backOffice.me, {})).toEqual({
       status: "signed_out",
+      backOfficeName: "Acme Back Office",
     });
   });
 
@@ -1485,7 +1487,8 @@ describe("nothing is left out", () => {
     createKey: "who has access",
     me: "for people who may not be staff",
     join: "for people who aren't staff yet",
-    getSettings: "the time zone is in every answer",
+    getSettings:
+      "the time zone is in every answer, and so is a missing address",
     caller: "internal",
     registerRoutes: "not a function of the interface",
   };

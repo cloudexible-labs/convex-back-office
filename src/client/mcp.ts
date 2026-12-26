@@ -1,7 +1,13 @@
 import { McpServer } from "@convex-dev/mcp";
-import { httpRouter, type HttpRouter } from "convex/server";
+import {
+  httpActionGeneric,
+  httpRouter,
+  type HttpRouter,
+  type PublicHttpAction,
+} from "convex/server";
 import type { ComponentApi } from "../component/_generated/component.js";
 import { CODE_ACCESS_MS, serverName } from "../shared.js";
+import { explain, type Address } from "./address.js";
 import { SCOPE, toolMaker } from "./tools/agent.js";
 import { fileTools } from "./tools/files.js";
 import { scheduleTools } from "./tools/schedules.js";
@@ -12,8 +18,8 @@ import { templateTools } from "./tools/templates.js";
 export type McpOptions = {
   /** What people call this Back Office, such as "Acme Back Office". */
   name: string;
-  /** Where the interface is, without a slash at the end. */
-  url: string;
+  /** Where the interface is. */
+  address: Address;
   /** Where agents reach it on the site of the app's HTTP actions. */
   path?: string;
   /** Of the app's HTTP actions, when they have a domain of their own. */
@@ -33,8 +39,8 @@ class BackOfficeServer extends McpServer {
 
 /** The MCP server that people's agents connect to. */
 export function mcpServer(component: ComponentApi, options: McpOptions) {
-  const { name, url } = options;
-  const make = toolMaker(component, url);
+  const { name, address } = options;
+  const make = toolMaker(component, address);
   return new BackOfficeServer(component.mcp, {
     name: serverName(name),
     title: name,
@@ -42,7 +48,8 @@ export function mcpServer(component: ComponentApi, options: McpOptions) {
     instructions: instructions(name),
     path: options.path ?? "/back-office/mcp",
     siteUrl: options.siteUrl,
-    consentUrl: `${url}/connect`,
+    // Never used while there is no address: see `registerMcpRoutes`.
+    consentUrl: `${address.url}/connect`,
     accessTokenTtlMs: CODE_ACCESS_MS,
     scopes: {
       [SCOPE]:
@@ -83,8 +90,35 @@ const ISSUER = "/.well-known/oauth-authorization-server";
  * at the root of the site that a server there needs. One is only a spare, and
  * the other moves to where AI apps look for an issuer with a path. So the app
  * can have a server of its own.
+ *
+ * The two that send someone to the interface say what is wrong while its
+ * address isn't known.
  */
-export function registerMcpRoutes(server: McpServer, http: HttpRouter) {
+export function registerMcpRoutes(
+  server: McpServer,
+  address: Address,
+  http: HttpRouter,
+) {
+  const insteadOf: Record<string, PublicHttpAction> = address.url
+    ? {}
+    : {
+        [`${server.path}/oauth/authorize`]: noAddress(address, (reason) => {
+          const text = `Nobody can sign in here yet, because this Back Office doesn't know its own address.\n\n${reason}\n\nThen connect your AI app again.`;
+          return new Response(text, {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          });
+        }),
+        [`${server.path}/oauth/device`]: noAddress(address, (reason) =>
+          Response.json(
+            {
+              error: "temporarily_unavailable",
+              error_description: `There is no page to send your person to yet. ${reason}`,
+            },
+            { status: 503, headers: { "Access-Control-Allow-Origin": "*" } },
+          ),
+        ),
+      };
   const own = httpRouter();
   server.registerRoutes(own);
   for (const [path, method, handler] of own.getRoutes()) {
@@ -92,7 +126,14 @@ export function registerMcpRoutes(server: McpServer, http: HttpRouter) {
     http.route({
       path: path === ISSUER ? ISSUER + server.path : path,
       method,
-      handler,
+      handler: (method !== "OPTIONS" && insteadOf[path]) || handler,
     });
   }
+}
+
+function noAddress(address: Address, answer: (reason: string) => Response) {
+  return httpActionGeneric(async (ctx) => {
+    const problem = await address.problem(ctx);
+    return answer(problem ? explain(problem) : "");
+  });
 }

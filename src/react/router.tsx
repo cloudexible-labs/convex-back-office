@@ -6,9 +6,9 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { cleanBasePath } from "../shared.js";
 import {
   RouterContext,
-  cleanBasePath,
   isInside,
   navigate,
   onNavigate,

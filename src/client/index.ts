@@ -27,12 +27,14 @@ import {
   vRule,
   vStatus,
   vSuggestedSchedule,
+  type AppSettings,
   type BackOfficeError,
   type BackOfficeUser,
   type Connection,
   type ConnectionRequest,
   type Me,
 } from "../shared.js";
+import { makeAddress } from "./address.js";
 import { mcpServer, registerMcpRoutes } from "./mcp.js";
 
 export type * from "../shared.js";
@@ -54,10 +56,19 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
    */
   name: string;
   /**
-   * The full address of `<BackOffice />`, such as "https://acme.com/backoffice".
-   * People go there to connect an AI app, and agents give links to it.
+   * The address of the app that shows `<BackOffice />`, such as
+   * "https://acme.com", usually from an environment variable. People go there to
+   * connect an AI app, and agents give links to it. Only that doesn't work while
+   * it is missing or wrong, and the interface tells owners how to set it.
    */
-  url: string;
+  appUrl: string | undefined;
+  /** Where the app shows it, such as "/backoffice". The same as in React. */
+  basePath: string;
+  /**
+   * The name of the variable that `appUrl` comes from, for telling people how to
+   * set it. "APP_URL", unless given.
+   */
+  appUrlVariable?: string;
   /**
    * The GitHub repository that public templates come from, as "owner/name", or
    * false for none. Without it that is "cloudexible-labs/back-office-templates".
@@ -83,7 +94,8 @@ export type BackOfficeOptions<DataModel extends GenericDataModel> = {
  *   components.backOffice,
  *   {
  *     name: "Acme Back Office",
- *     url: "https://acme.com/backoffice",
+ *     appUrl: env.APP_URL,
+ *     basePath: "/backoffice",
  *     getUser: async (ctx: QueryCtx) => { ... },
  *   },
  * );
@@ -180,11 +192,12 @@ export function createBackOffice<DataModel extends GenericDataModel>(
   const { templates, publicTemplates } = component;
 
   const { name } = options;
+  const address = makeAddress(options);
   const repository = templateSource(options.publicTemplates);
   const server = mcpServer(component, {
     ...options.mcp,
     name,
-    url: cleanUrl(options.url),
+    address,
     repository,
   });
   // What makes codes and keys. The component refuses anyone who isn't active
@@ -199,8 +212,10 @@ export function createBackOffice<DataModel extends GenericDataModel>(
       args: {},
       handler: async (ctx: any): Promise<Me> => {
         const user = await options.getUser(ctx);
-        if (!user) return { status: "signed_out" };
-        return await ctx.runQuery(staff.me, { user: pickUser(user) });
+        const me = user
+          ? await ctx.runQuery(staff.me, { user: pickUser(user) })
+          : { status: "signed_out" };
+        return { ...me, backOfficeName: name };
       },
     }),
     /** Claims the caller's invitation. Safe to call twice. */
@@ -231,8 +246,20 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     /** Owners only. Takes away access, or withdraws an invitation. */
     removeStaff: staffMutation(staff.remove, { staffId: v.string() }),
 
-    /** The time zone, and whether an owner has set it yet. */
-    getSettings: staffQuery(settings.get, {}),
+    /**
+     * The time zone, whether an owner has set it yet, and what is wrong with the
+     * address of the app.
+     */
+    getSettings: queryGeneric({
+      args: {},
+      handler: async (ctx: any): Promise<AppSettings> => {
+        const { id: userId } = await signedInUser(ctx);
+        return {
+          ...(await ctx.runQuery(settings.get, { userId })),
+          appUrlProblem: await address.problem(ctx),
+        };
+      },
+    }),
     /** Owners only. Takes an IANA time zone, such as "Europe/Paris". */
     setTimeZone: staffMutation(settings.setTimeZone, { timeZone: v.string() }),
 
@@ -532,7 +559,8 @@ export function createBackOffice<DataModel extends GenericDataModel>(
     }),
 
     /** Call it in `convex/http.ts` with the app's router, for people's agents. */
-    registerRoutes: (http: HttpRouter) => registerMcpRoutes(server, http),
+    registerRoutes: (http: HttpRouter) =>
+      registerMcpRoutes(server, address, http),
     /**
      * The AI apps and keys that work as the caller, or for owners those of
      * everyone, with the address to give to an AI app.
@@ -592,23 +620,6 @@ export function createBackOffice<DataModel extends GenericDataModel>(
      */
     createKey: signIn.createApiKey,
   };
-}
-
-/** Without a slash at the end, or two in a row. */
-function cleanUrl(url: string) {
-  // Often made from an environment variable, and then "undefined/backoffice" is
-  // better found out now than by someone who follows a link.
-  if (!/^https?:\/\/[^/]/.test(url)) {
-    const hint = url.startsWith("undefined")
-      ? " Set the environment variable it is made from first, with `npx convex env set`."
-      : "";
-    throw new Error(
-      `createBackOffice needs the full address of <BackOffice /> as \`url\`, such as https://acme.com/backoffice, and not "${url}".${hint}`,
-    );
-  }
-  // The address of an app is often kept with a slash at the end, and then has
-  // "/backoffice" put behind it.
-  return url.replace(/(?<!:)\/{2,}/g, "/").replace(/\/$/, "");
 }
 
 /** Null for no public templates. */

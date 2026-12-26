@@ -27,6 +27,7 @@ test("the example's sign-in decides who gets in", async () => {
   await t.mutation(addOwner, { email: "olivia@example.com" });
   expect(await t.query(api.backOffice.me, {})).toEqual({
     status: "signed_out",
+    backOfficeName: "Example Back Office",
   });
   const claims = { subject: "olivia", email: "olivia@example.com" };
   const unverified = t.withIdentity({ ...claims, email_verified: false });

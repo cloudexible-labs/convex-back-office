@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { cleanBasePath, parseRoute } from "./routes.js";
+import { cleanBasePath } from "../shared.js";
+import { parseRoute } from "./routes.js";
 
 test("base paths can be written with or without slashes", () => {
   expect(cleanBasePath("/backoffice")).toBe("/backoffice");

@@ -18,6 +18,7 @@ function App() {
             api={api.backOffice}
             basePath={BASE_PATH}
             signIn={<p>In this demo, pick a person in the bar at the top.</p>}
+            signOut={<button onClick={() => pickPerson(null)}>Sign out</button>}
           />
         ) : (
           <div className="home">

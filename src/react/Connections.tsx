@@ -9,6 +9,7 @@ import {
 } from "react";
 import { toLocal } from "../recurrence.js";
 import { serverName, type Connection } from "../shared.js";
+import { AddressNote } from "./AddressNote.js";
 import { useStaff } from "./context.js";
 import { Field } from "./fields.js";
 import { useFocusNext } from "./focus.js";
@@ -49,6 +50,7 @@ export function Connections() {
           Your own AI app can do your tasks here. It works as you, and can’t
           approve files or change who has access.
         </p>
+        <AddressNote />
         <div className="bo-field">
           <span className="bo-field-label">Address</span>
           <CopyText label="Address" text={url} />
@@ -195,7 +197,7 @@ function Keys() {
         you, so keep it to yourself.
       </p>
       {made ? (
-        <div className="bo-warning bo-new-key">
+        <div className="bo-warning bo-with-copy">
           <p>
             <strong>Copy the key for {made.name} now.</strong> It is shown only
             this once.

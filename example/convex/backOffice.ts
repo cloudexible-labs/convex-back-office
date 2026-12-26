@@ -68,7 +68,8 @@ export const {
   createKey,
 } = createBackOffice(components.backOffice, {
   name: "Example Back Office",
-  url: `${env.APP_URL ?? "http://localhost:5173"}/backoffice`,
+  appUrl: env.APP_URL,
+  basePath: "/backoffice",
   // Ours, unless something else is set. See the README next to this folder.
   publicTemplates:
     env.PUBLIC_TEMPLATES === "off" ? false : env.PUBLIC_TEMPLATES,

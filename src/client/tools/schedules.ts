@@ -203,7 +203,7 @@ export function scheduleTools(make: MakeTool) {
               title: one.title,
               startsAt: await agent.time(one.startAt),
               assignee: one.assignee && nameOf(one.assignee),
-              link: `${agent.url}/schedules/${one.scheduleId}`,
+              link: agent.link(`/schedules/${one.scheduleId}`),
             })),
           ),
           more:
@@ -258,7 +258,7 @@ async function card(agent: Agent, schedule: ScheduleCard) {
           startsAt: await agent.time(task.startAt),
         }
       : undefined,
-    link: `${agent.url}/schedules/${schedule.id}`,
+    link: agent.link(`/schedules/${schedule.id}`),
   };
 }
 

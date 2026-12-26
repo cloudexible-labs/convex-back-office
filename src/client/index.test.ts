@@ -56,7 +56,8 @@ const app = defineTestApp({
 
 const backOffice = createBackOffice(app.components.backOffice, {
   name: "Acme Back Office",
-  url: "https://acme.example/backoffice/",
+  appUrl: "https://acme.example/",
+  basePath: "/backoffice/",
   mcp: { siteUrl: "https://api.acme.example" },
   getUser: async (ctx: AppQueryCtx) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -333,24 +334,12 @@ describe("access", () => {
   });
 });
 
-test("a wrong address is found out at once", () => {
-  const make = (url: string) => () =>
-    createBackOffice(app.components.backOffice, {
-      name: "Acme Back Office",
-      url,
-      getUser: () => null,
-    });
-  // As when an environment variable isn't set.
-  expect(make(`${undefined}/backoffice`)).toThrow("npx convex env set");
-  expect(make("/backoffice")).toThrow();
-  expect(make("http://localhost:5173")).not.toThrow();
-});
-
 describe("public templates", () => {
   const make = (publicTemplates?: string | false) =>
     createBackOffice(app.components.backOffice, {
       name: "Acme Back Office",
-      url: "https://acme.example/backoffice",
+      appUrl: undefined,
+      basePath: "/backoffice",
       publicTemplates,
       getUser: () => null,
     });
@@ -448,7 +437,14 @@ test("a template from start to finish", async () => {
 describe("me and join", () => {
   test("me tells the four situations apart", async () => {
     const { t, as } = await start();
-    const me = (who: Caller) => who.query(api.backOffice.me, {});
+    const me = async (who: Caller) => {
+      const { backOfficeName, ...rest } = await who.query(
+        api.backOffice.me,
+        {},
+      );
+      expect(backOfficeName).toBe("Acme Back Office");
+      return rest;
+    };
     expect(await me(t)).toEqual({ status: "signed_out" });
     expect(await me(as("sam"))).toEqual({
       status: "not_staff",
@@ -549,6 +545,7 @@ test("a schedule from start to finish", async () => {
   expect(await max.query(api.backOffice.getSettings, {})).toEqual({
     timeZone: "Europe/Paris",
     isTimeZoneSet: true,
+    appUrlProblem: null,
   });
   const scheduleId = await max.mutation(api.backOffice.createSchedule, {
     title: "Water the plants",

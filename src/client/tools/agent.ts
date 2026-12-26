@@ -19,6 +19,7 @@ import type {
   StartingFile,
   TaskCard,
 } from "../../shared.js";
+import { explain, type Address } from "../address.js";
 
 /** There is one, because a connection can do what its person can. */
 export const SCOPE = "back_office";
@@ -41,13 +42,13 @@ export class Agent {
   /** For the component's changes. A tool never says "app". */
   readonly actor: { userId: string; via: "mcp" };
   #settings: Promise<Settings> | undefined;
+  #missesLinks = false;
 
   constructor(
     readonly ctx: ToolCtx,
     readonly component: ComponentApi,
     readonly userId: string,
-    /** Where the interface is. */
-    readonly url: string,
+    readonly address: Address,
   ) {
     this.actor = { userId, via: "mcp" };
   }
@@ -57,6 +58,24 @@ export class Agent {
       userId: this.userId,
     });
     return this.#settings;
+  }
+
+  /** To a page of the interface. Without an address there is none. */
+  link(path: string) {
+    const { url } = this.address;
+    if (url !== null) return url + path;
+    this.#missesLinks = true;
+    return undefined;
+  }
+
+  /** For an answer that should have had a link. */
+  async aboutLinks() {
+    if (!this.#missesLinks) return undefined;
+    const problem = await this.address.problem(this.ctx);
+    return (
+      problem &&
+      `There are no links in this answer, because this Back Office doesn't know its own address. Say where your person finds it instead, such as "task #12" or "the page Staff". Tell them this once: ${explain(problem)}`
+    );
   }
 
   async timeZone() {
@@ -157,7 +176,7 @@ export class Agent {
       schedule: task.scheduleId ?? undefined,
       waitsForApproval: task.awaitsApproval || undefined,
       archived: task.archivedAt !== null || undefined,
-      link: `${this.url}/tasks/${task.number}`,
+      link: this.link(`/tasks/${task.number}`),
     };
   }
 
@@ -194,7 +213,7 @@ export class Agent {
       template: file.template?.id,
       addedBy: nameOf(file.createdBy),
       changedAt: await this.time(version.createdAt),
-      link: `${this.url}/library/${file.id}`,
+      link: this.link(`/library/${file.id}`),
     };
   }
 }
@@ -271,7 +290,7 @@ const ANNOTATIONS = {
 };
 
 /** Makes the tools of one Back Office. */
-export function toolMaker(component: ComponentApi, url: string) {
+export function toolMaker(component: ComponentApi, address: Address) {
   return function make<Args extends PropertyValidators>(definition: {
     description: string;
     args: Args;
@@ -285,7 +304,7 @@ export function toolMaker(component: ComponentApi, url: string) {
       annotations: { ...ANNOTATIONS[definition.does], openWorldHint: false },
       scope: SCOPE,
       handler: async (ctx, args, { userId }) => {
-        const agent = new Agent(ctx, component, userId, url);
+        const agent = new Agent(ctx, component, userId, address);
         try {
           const { blocks = [], ...answer } = await definition.handler(
             agent,
@@ -295,6 +314,7 @@ export function toolMaker(component: ComponentApi, url: string) {
             now: await agent.time(Date.now()),
             timeZone: await agent.timeZone(),
             note: NOTE,
+            noLinks: await agent.aboutLinks(),
             ...answer,
           });
           return callToolResult({
